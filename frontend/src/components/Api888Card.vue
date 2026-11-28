@@ -89,7 +89,7 @@ const videoModels = (s) => (s?.models || []).filter((m) => /seedance|sd_|sd2|wan
         </el-radio-group>
         <p class="hint mt-1">
           888API chỉ nhận link ảnh, không nhận file. TOS: bucket riêng của bạn, link có chữ ký 48 giờ (cần AK/SK + đã bật TOS).
-          Litterbox: dịch vụ miễn phí, ai có link đều xem được, tự xoá sau 72 giờ.
+          Litterbox: dịch vụ miễn phí, ai có link đều xem được, tự xoá sau 72 giờ; Litterbox lỗi thì app tự chuyển sang uguu.se (link 3 giờ).
         </p>
       </div>
     </div>

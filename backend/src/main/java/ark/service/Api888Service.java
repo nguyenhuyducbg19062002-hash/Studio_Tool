@@ -160,12 +160,39 @@ public class Api888Service {
         synchronized (uploadLocks.computeIfAbsent(f.getId(), k -> new Object())) {
             HostedUrl h = urls.get(cacheKey);
             if (h != null && h.expires().isAfter(Instant.now().plus(Duration.ofHours(12)))) return h.url();
+            // link uguu.se chỉ sống 3 giờ: dùng lại khi còn trên 1 giờ
+            if (h != null && h.url().contains("uguu.se") && h.expires().isAfter(Instant.now().plus(Duration.ofHours(1)))) return h.url();
             String url;
             Instant expires;
             if ("LITTERBOX".equals(host)) {
-                say.accept("Tải " + f.getName() + " lên Litterbox (link tạm 72 giờ)…");
-                url = litterbox(fileLibrary.pathOf(f));
-                expires = Instant.now().plus(Duration.ofHours(72));
+                Path path = fileLibrary.pathOf(f);
+                String litterErr = null;
+                url = null;
+                expires = null;
+                if (Instant.now().isBefore(litterboxDownUntil)) {
+                    litterErr = "Litterbox vừa lỗi (" + litterboxDownWhy + ")";
+                } else {
+                    say.accept("Tải " + f.getName() + " lên Litterbox (link tạm 72 giờ)…");
+                    try {
+                        url = litterbox(path);
+                        expires = Instant.now().plus(Duration.ofHours(72));
+                    } catch (IOException e) {
+                        litterErr = e.getMessage();
+                        litterboxDownWhy = e.getMessage();
+                        litterboxDownUntil = Instant.now().plus(Duration.ofMinutes(10)); // 10 phút tới đi thẳng uguu.se
+                    }
+                }
+                if (url == null) {
+                    // Litterbox hay sập (HTTP 500 / 412 "No file!") → tự chuyển sang uguu.se (link HTTPS tạm 3 giờ)
+                    say.accept(litterErr + " → chuyển sang uguu.se (link tạm 3 giờ)…");
+                    try {
+                        url = uguu(path);
+                    } catch (IOException e2) {
+                        throw new IOException(litterErr + "; uguu.se cũng lỗi: " + e2.getMessage()
+                                + " – thử lại sau, hoặc đổi “Nơi để ảnh” sang TOS ở Cài đặt › 888API", e2);
+                    }
+                    expires = Instant.now().plus(Duration.ofHours(3));
+                }
             } else {
                 String folder = projectFolder == null || projectFolder.isBlank() ? "khac" : projectFolder.replaceAll("[^A-Za-z0-9._-]", "_");
                 url = assetLibrary.tosUrl(f, "ark-studio/888/" + folder, Duration.ofHours(48), say);
@@ -176,33 +203,116 @@ public class Api888Service {
         }
     }
 
-    /** Litterbox (litterbox.catbox.moe): ai có link đều xem được, tự xoá sau 72 giờ. Chỉ dùng khi người dùng chọn. */
+    private static final String UA = "ArkStudio/1.0";
+
+    /** Litterbox vừa sập → tới thời điểm này tải thẳng lên uguu.se, không chờ thử lại Litterbox cho từng ảnh. */
+    private volatile Instant litterboxDownUntil = Instant.EPOCH;
+    private volatile String litterboxDownWhy = "";
+
+    /**
+     * Litterbox (litterbox.catbox.moe): ai có link đều xem được, tự xoá sau 72 giờ. Chỉ dùng khi người dùng chọn.
+     * Máy chủ hay lỗi tạm (5xx / 412 "No file!") → thử 3 lần, nghỉ 3s rồi 8s.
+     */
     static String litterbox(Path p) throws IOException, InterruptedException {
-        if (!Files.isRegularFile(p)) throw new IllegalArgumentException(p.getFileName() + " không còn trên máy");
-        String boundary = "----ark" + UUID.randomUUID().toString().replace("-", "");
-        String name = p.getFileName().toString().replaceAll("[^A-Za-z0-9._-]", "_");
-        byte[] file = Files.readAllBytes(p);
-        String head = "--" + boundary + "\r\nContent-Disposition: form-data; name=\"reqtype\"\r\n\r\nfileupload\r\n"
-                + "--" + boundary + "\r\nContent-Disposition: form-data; name=\"time\"\r\n\r\n72h\r\n"
-                + "--" + boundary + "\r\nContent-Disposition: form-data; name=\"fileToUpload\"; filename=\"" + name + "\"\r\n"
-                + "Content-Type: application/octet-stream\r\n\r\n";
-        byte[] tail = ("\r\n--" + boundary + "--\r\n").getBytes(StandardCharsets.UTF_8);
-        byte[] h = head.getBytes(StandardCharsets.UTF_8);
-        byte[] body = new byte[h.length + file.length + tail.length];
-        System.arraycopy(h, 0, body, 0, h.length);
-        System.arraycopy(file, 0, body, h.length, file.length);
-        System.arraycopy(tail, 0, body, h.length + file.length, tail.length);
-        HttpClient http = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(20)).build();
-        HttpRequest req = HttpRequest.newBuilder(URI.create("https://litterbox.catbox.moe/resources/internals/api.php"))
-                .timeout(Duration.ofMinutes(3))
-                .header("Content-Type", "multipart/form-data; boundary=" + boundary)
-                .POST(HttpRequest.BodyPublishers.ofByteArray(body)).build();
-        HttpResponse<String> res = http.send(req, HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
-        String text = res.body() == null ? "" : res.body().trim();
-        if (res.statusCode() / 100 != 2 || !text.startsWith("https://")) {
-            throw new IOException("Litterbox không nhận ảnh (HTTP " + res.statusCode() + "): " + (text.length() > 200 ? text.substring(0, 200) : text));
+        byte[] file = readImage(p);
+        String name = safeName(p);
+        IOException last = null;
+        for (long w : new long[] {0, 3000, 8000}) {
+            if (w > 0) Thread.sleep(w);
+            try {
+                HttpResponse<String> res = new Multipart()
+                        .field("reqtype", "fileupload").field("time", "72h").file("fileToUpload", name, file)
+                        .post("https://litterbox.catbox.moe/resources/internals/api.php");
+                String text = res.body() == null ? "" : res.body().trim();
+                if (res.statusCode() / 100 == 2 && text.startsWith("https://")) return text;
+                last = new IOException("Litterbox không nhận ảnh (HTTP " + res.statusCode() + detail(text) + ")");
+                int sc = res.statusCode();
+                if (sc / 100 == 4 && sc != 412 && sc != 429 && sc != 408) break; // lỗi do yêu cầu – thử lại vô ích
+            } catch (IOException e) {
+                last = new IOException("Litterbox lỗi mạng: " + e.getMessage(), e);
+            }
         }
-        return text;
+        throw last;
+    }
+
+    /** uguu.se: dịch vụ tạm miễn phí, link HTTPS công khai tự xoá sau 3 giờ – dự phòng khi Litterbox sập. */
+    static String uguu(Path p) throws IOException, InterruptedException {
+        byte[] file = readImage(p);
+        String name = safeName(p);
+        IOException last = null;
+        for (long w : new long[] {0, 3000}) {
+            if (w > 0) Thread.sleep(w);
+            try {
+                HttpResponse<String> res = new Multipart().file("files[]", name, file).post("https://uguu.se/upload");
+                String text = res.body() == null ? "" : res.body().trim();
+                if (res.statusCode() / 100 == 2) {
+                    java.util.regex.Matcher m = java.util.regex.Pattern.compile("\"url\"\\s*:\\s*\"(https:[^\"]+)\"").matcher(text);
+                    if (m.find()) return m.group(1).replace("\\/", "/");
+                }
+                last = new IOException("uguu.se không nhận ảnh (HTTP " + res.statusCode() + detail(text) + ")");
+            } catch (IOException e) {
+                last = new IOException("uguu.se lỗi mạng: " + e.getMessage(), e);
+            }
+        }
+        throw last;
+    }
+
+    private static byte[] readImage(Path p) throws IOException {
+        if (!Files.isRegularFile(p)) throw new IllegalArgumentException(p.getFileName() + " không còn trên máy");
+        return Files.readAllBytes(p);
+    }
+
+    private static String safeName(Path p) {
+        return p.getFileName().toString().replaceAll("[^A-Za-z0-9._-]", "_");
+    }
+
+    private static String detail(String text) {
+        String d = shortBody(text);
+        return d.isEmpty() ? "" : ": " + d;
+    }
+
+    /** Nội dung lỗi gọn: trang HTML → chỉ lấy <title>; chữ thường → tối đa 150 ký tự. */
+    static String shortBody(String text) {
+        if (text == null) return "";
+        java.util.regex.Matcher t = java.util.regex.Pattern.compile("(?is)<title>(.*?)</title>").matcher(text);
+        if (t.find()) return t.group(1).replaceAll("\\s+", " ").trim();
+        if (text.startsWith("<")) return "";
+        String one = text.replaceAll("\\s+", " ").trim();
+        return one.length() > 150 ? one.substring(0, 150) + "…" : one;
+    }
+
+    /** Thân multipart/form-data đơn giản (trường chữ + file). */
+    private static final class Multipart {
+        private final String boundary = "----ark" + UUID.randomUUID().toString().replace("-", "");
+        private final java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();
+
+        Multipart field(String name, String value) {
+            write("--" + boundary + "\r\nContent-Disposition: form-data; name=\"" + name + "\"\r\n\r\n" + value + "\r\n");
+            return this;
+        }
+
+        Multipart file(String name, String filename, byte[] data) {
+            write("--" + boundary + "\r\nContent-Disposition: form-data; name=\"" + name + "\"; filename=\"" + filename + "\"\r\n"
+                    + "Content-Type: application/octet-stream\r\n\r\n");
+            out.writeBytes(data);
+            write("\r\n");
+            return this;
+        }
+
+        HttpResponse<String> post(String url) throws IOException, InterruptedException {
+            write("--" + boundary + "--\r\n");
+            HttpClient http = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(20)).build();
+            HttpRequest req = HttpRequest.newBuilder(URI.create(url))
+                    .timeout(Duration.ofMinutes(3))
+                    .header("User-Agent", UA)
+                    .header("Content-Type", "multipart/form-data; boundary=" + boundary)
+                    .POST(HttpRequest.BodyPublishers.ofByteArray(out.toByteArray())).build();
+            return http.send(req, HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
+        }
+
+        private void write(String s) {
+            out.writeBytes(s.getBytes(StandardCharsets.UTF_8));
+        }
     }
 
     /** Lý do chưa chạy được 888API (null = sẵn sàng). */
