@@ -1253,7 +1253,7 @@ function downloadZip(what) {
                 <span v-if="draftFit.prompt.length" class="ml-2" :title="codesHint(draftFit.prompt)">· {{ draftFit.prompt.length }} prompt quá {{ draftSpec.promptMax.toLocaleString() }} ký tự</span>
               </div>
             <div class="mb-3 flex flex-wrap items-center gap-3">
-              <el-input v-model="query.q" placeholder="Tìm theo STT (12, 10-15), mã, cảnh, mã ảnh, nội dung prompt…" clearable class="max-w-md" @keyup.enter="search" @clear="search">
+              <el-input v-model="query.q" placeholder="Tìm theo STT (2,3,4 · 10-15), mã, cảnh, mã ảnh, nội dung prompt…" clearable class="max-w-md" @keyup.enter="search" @clear="search">
                 <template #prefix><el-icon><Search /></el-icon></template>
               </el-input>
               <el-tag v-if="filter" closable @close="filter = ''">Lọc: {{ tiles.find((t) => t.key === filter)?.label }}</el-tag>

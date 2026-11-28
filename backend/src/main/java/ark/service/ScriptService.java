@@ -48,7 +48,36 @@ import lombok.RequiredArgsConstructor;
 @RequiredArgsConstructor
 public class ScriptService {
     private static final org.slf4j.Logger log = org.slf4j.LoggerFactory.getLogger(ScriptService.class);
-    private static final Pattern STT_QUERY = Pattern.compile("^#?\\s*(\\d{1,4})(?:\\s*[-–]\\s*#?\\s*(\\d{1,4}))?$");
+    private static final Pattern STT_QUERY = Pattern.compile("^#?(\\d{1,4})(?:[-–]#?(\\d{1,4}))?$");
+
+    /**
+     * Ô tìm là danh sách chọn clip khi mọi mục (ngăn bằng dấu phẩy / chấm phẩy / khoảng trắng) đều là STT ("12", "#12"),
+     * khoảng STT ("10-15") hoặc đúng mã một clip ("EP01-S1-A") → lọc đúng các clip đó. Không thì null (tìm chữ như cũ).
+     */
+    static java.util.function.Predicate<ScriptClip> pickList(String query, List<ScriptClip> all) {
+        if (query == null || query.isBlank()) return null;
+        String norm = query.trim().replaceAll("\\s*[-–]\\s*", "-").replaceAll("#\\s+", "#");
+        List<int[]> ranges = new ArrayList<>();
+        Set<String> codes = new java.util.HashSet<>();
+        Set<String> known = new java.util.HashSet<>();
+        for (ScriptClip c : all) known.add(c.getCode().toLowerCase(Locale.ROOT));
+        for (String tok : norm.split("[,;\\s]+")) {
+            String t = tok.trim().toLowerCase(Locale.ROOT);
+            if (t.isEmpty()) continue;
+            Matcher m = STT_QUERY.matcher(t);
+            if (m.matches()) {
+                int a = Integer.parseInt(m.group(1)), b = m.group(2) == null ? a : Integer.parseInt(m.group(2));
+                ranges.add(new int[] {Math.min(a, b), Math.max(a, b)});
+            } else if (known.contains(t)) {
+                codes.add(t);
+            } else {
+                return null; // có mục không phải STT / mã → tìm chữ
+            }
+        }
+        if (ranges.isEmpty() && codes.isEmpty()) return null;
+        return c -> codes.contains(c.getCode().toLowerCase(Locale.ROOT))
+                || ranges.stream().anyMatch(r -> c.getSeq() >= r[0] && c.getSeq() <= r[1]);
+    }
     private static final Pattern RANGE =Pattern.compile("^(\\d+)\\s*[-–]\\s*(\\d+)$");
     private static final Set<String> IMAGE_EXT = Set.of("jpg", "jpeg", "png", "webp", "bmp");
 
@@ -393,10 +422,8 @@ public class ScriptService {
         ScriptRunner.RefCheck check = runner.refCheck(refs);
         List<ScriptClip> all = clips.findByProjectIdOrderBySeq(id);
         String query = q == null ? "" : q.trim().toLowerCase(Locale.ROOT);
-        // Tìm theo số thứ tự trong danh sách kịch bản: "12", "#12" hoặc khoảng "10-15"
-        Matcher sttM = STT_QUERY.matcher(query);
-        int[] stt = sttM.matches() ? new int[] {Integer.parseInt(sttM.group(1)),
-                sttM.group(2) == null ? Integer.parseInt(sttM.group(1)) : Integer.parseInt(sttM.group(2))} : null;
+        // Tìm theo danh sách STT / mã clip: "12", "#12", "10-15", "2,3,4,6,112,222", "2, 10-15, EP01-S1-A"
+        java.util.function.Predicate<ScriptClip> pick = pickList(query, all);
         List<ScriptClip> filtered = all.stream().filter(c -> {
             if (status != null && !status.isBlank()) {
                 switch (status.toUpperCase(Locale.ROOT)) {
@@ -415,9 +442,7 @@ public class ScriptService {
                 }
             }
             if (query.isEmpty()) return true;
-            if (stt != null) {
-                return c.getSeq() >= Math.min(stt[0], stt[1]) && c.getSeq() <= Math.max(stt[0], stt[1]);
-            }
+            if (pick != null) return pick.test(c);
             return c.getCode().toLowerCase(Locale.ROOT).contains(query)
                     || (c.getSceneTitle() != null && c.getSceneTitle().toLowerCase(Locale.ROOT).contains(query))
                     || (c.getRefCodes() != null && c.getRefCodes().toLowerCase(Locale.ROOT).contains(query))

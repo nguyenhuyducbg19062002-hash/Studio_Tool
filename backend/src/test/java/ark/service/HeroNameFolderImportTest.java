@@ -118,6 +118,10 @@ class HeroNameFolderImportTest {
         assertEquals(List.of(1, 2), cs.stream().map(ScriptClip::getSeq).toList());
         assertEquals(List.of("EP01-S1-B"), service.clips(id, null, "2", 1, 20).items().stream().map(x -> x.code()).toList());
         assertEquals(2, service.clips(id, null, "#1-2", 1, 20).items().size());
+        assertEquals(2, service.clips(id, null, "1,2,99", 1, 20).items().size());
+        assertEquals(List.of("EP01-S1-B"), service.clips(id, null, "2, 50 - 60", 1, 20).items().stream().map(x -> x.code()).toList());
+        assertEquals(2, service.clips(id, null, "1; EP01-S1-B", 1, 20).items().size());
+        assertEquals(1, service.clips(id, null, "Samuel holding", 1, 20).items().size()); // chữ thường vẫn tìm trong prompt
         assertEquals(List.of("EP01-S1-A"), service.clips(id, null, "ep01-s1-a", 1, 20).items().stream().map(x -> x.code()).toList());
 
         Map<String, ScriptReference> byCode = refs.findByProjectIdOrderByKindAscCodeAsc(id).stream()
