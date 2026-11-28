@@ -621,7 +621,7 @@ public class ScriptImportService {
             Matcher am = ANNOTATION.matcher(text(row, cNote, fmt, eval));
             while (am.find()) notes.putIfAbsent(am.group(1), am.group(2));
 
-            out.add(new ParsedClip(code, null, null, duration, refs, prompt, blankToNull(text(row, cVi, fmt, eval)), null, null, w));
+            out.add(new ParsedClip(code, sceneOf(code), null, duration, refs, prompt, blankToNull(text(row, cVi, fmt, eval)), null, null, w));
         }
         // Tên mã: lấy từ chú thích ID (nhân vật) hoặc dòng REFERENCE BINDING trong prompt (bối cảnh / đạo cụ)
         Set<String> codes = new LinkedHashSet<>(notes.keySet());
@@ -682,6 +682,14 @@ public class ScriptImportService {
         Matcher v = Pattern.compile("(?i)\\b" + q + "(?:'s|’s)\\s+(?:\\w+\\s+){0,2}voice\\b|\\bvoice\\s+of\\s+" + q + "\\b").matcher(prompt);
         while (v.find()) voice++;
         return all > 0 && voice >= all;
+    }
+
+    private static final Pattern EPISODE_SCENE = Pattern.compile("(?i)^EP0*(\\d+)-S0*(\\d+)(?:-.*)?$");
+
+    /** Segment ID "EP01-S1-A" → tên cảnh "Tập 1 · Cảnh 1" (các đoạn A, B… cùng cảnh gom chung); mã khác → null. */
+    static String sceneOf(String code) {
+        Matcher m = EPISODE_SCENE.matcher(code == null ? "" : code.trim());
+        return m.matches() ? "Tập " + m.group(1) + " · Cảnh " + m.group(2) : null;
     }
 
     /** STT segment "1" / "1.0" → mã clip "001" (sắp xếp đúng, làm lại theo "001-005" được). */

@@ -48,7 +48,8 @@ import lombok.RequiredArgsConstructor;
 @RequiredArgsConstructor
 public class ScriptService {
     private static final org.slf4j.Logger log = org.slf4j.LoggerFactory.getLogger(ScriptService.class);
-    private static final Pattern RANGE = Pattern.compile("^(\\d+)\\s*[-–]\\s*(\\d+)$");
+    private static final Pattern STT_QUERY = Pattern.compile("^#?\\s*(\\d{1,4})(?:\\s*[-–]\\s*#?\\s*(\\d{1,4}))?$");
+    private static final Pattern RANGE =Pattern.compile("^(\\d+)\\s*[-–]\\s*(\\d+)$");
     private static final Set<String> IMAGE_EXT = Set.of("jpg", "jpeg", "png", "webp", "bmp");
 
     private final Config config;
@@ -392,6 +393,10 @@ public class ScriptService {
         ScriptRunner.RefCheck check = runner.refCheck(refs);
         List<ScriptClip> all = clips.findByProjectIdOrderBySeq(id);
         String query = q == null ? "" : q.trim().toLowerCase(Locale.ROOT);
+        // Tìm theo số thứ tự trong danh sách kịch bản: "12", "#12" hoặc khoảng "10-15"
+        Matcher sttM = STT_QUERY.matcher(query);
+        int[] stt = sttM.matches() ? new int[] {Integer.parseInt(sttM.group(1)),
+                sttM.group(2) == null ? Integer.parseInt(sttM.group(1)) : Integer.parseInt(sttM.group(2))} : null;
         List<ScriptClip> filtered = all.stream().filter(c -> {
             if (status != null && !status.isBlank()) {
                 switch (status.toUpperCase(Locale.ROOT)) {
@@ -410,6 +415,9 @@ public class ScriptService {
                 }
             }
             if (query.isEmpty()) return true;
+            if (stt != null) {
+                return c.getSeq() >= Math.min(stt[0], stt[1]) && c.getSeq() <= Math.max(stt[0], stt[1]);
+            }
             return c.getCode().toLowerCase(Locale.ROOT).contains(query)
                     || (c.getSceneTitle() != null && c.getSceneTitle().toLowerCase(Locale.ROOT).contains(query))
                     || (c.getRefCodes() != null && c.getRefCodes().toLowerCase(Locale.ROOT).contains(query))

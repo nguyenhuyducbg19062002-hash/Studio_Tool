@@ -66,6 +66,7 @@ class HeroNameFolderImportTest {
 
     @Autowired ProjectFolderService folders;
     @Autowired ScriptClipRepository clips;
+    @Autowired ScriptService service;
     @Autowired ScriptReferenceRepository refs;
 
     static final String JSON = """
@@ -113,6 +114,11 @@ class HeroNameFolderImportTest {
         assertEquals(24, cs.get(0).getDuration());
         assertEquals(30, cs.get(1).getDuration());
         assertTrue(cs.get(0).getPrompt().startsWith("@Image 1 is Samuel."));
+        assertEquals("Tập 1 · Cảnh 1", cs.get(0).getSceneTitle());
+        assertEquals(List.of(1, 2), cs.stream().map(ScriptClip::getSeq).toList());
+        assertEquals(List.of("EP01-S1-B"), service.clips(id, null, "2", 1, 20).items().stream().map(x -> x.code()).toList());
+        assertEquals(2, service.clips(id, null, "#1-2", 1, 20).items().size());
+        assertEquals(List.of("EP01-S1-A"), service.clips(id, null, "ep01-s1-a", 1, 20).items().stream().map(x -> x.code()).toList());
 
         Map<String, ScriptReference> byCode = refs.findByProjectIdOrderByKindAscCodeAsc(id).stream()
                 .collect(Collectors.toMap(ScriptReference::getCode, x -> x));
@@ -126,6 +132,14 @@ class HeroNameFolderImportTest {
         assertTrue(byCode.get("LOC-SQUARE@statue").getDescription().contains("statue stands"));
         assertEquals("Blue scarf", byCode.get("PROP-BLUE-SCARF").getName());
         assertTrue(byCode.get("PROP-BLUE-SCARF").getImagePrompt().contains("blue cotton scarf"));
+    }
+
+    @Test
+    void sceneFromSegmentId() {
+        assertEquals("Tập 1 · Cảnh 1", ScriptImportService.sceneOf("EP01-S1-A"));
+        assertEquals("Tập 11 · Cảnh 2", ScriptImportService.sceneOf("EP11-S2-A"));
+        assertEquals("Tập 3 · Cảnh 4", ScriptImportService.sceneOf("ep03-s4"));
+        assertNull(ScriptImportService.sceneOf("001"));
     }
 
     private static void row(Sheet s, int i, String... v) {

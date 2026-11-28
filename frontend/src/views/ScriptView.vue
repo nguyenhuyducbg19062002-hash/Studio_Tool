@@ -161,6 +161,19 @@ const specUnsaved = computed(() => {
 })
 const projMaxImages = computed(() => draftSpec.value.maxImages)
 const projPromptMax = computed(() => draftSpec.value.promptMax)
+/**
+ * Câu tóm tắt clip lấy từ prompt (bộ hero-name): đoạn đầu không phải khai báo ảnh (@Image…), Audio, Opening state,
+ * shot [0-5s]… – vd "Silver Bend unveils a bronze of Richard…". Chỉ lấy câu đầu cho gọn.
+ */
+function clipSummary(prompt) {
+  if (!prompt) return ''
+  const para = prompt.split(/\n\s*\n/).map((s) => s.trim())
+    .find((s) => s && s.length < 600 && !/^(@image|audio|opening state|throughout|end:|now:|\[)/i.test(s) && !/^[A-Z0-9 ]{6,}:/.test(s))
+  if (!para) return ''
+  const first = para.match(/^.*?[.!?](?=\s|$)/)
+  return (first ? first[0] : para).slice(0, 220)
+}
+
 /** Clip dài X giây sẽ gửi bao nhiêu giây với giới hạn sp (làm tròn lên mức gần nhất / kẹp trong min–max). */
 function sentSeconds(d, sp = draftSpec.value) {
   if (sp.durations) return sp.durations.find((x) => x >= d) ?? sp.durations[sp.durations.length - 1]
@@ -1240,7 +1253,7 @@ function downloadZip(what) {
                 <span v-if="draftFit.prompt.length" class="ml-2" :title="codesHint(draftFit.prompt)">· {{ draftFit.prompt.length }} prompt quá {{ draftSpec.promptMax.toLocaleString() }} ký tự</span>
               </div>
             <div class="mb-3 flex flex-wrap items-center gap-3">
-              <el-input v-model="query.q" placeholder="Tìm theo mã, cảnh, mã ảnh, nội dung prompt…" clearable class="max-w-md" @keyup.enter="search" @clear="search">
+              <el-input v-model="query.q" placeholder="Tìm theo số TT (12, 10-15), mã, cảnh, mã ảnh, nội dung prompt…" clearable class="max-w-md" @keyup.enter="search" @clear="search">
                 <template #prefix><el-icon><Search /></el-icon></template>
               </el-input>
               <el-tag v-if="filter" closable @close="filter = ''">Lọc: {{ tiles.find((t) => t.key === filter)?.label }}</el-tag>
@@ -1329,12 +1342,18 @@ function downloadZip(what) {
                     </div>
                   </template>
                 </el-table-column>
-                <el-table-column label="Mã" width="80">
-                  <template #default="{ row }"><span class="font-mono font-semibold">{{ row.code }}</span></template>
+                <el-table-column label="TT" width="56" align="right">
+                  <template #default="{ row }"><span class="font-mono text-slate-500" title="Số thứ tự trong danh sách kịch bản – gõ số vào ô tìm để nhảy tới">{{ row.seq }}</span></template>
                 </el-table-column>
-                <el-table-column label="Cảnh" min-width="200">
+                <el-table-column label="Mã" width="120">
+                  <template #default="{ row }"><span class="whitespace-nowrap font-mono font-semibold">{{ row.code }}</span></template>
+                </el-table-column>
+                <el-table-column label="Cảnh" min-width="220">
                   <template #default="{ row }">
                     <div class="text-sm">{{ row.sceneTitle }}</div>
+                    <div v-if="!row.promptVi && /^EP\d+-S\d+/i.test(row.code) && clipSummary(row.prompt)" class="line-clamp-2 text-xs text-slate-500" :title="clipSummary(row.prompt)">
+                      {{ clipSummary(row.prompt) }}
+                    </div>
                     <div class="text-xs text-slate-400">{{ row.timecode }} · {{ row.duration }}s</div>
                     <template v-if="row.status !== 'SUCCEEDED' && row.duration">
                       <div v-if="sentSeconds(row.duration) < row.duration" class="mt-0.5 text-[11px] font-medium text-rose-600"
@@ -1380,9 +1399,10 @@ function downloadZip(what) {
                     <span class="text-xs" :class="row.status === 'FAILED' ? 'text-rose-600' : 'text-slate-500'">{{ row.error }}</span>
                   </template>
                 </el-table-column>
-                <el-table-column label="" width="190" align="right">
+                <el-table-column label="" width="200" align="right" fixed="right">
                   <template #default="{ row }">
-                    <div class="flex justify-end gap-1" @click.stop>
+                    <!-- nút xuống dòng thay vì bị cắt; cột ghim bên phải nên luôn thấy Chi tiết kể cả khi bảng cuộn ngang -->
+                    <div class="flex flex-wrap justify-end gap-x-1 gap-y-0.5 [&_.el-button]:!ml-0" @click.stop>
                       <el-button v-if="row.file" size="small" text type="primary" tag="a" :href="row.file.url" target="_blank"><el-icon><VideoCamera /></el-icon></el-button>
                       <el-button v-if="row.status === 'GENERATING' || row.status === 'PENDING'" size="small" text :loading="busy === 'clip' + row.id"
                         :title="row.status === 'GENERATING' && taskSource(row.taskId) !== 'BytePlus' ? 'Nguồn này không có lệnh huỷ – chỉ ngừng theo dõi' : ''" @click="cancelClip(row)">
