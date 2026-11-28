@@ -98,6 +98,10 @@ Luồng giống Flow Batch Studio nhưng chạy ngay trong backend (không cần
    `CHAR-DANIEL-1; LOC-8; PROP-2` theo đúng thứ tự ảnh, Thời lượng, Tóm tắt tiếng Việt), `reference-prompts.xlsx` (prompt tạo ảnh từng mã;
    `CHAR-X-2…` tự dùng ảnh `CHAR-X-1` làm gốc khuôn mặt) và `voice-overlay.xlsx` (thoại lồng tiếng sau, ghi vào ghi chú clip `E01-29` → `029`).
    Ảnh trong `Ảnh tham chiếu/` (tên file = mã, vd `CHAR-DANIEL-1.jpg`) được mở sẵn trong hộp thoại Nhập thư mục ảnh; bỏ qua `Ảnh chờ duyệt/`.
+   **Bộ hero-name** (thư mục kiểu `Idea 25`): file Excel sheet `seedance` cột STT | Segment ID | Thời lượng | ID reference | Prompt Seedance
+   (mã clip = Segment ID `EP01-S1-A`; ID reference `@Image 1 = CHAR-X` mỗi dòng một ảnh, đúng thứ tự `@Image N` trong prompt; thời lượng theo cột C),
+   ảnh trong `Tham chiếu/` đặt tên theo mã kể cả mã biến thể `CHAR-SAMUEL@hat`, `LOC-…@statue`, và `Tham chiếu/references.json`
+   (tên + mô tả từng mã / look / state → tên hiển thị và prompt tạo lại ảnh; `CHAR-X@look` lấy `CHAR-X` làm gốc khuôn mặt). Mở bằng **Mở dự án theo thư mục**.
 2. **Gán ảnh** cho từng mã: **tạo bằng AI** (Seedream, prompt tự sinh từ ngoại hình / trang phục / mô tả trong Excel,
    sửa được từng mã; nhân vật nhiều bộ đồ thì bộ đầu tạo trước và được gửi kèm làm tham chiếu khuôn mặt cho các bộ sau;
    nếu sheet có cột chứa chữ `PROMPT` thì dùng prompt đó), tải lên, chọn từ thư viện, đặt tên file đúng mã rồi bấm “Tự ghép theo tên file”, hoặc **Nhập thư mục ảnh**

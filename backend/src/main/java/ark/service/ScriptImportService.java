@@ -97,7 +97,7 @@ public class ScriptImportService {
             FormulaEvaluator eval = wb.getCreationHelper().createFormulaEvaluator();
             DataFormatter fmt = new DataFormatter();
             for (Sheet s : wb) {
-                if (headerWith(s, fmt, eval, h -> h.containsKey("REFERENCE IDS") || h.containsKey("STT SEGMENT")) >= 0) {
+                if (headerWith(s, fmt, eval, ScriptImportService::isSegmentHeader) >= 0) {
                     kinds.add(FileKind.SCENES);
                     continue;
                 }
@@ -139,6 +139,16 @@ public class ScriptImportService {
      */
     @Transactional
     public ScriptImportResult importFiles(List<Source> sources, Long projectId, String name) throws IOException {
+        return importFiles(sources, projectId, name, null);
+    }
+
+    /**
+     * Như trên, kèm {@code references.json} (bộ hero-name, nằm trong thư mục ảnh tham chiếu): lấy tên + mô tả cho từng mã
+     * mà clip dùng (kể cả mã biến thể CHAR-X@look / LOC-X@state) để hiển thị và làm prompt tạo lại ảnh bằng AI.
+     */
+    @Transactional
+    public ScriptImportResult importFiles(List<Source> sources, Long projectId, String name, java.nio.file.Path referencesJson)
+            throws IOException {
         List<ParsedRef> refs = new ArrayList<>();
         List<ParsedClip> parsed = new ArrayList<>();
         List<String> warnings = new ArrayList<>();
@@ -156,7 +166,7 @@ public class ScriptImportService {
                 boolean oldFormat = false;
                 for (Sheet s : wb) {
                     // Bộ file "KET QUA": nhận theo tiêu đề cột
-                    if (headerWith(s, fmt, eval, h -> h.containsKey("REFERENCE IDS") || h.containsKey("STT SEGMENT")) >= 0) {
+                    if (headerWith(s, fmt, eval, ScriptImportService::isSegmentHeader) >= 0) {
                         readSegments(s, fmt, eval, parsed, refs, warnings);
                         used = true;
                         continue;
@@ -232,6 +242,23 @@ public class ScriptImportService {
                 }
             }
         }
+        if (referencesJson != null && java.nio.file.Files.isRegularFile(referencesJson)) {
+            Map<String, String[]> info;
+            try {
+                info = ReferencesJson.read(java.nio.file.Files.readString(referencesJson, java.nio.charset.StandardCharsets.UTF_8));
+            } catch (Exception e) {
+                info = Map.of();
+                warnings.add(referencesJson.getFileName() + ": không đọc được (" + e.getMessage() + ") – bỏ qua tên / mô tả mã");
+            }
+            for (Map.Entry<String, ParsedRef> en : refMap.entrySet()) {
+                String[] nd = info.get(en.getKey());
+                ParsedRef old = en.getValue();
+                if (nd == null || (old.name() != null && old.description() != null)) continue;
+                en.setValue(new ParsedRef(old.code(), old.name() != null ? old.name() : nd[0],
+                        old.description() != null ? old.description() : nd[1], old.prefix(), old.display(),
+                        old.role(), old.look(), old.outfit(), old.sheetPrompt()));
+            }
+        }
 
         ScriptProject project = projectId != null ? projects.findById(projectId)
                 .orElseThrow(() -> new java.util.NoSuchElementException("Không có dự án " + projectId)) : newProject(name, fileName);
@@ -273,6 +300,12 @@ public class ScriptImportService {
             Matcher hm = HYPHEN_CHAR.matcher(r.code());
             String prefix = r.prefix() != null ? r.prefix() : hm.matches() ? hm.group(1) : null;
             String base = prefix == null ? null : baseOf.get(prefix);
+            // Nhân vật biến thể CHAR-SAMUEL@hat: ảnh gốc khuôn mặt là CHAR-SAMUEL (nếu dự án có mã đó)
+            int at = r.code().indexOf('@');
+            if (base == null && at > 0 && ScriptReference.kindOf(r.code()) == ScriptReference.Kind.CHARACTER
+                    && refMap.containsKey(r.code().substring(0, at))) {
+                base = r.code().substring(0, at);
+            }
             e.setIdentityCode(base != null && !base.equals(r.code()) ? base : null);
             // Mã chỉ được clip nhắc tới (không mô tả / prompt) thì giữ prompt ảnh đã có, vd từ reference-prompts.xlsx nhập trước
             // (mã CHAR-X-1 / LOC-8 của bộ file KET QUA chỉ lấy prompt ảnh từ reference-prompts.xlsx)
@@ -521,9 +554,11 @@ public class ScriptImportService {
 
     private void readSegments(Sheet s, DataFormatter fmt, FormulaEvaluator eval, List<ParsedClip> out, List<ParsedRef> refsOut,
                               List<String> warnings) {
-        int header = headerWith(s, fmt, eval, h -> h.containsKey("REFERENCE IDS") || h.containsKey("STT SEGMENT"));
+        int header = headerWith(s, fmt, eval, ScriptImportService::isSegmentHeader);
         Map<String, Integer> col = headers(s.getRow(header), fmt, eval);
-        Integer cCode = findContains(col, "STT"), cPrompt = findContains(col, "PROMPT"), cRefs = findContains(col, "REFERENCE IDS");
+        // Mã clip: cột "Segment ID" (EP01-S1-A, bộ hero-name) nếu có, không thì "STT segment" (1 → 001)
+        Integer cCode = find(col, "SEGMENT ID") != null ? find(col, "SEGMENT ID") : findContains(col, "STT");
+        Integer cPrompt = findContains(col, "PROMPT"), cRefs = findContains(col, "REFERENCE IDS", "ID REFERENCE");
         Integer cDur = findContains(col, "THỜI LƯỢNG", "DURATION"), cVi = findContains(col, "TÓM TẮT"), cNote = findContains(col, "CHÚ THÍCH");
         if (cCode == null || cPrompt == null) {
             throw new IllegalArgumentException("Sheet " + s.getSheetName() + " cần cột STT segment và Nội dung prompt");
@@ -551,8 +586,8 @@ public class ScriptImportService {
             }
             List<String> w = new ArrayList<>();
             List<String> refs = new ArrayList<>();
-            for (String x : text(row, cRefs, fmt, eval).split("[;,\\n]+")) {
-                // "CHAR-X", "@CHAR-X" hoặc "@Image 1 = CHAR-X" (thứ tự upload → @ImageN): lấy mã sau dấu =
+            for (String x : text(row, cRefs, fmt, eval).split("[;,/\\n]+")) {
+                // "CHAR-X", "@CHAR-X" hoặc "@Image 1 = CHAR-X" (thứ tự upload → @ImageN; ngăn bằng ; , / hoặc xuống dòng): lấy mã sau dấu =
                 String c = x.trim();
                 if (c.contains("=")) c = c.substring(c.lastIndexOf('=') + 1).trim();
                 c = c.replaceFirst("^@", "").trim();
@@ -696,6 +731,15 @@ public class ScriptImportService {
             if (!h.isEmpty()) m.putIfAbsent(h, c.getColumnIndex());
         }
         return m;
+    }
+
+    /**
+     * Sheet danh sách cảnh: bộ "KET QUA" (STT segment | Reference IDs) hoặc bộ hero-name (sheet "seedance":
+     * STT | Segment ID | Thời lượng | ID reference | Prompt Seedance).
+     */
+    static boolean isSegmentHeader(Map<String, Integer> h) {
+        return h.containsKey("REFERENCE IDS") || h.containsKey("STT SEGMENT")
+                || (h.containsKey("SEGMENT ID") && h.keySet().stream().anyMatch(k -> k.contains("ID REFERENCE") || k.contains("REFERENCE ID")));
     }
 
     private static Integer find(Map<String, Integer> col, String exact) {

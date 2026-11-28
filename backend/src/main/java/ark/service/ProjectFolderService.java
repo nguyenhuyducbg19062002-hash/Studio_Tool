@@ -279,7 +279,7 @@ public class ProjectFolderService {
 
         List<String> problems = new ArrayList<>();
         if (scenes.isEmpty()) {
-            problems.add("Không thấy file Excel danh sách cảnh (cần cột “STT segment” + “Reference IDs”, hoặc sheet KỊCH BẢN)");
+            problems.add("Không thấy file Excel danh sách cảnh (cần cột “STT segment” + “Reference IDs”, hoặc “Segment ID” + “ID reference”, hoặc sheet KỊCH BẢN)");
         } else if (sceneFile == null) {
             problems.add("Có " + scenes.size() + " file Excel danh sách cảnh – chọn file dùng cho dự án");
         }
@@ -378,6 +378,15 @@ public class ProjectFolderService {
      * Mở thư mục dự án: đọc file Excel đã chọn (cảnh + ảnh tham chiếu + thoại) ngay trong thư mục. Thư mục đã từng mở thì
      * cập nhật vào dự án cũ (giữ trạng thái clip, ảnh đã gán), chưa thì tạo dự án mới và lấy lại cài đặt trong .ark/.
      */
+    /** {@code references.json} (bộ hero-name) trong thư mục ảnh tham chiếu, hoặc ngay thư mục dự án; null nếu không có. */
+    static Path referencesJson(Path root, ScanReport scan) {
+        List<Path> candidates = new ArrayList<>();
+        if (scan.refDir() != null) candidates.add(root.resolve(scan.refDir().name()).resolve("references.json"));
+        candidates.add(root.resolve("references.json"));
+        for (Path p : candidates) if (Files.isRegularFile(p)) return p;
+        return null;
+    }
+
     public synchronized OpenResult open(String path, Selection sel) throws IOException {
         ScanReport scan = scan(path, sel);
         if (!scan.canOpen()) throw new IllegalArgumentException(String.join(". ", scan.problems()));
@@ -399,7 +408,8 @@ public class ProjectFolderService {
                 opened.add(in);
                 sources.add(new ScriptImportService.Source(in, f));
             }
-            r = importer.importFiles(sources, existing == null ? null : existing.getId(), existing == null ? scan.name() : null);
+            r = importer.importFiles(sources, existing == null ? null : existing.getId(), existing == null ? scan.name() : null,
+                    referencesJson(root, scan));
         } finally {
             for (InputStream in : opened) {
                 try {

@@ -1,0 +1,135 @@
+package ark.service;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
+
+import java.awt.image.BufferedImage;
+import java.io.OutputStream;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.List;
+import java.util.Map;
+import java.util.stream.Collectors;
+
+import javax.imageio.ImageIO;
+
+import org.apache.poi.ss.usermodel.Row;
+import org.apache.poi.ss.usermodel.Sheet;
+import org.apache.poi.xssf.usermodel.XSSFWorkbook;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.context.TestConfiguration;
+import org.springframework.boot.test.mock.mockito.MockBean;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Primary;
+
+import ark.config.Config;
+import ark.entity.ScriptClip;
+import ark.entity.ScriptReference;
+import ark.repository.ScriptClipRepository;
+import ark.repository.ScriptReferenceRepository;
+
+/**
+ * Bộ đầu vào hero-name: sheet "seedance" (STT | Segment ID | Thời lượng | ID reference | Prompt Seedance),
+ * ảnh trong "Tham chiếu/" đặt tên theo mã (kể cả CHAR-X@look), và Tham chiếu/references.json.
+ */
+@SpringBootTest(properties = {
+        "spring.datasource.url=jdbc:h2:mem:hero-name;DB_CLOSE_DELAY=-1",
+        "spring.jpa.hibernate.ddl-auto=create-drop"
+})
+class HeroNameFolderImportTest {
+    @TestConfiguration
+    static class FakeConfig {
+        @Bean
+        @Primary
+        Config testConfig() throws java.io.IOException {
+            Config c = mock(Config.class);
+            when(c.apiKey()).thenReturn("test-key");
+            when(c.baseUrl()).thenReturn("http://127.0.0.1:9");
+            when(c.outputDir()).thenReturn(Files.createTempDirectory("ark-test-out"));
+            when(c.accessKey()).thenReturn("");
+            when(c.secretKey()).thenReturn("");
+            when(c.assetGroup()).thenReturn("");
+            when(c.projectName()).thenReturn("");
+            return c;
+        }
+    }
+
+    @MockBean(answer = org.mockito.Answers.RETURNS_MOCKS) ScriptRunner runner;
+    @MockBean ScriptImageRunner imageRunner;
+
+    @Autowired ProjectFolderService folders;
+    @Autowired ScriptClipRepository clips;
+    @Autowired ScriptReferenceRepository refs;
+
+    static final String JSON = """
+            {"schema": "references/2",
+             "characters": [
+               {"id": "CHAR-SAMUEL", "name": "Samuel", "subject": "one adult man, age 36",
+                "design": {"face": "Long lean face.", "wardrobe": "A long dust-gray coat."},
+                "looks": [{"key": "base"}, {"key": "hat", "phrase": "a battered hat", "look_note": "plus a battered brown hat"}]},
+               {"id": "CHAR-GRACE", "name": "Grace", "subject": "one young woman"}],
+             "locations": [
+               {"id": "LOC-SQUARE", "name": "Courthouse square", "place": "A dusty square.", "light": "Hard sun.",
+                "states": [{"key": "base"}, {"key": "statue", "delta": "the statue stands on the pedestal"}]}],
+             "props": [{"id": "PROP-BLUE-SCARF", "subject": "A blue cotton scarf.", "colours": "faded blue"}]}
+            """;
+
+    @Test
+    void opensHeroNameFolder() throws Exception {
+        Path root = Files.createTempDirectory("Idea 25 ");
+        Path refDir = Files.createDirectories(root.resolve("Tham chiếu"));
+        for (String code : List.of("CHAR-SAMUEL", "CHAR-SAMUEL@hat", "CHAR-GRACE", "LOC-SQUARE@statue", "PROP-BLUE-SCARF")) {
+            ImageIO.write(new BufferedImage(400, 300, BufferedImage.TYPE_INT_RGB), "png", refDir.resolve(code + ".png").toFile());
+        }
+        Files.writeString(refDir.resolve("references.json"), JSON, StandardCharsets.UTF_8);
+        try (XSSFWorkbook wb = new XSSFWorkbook(); OutputStream out = Files.newOutputStream(root.resolve("hero-name-video-prompts.xlsx"))) {
+            Sheet s = wb.createSheet("seedance");
+            row(s, 0, "STT", "Segment ID", "Thời lượng", "ID reference", "Prompt Seedance");
+            row(s, 1, "1", "EP01-S1-A", "24",
+                    "@Image 1 = CHAR-SAMUEL@hat\n@Image 2 = CHAR-GRACE\n@Image 3 = LOC-SQUARE@statue",
+                    "@Image 1 is Samuel. @Image 2 is Grace. @Image 3 is the square.");
+            row(s, 2, "2", "EP01-S1-B", "30", "@Image 1 = CHAR-SAMUEL / @Image 2 = PROP-BLUE-SCARF",
+                    "@Image 1 is Samuel holding @Image 2.");
+            Sheet n = wb.createSheet("Ghi chú");
+            row(n, 0, "Mục", "Nội dung");
+            row(n, 1, "Thời lượng", "Cột C = duration_s");
+            wb.write(out);
+        }
+
+        ProjectFolderService.OpenResult r = folders.open(root.toString(), null);
+        Long id = r.project().id();
+
+        List<ScriptClip> cs = clips.findByProjectIdOrderBySeq(id);
+        assertEquals(List.of("EP01-S1-A", "EP01-S1-B"), cs.stream().map(ScriptClip::getCode).toList());
+        assertEquals("CHAR-SAMUEL@hat,CHAR-GRACE,LOC-SQUARE@statue", cs.get(0).getRefCodes());
+        assertEquals("CHAR-SAMUEL,PROP-BLUE-SCARF", cs.get(1).getRefCodes());
+        assertEquals(24, cs.get(0).getDuration());
+        assertEquals(30, cs.get(1).getDuration());
+        assertTrue(cs.get(0).getPrompt().startsWith("@Image 1 is Samuel."));
+
+        Map<String, ScriptReference> byCode = refs.findByProjectIdOrderByKindAscCodeAsc(id).stream()
+                .collect(Collectors.toMap(ScriptReference::getCode, x -> x));
+        assertEquals(5, byCode.size());
+        byCode.values().forEach(x -> assertNotNull(x.getFileId(), x.getCode() + " chưa được gán ảnh"));
+        assertEquals("Samuel (hat)", byCode.get("CHAR-SAMUEL@hat").getName());
+        assertEquals("CHAR-SAMUEL", byCode.get("CHAR-SAMUEL@hat").getIdentityCode());
+        assertNull(byCode.get("CHAR-SAMUEL").getIdentityCode());
+        assertTrue(byCode.get("CHAR-SAMUEL@hat").getDescription().contains("battered brown hat"));
+        assertEquals("Courthouse square (statue)", byCode.get("LOC-SQUARE@statue").getName());
+        assertTrue(byCode.get("LOC-SQUARE@statue").getDescription().contains("statue stands"));
+        assertEquals("Blue scarf", byCode.get("PROP-BLUE-SCARF").getName());
+        assertTrue(byCode.get("PROP-BLUE-SCARF").getImagePrompt().contains("blue cotton scarf"));
+    }
+
+    private static void row(Sheet s, int i, String... v) {
+        Row r = s.createRow(i);
+        for (int c = 0; c < v.length; c++) r.createCell(c).setCellValue(v[c]);
+    }
+}
