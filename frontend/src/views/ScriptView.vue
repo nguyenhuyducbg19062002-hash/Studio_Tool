@@ -1253,7 +1253,7 @@ function downloadZip(what) {
                 <span v-if="draftFit.prompt.length" class="ml-2" :title="codesHint(draftFit.prompt)">· {{ draftFit.prompt.length }} prompt quá {{ draftSpec.promptMax.toLocaleString() }} ký tự</span>
               </div>
             <div class="mb-3 flex flex-wrap items-center gap-3">
-              <el-input v-model="query.q" placeholder="Tìm theo số TT (12, 10-15), mã, cảnh, mã ảnh, nội dung prompt…" clearable class="max-w-md" @keyup.enter="search" @clear="search">
+              <el-input v-model="query.q" placeholder="Tìm theo STT (12, 10-15), mã, cảnh, mã ảnh, nội dung prompt…" clearable class="max-w-md" @keyup.enter="search" @clear="search">
                 <template #prefix><el-icon><Search /></el-icon></template>
               </el-input>
               <el-tag v-if="filter" closable @close="filter = ''">Lọc: {{ tiles.find((t) => t.key === filter)?.label }}</el-tag>
@@ -1342,7 +1342,7 @@ function downloadZip(what) {
                     </div>
                   </template>
                 </el-table-column>
-                <el-table-column label="TT" width="56" align="right">
+                <el-table-column label="STT" width="64" align="right">
                   <template #default="{ row }"><span class="font-mono text-slate-500" title="Số thứ tự trong danh sách kịch bản – gõ số vào ô tìm để nhảy tới">{{ row.seq }}</span></template>
                 </el-table-column>
                 <el-table-column label="Mã" width="120">
