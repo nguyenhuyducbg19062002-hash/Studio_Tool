@@ -174,6 +174,12 @@ function clipSummary(prompt) {
   return (first ? first[0] : para).slice(0, 220)
 }
 
+/** Dòng tóm tắt hiện ở cột Cảnh: tóm tắt tiếng Việt trong Excel, hoặc câu tóm tắt trong prompt bộ hero-name. */
+function rowSummary(row) {
+  if (row.promptVi) return row.promptVi.replace(/\s+/g, ' ').trim()
+  return /^EP\d+-S\d+/i.test(row.code) ? clipSummary(row.prompt) : ''
+}
+
 /** Clip dài X giây sẽ gửi bao nhiêu giây với giới hạn sp (làm tròn lên mức gần nhất / kẹp trong min–max). */
 function sentSeconds(d, sp = draftSpec.value) {
   if (sp.durations) return sp.durations.find((x) => x >= d) ?? sp.durations[sp.durations.length - 1]
@@ -1350,11 +1356,12 @@ function downloadZip(what) {
                 </el-table-column>
                 <el-table-column label="Cảnh" min-width="220">
                   <template #default="{ row }">
-                    <div class="text-sm">{{ row.sceneTitle }}</div>
-                    <div v-if="!row.promptVi && /^EP\d+-S\d+/i.test(row.code) && clipSummary(row.prompt)" class="line-clamp-2 text-xs text-slate-500" :title="clipSummary(row.prompt)">
-                      {{ clipSummary(row.prompt) }}
+                    <div v-if="row.sceneTitle" class="text-sm">{{ row.sceneTitle }}</div>
+                    <!-- Tóm tắt: cột "Tóm tắt segment (tiếng Việt)" của Excel, không có thì câu tóm tắt trong prompt (bộ hero-name) -->
+                    <div v-if="rowSummary(row)" class="line-clamp-2 text-xs text-slate-600 dark:text-zinc-300" :title="rowSummary(row)">
+                      {{ rowSummary(row) }}
                     </div>
-                    <div class="text-xs text-slate-400">{{ row.timecode }} · {{ row.duration }}s</div>
+                    <div class="text-xs text-slate-400">{{ [row.timecode, row.duration ? row.duration + 's' : ''].filter(Boolean).join(' · ') }}</div>
                     <template v-if="row.status !== 'SUCCEEDED' && row.duration">
                       <div v-if="sentSeconds(row.duration) < row.duration" class="mt-0.5 text-[11px] font-medium text-rose-600"
                         :title="`${draftSpec.label} không nhận ${row.duration}s – video chỉ dài ${sentSeconds(row.duration)}s, mất ${row.duration - sentSeconds(row.duration)}s cuối`">
