@@ -1538,7 +1538,6 @@ function downloadZip(what) {
                   <template #default="{ row }">
                     <StatusBadge v-if="row.status === 'PENDING' && row.missingRefs.length" status="missing" label="Chờ ảnh" />
                     <StatusBadge v-else :status="CLIP_STATUS[row.status].status" :label="CLIP_STATUS[row.status].label" />
-                    <ClipEngineTag :clip="row" :project="project" />
                     <div v-if="row.attempt" class="mt-1 text-[11px] text-slate-400">lần thử {{ row.attempt }}</div>
                     <div v-if="row.taskId && taskSource(row.taskId) !== PROVIDER_LABEL[prov]" class="mt-1 text-[11px] text-amber-600" title="Clip này đã gửi ở nguồn khác với nguồn hiện tại của dự án – app theo dõi tiếp ở đúng nguồn đã gửi">
                       gửi qua {{ taskSource(row.taskId) }}
@@ -1547,7 +1546,12 @@ function downloadZip(what) {
                     <el-icon v-if="rowWarnings(row).length" class="ml-1 text-indigo-500" :title="rowWarnings(row).join('\n')"><WarningFilled /></el-icon>
                   </template>
                 </el-table-column>
-                <el-table-column label="Tiến độ / lỗi" min-width="240" show-overflow-tooltip>
+                <el-table-column label="Nền tảng" width="130">
+                  <template #default="{ row }">
+                    <ClipEngineTag :clip="row" :project="project" :veo-max-images="VEO_SPECS[project.veoModel]?.maxImages || VEO_SPECS.veo_3_lite.maxImages" />
+                  </template>
+                </el-table-column>
+                <el-table-column label="Tiến độ / lỗi" min-width="220" show-overflow-tooltip>
                   <template #default="{ row }">
                     <div v-if="row.blockAnalysis?.category" class="mb-0.5 text-xs font-semibold text-rose-700 dark:text-rose-300">⚠ Vi phạm: {{ row.blockAnalysis.category }} – bấm Chi tiết</div>
                     <div v-else-if="row.analyzing" class="mb-0.5 text-xs text-amber-600">AI đang phân tích vì sao bị chặn…</div>
