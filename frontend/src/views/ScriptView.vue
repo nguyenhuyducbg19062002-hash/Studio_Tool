@@ -108,6 +108,19 @@ const NEED_KEY = 'Cần API key BytePlus (Cài đặt) – tạo ảnh AI / AI v
 /** Nguồn đã lưu của dự án (tab Clip / Ảnh tham chiếu); form cấu hình dùng settings.provider. */
 const prov = computed(() => project.value?.provider || 'BYTEPLUS')
 const isBytePlus = computed(() => prov.value === 'BYTEPLUS')
+/** Dự án chạy Veo: ảnh tham chiếu tạo bằng Google Flow, không dùng Virtual Portrait / BytePlus cho ảnh. */
+const isVeoProject = computed(() => project.value?.engine === 'VEO')
+/** Phần Virtual Portrait (đẩy ảnh / ghép asset) chỉ cho dự án Seedance nguồn BytePlus. */
+const showVp = computed(() => isBytePlus.value && !isVeoProject.value)
+/** Model + nguồn tạo ảnh tham chiếu của dự án đang mở (đã lưu). */
+const imageMaker = computed(() => {
+  const p = project.value
+  if (!p) return { model: '', source: '' }
+  if (p.engine === 'VEO') return { model: FLOW_IMAGE_MODELS.find((m) => m.id === p.veoImageModel)?.name || p.veoImageModel || 'Banana 2.1', source: 'Google Flow' }
+  return { model: models.image.find((m) => m.id === p.imageModel)?.name || p.imageModel, source: 'BytePlus' }
+})
+/** Model viết prompt ảnh (đã lưu) – luôn là model ngôn ngữ của BytePlus. */
+const promptWriterName = computed(() => models.text.find((m) => m.id === project.value?.promptModel)?.name || project.value?.promptModel || '')
 const PROVIDER_LABEL = { BYTEPLUS: 'BytePlus', BOTSD: 'BOTSD', API888: '888API' }
 /** Nơi task của clip đã được gửi (theo tiền tố mã task). */
 const taskSource = (t) => (!t ? null : t.startsWith('veo:') ? 'Veo' : t.startsWith('botsd:') ? 'BOTSD' : t.startsWith('888:') ? '888API' : 'BytePlus')
@@ -824,9 +837,11 @@ const aiProgress = ref('')
 async function aiWriteAll() {
   const list = aiTargets.value
   if (!list.length) return
-  const name = models.text.find((m) => m.id === project.value?.promptModel)?.name || project.value?.promptModel
   await ElMessageBox.confirm(
-    `${name} sẽ viết lại prompt ảnh cho ${list.length} mã còn thiếu ảnh (bỏ qua mã đã sửa prompt tay). Mỗi mã tốn một ít token chat. Tiếp tục?`,
+    `Bước này CHỈ viết lại chữ prompt (chưa tạo ảnh): model ngôn ngữ ${promptWriterName.value} (BytePlus, tốn một ít token) viết lại prompt cho ${list.length} mã còn thiếu ảnh, bỏ qua mã đã sửa prompt tay.
+
+`
+      + `Sau đó bấm “Tạo ảnh còn thiếu” – ảnh được tạo bằng ${imageMaker.value.model} (${imageMaker.value.source}). Đổi model trong Cấu hình chạy. Tiếp tục?`,
     'AI viết prompt ảnh',
     { type: 'info' }
   )
@@ -862,7 +877,7 @@ async function aiWriteAll() {
   if (failed.length) {
     ElMessageBox.alert(failed.slice(0, 5).join('\n\n'), `Lỗi ${failed.length} mã`, { type: 'error' })
   } else {
-    ElMessage.success(`Đã viết prompt cho ${list.length} mã – bấm “Tạo bằng AI các ảnh còn thiếu” để tạo ảnh`)
+    ElMessage.success(`Đã viết prompt cho ${list.length} mã – bấm “Tạo ảnh còn thiếu” để tạo ảnh bằng ${imageMaker.value.model}`)
   }
 }
 async function savePrompt(generate) {
@@ -1092,7 +1107,7 @@ function downloadZip(what) {
             {{ project.pausedReason }}
           </p>
           <p v-if="project.imagesPending" class="mt-1 text-sm text-indigo-600 dark:text-indigo-400">
-            Đang tạo {{ project.imagesPending }} ảnh tham chiếu bằng AI – clip dùng các ảnh này sẽ chạy khi ảnh được duyệt.
+            Đang tạo {{ project.imagesPending }} ảnh tham chiếu bằng {{ imageMaker.model }} ({{ imageMaker.source }}) – clip dùng các ảnh này sẽ chạy khi ảnh được duyệt.
           </p>
           <p v-if="project.imagesReview" class="mt-1 text-sm text-indigo-600 dark:text-indigo-400">
             Có {{ project.imagesReview }} ảnh AI đang chờ duyệt –
@@ -1267,6 +1282,13 @@ function downloadZip(what) {
                     </el-select>
                   </div>
                 </template>
+                <div class="sm:col-span-2">
+                  <label class="field-label">Viết prompt ảnh bằng AI – BytePlus</label>
+                  <el-select v-model="settings.promptModel" class="w-full">
+                    <el-option v-for="m in models.text" :key="m.id" :label="m.name" :value="m.id" />
+                  </el-select>
+                  <p class="hint mt-1">Chỉ viết lại chữ prompt (nút “Viết prompt ảnh bằng AI”), không tạo ảnh.</p>
+                </div>
               </div>
               <div class="mt-4 grid gap-4 sm:grid-cols-3 lg:grid-cols-6">
                 <div class="sm:col-span-2">
@@ -1516,30 +1538,42 @@ function downloadZip(what) {
               Ảnh tham chiếu <el-badge v-if="project.refsMissing" :value="project.refsMissing" class="ml-1" type="danger" />
               <el-badge v-if="project.imagesReview" :value="project.imagesReview" class="ml-1" type="primary" title="Chờ duyệt" />
             </template>
+            <div class="mb-4 flex flex-wrap items-center gap-x-6 gap-y-1 rounded-xl px-4 py-3 text-sm ring-1 ring-inset"
+              :class="isVeoProject ? 'bg-sky-50 ring-sky-100 dark:bg-sky-500/5 dark:ring-sky-500/20' : 'bg-emerald-50 ring-emerald-100 dark:bg-emerald-500/5 dark:ring-emerald-500/20'">
+              <span>🖼 Tạo ảnh: <b>{{ imageMaker.model }}</b> <span class="hint">({{ imageMaker.source }}{{ isVeoProject ? ' – tài khoản Google của dự án' : ' – API key' }})</span></span>
+              <span>✍ Viết prompt ảnh: <b>{{ promptWriterName }}</b> <span class="hint">(BytePlus – chỉ viết chữ, không tạo ảnh)</span></span>
+              <span class="hint">Đổi model ở <b>Cấu hình chạy</b> › Chung.</span>
+            </div>
             <div class="mb-4 flex flex-wrap items-center gap-3">
               <el-button type="primary" :disabled="!canMakeImages || !project.refsMissing || project.imagesPending > 0" :title="canMakeImages ? '' : NEED_KEY" :loading="busy === 'gen'" @click="generateRefs()">
-                <el-icon><MagicStick /></el-icon>&nbsp;Tạo bằng AI các ảnh còn thiếu ({{ project.refsMissing }})
+                <el-icon><MagicStick /></el-icon>&nbsp;Tạo ảnh còn thiếu bằng {{ imageMaker.model }} ({{ project.refsMissing }})
               </el-button>
               <el-button v-if="aiTargets.length || busy === 'aiAll'" type="primary" plain :disabled="!hasBytePlusKey" :title="hasBytePlusKey ? '' : NEED_KEY" :loading="busy === 'aiAll'" @click="aiWriteAll">
-                <el-icon><EditPen /></el-icon>&nbsp;{{ busy === 'aiAll' ? `AI đang viết prompt ${aiProgress}` : `AI viết prompt ảnh (${aiTargets.length})` }}
+                <el-icon><EditPen /></el-icon>&nbsp;{{ busy === 'aiAll' ? `AI đang viết prompt ${aiProgress}` : `Viết prompt ảnh bằng AI (${aiTargets.length})` }}
               </el-button>
               <el-button v-if="project.imagesReview" type="success" :loading="busy === 'approveAll'" @click="approveAll">
                 <el-icon><Select /></el-icon>&nbsp;Duyệt tất cả ({{ project.imagesReview }})
               </el-button>
               <el-button v-if="project.imagesPending" type="warning" plain :loading="busy === 'stopgen'" @click="stopRefs">Dừng tạo ảnh ({{ project.imagesPending }})</el-button>
-              <el-button v-if="isBytePlus && vpPending.length" type="warning" plain :loading="busy === 'vp'" @click="pushCharactersToVp">
+              <el-button v-if="showVp && vpPending.length" type="warning" plain :loading="busy === 'vp'" @click="pushCharactersToVp">
                 <el-icon><UploadFilled /></el-icon>&nbsp;Đẩy {{ vpPending.length }} ảnh nhân vật lên Virtual Portrait
               </el-button>
               <el-button plain @click="downloadZip('images')"><el-icon><Download /></el-icon>&nbsp;Tải hết ảnh về (.zip)</el-button>
               <el-button type="success" plain @click="(folderImportFiles = []), (folderImport = true)"><el-icon><FolderOpened /></el-icon>&nbsp;Nhập thư mục ảnh</el-button>
               <el-button :loading="busy === 'auto'" @click="autoMatch"><el-icon><Connection /></el-icon>&nbsp;Tự ghép theo tên file</el-button>
-              <el-button v-if="isBytePlus" type="primary" plain :loading="busy === 'vpmatch'" @click="matchVpAssets"><el-icon><Connection /></el-icon>&nbsp;Ghép asset VP theo tên</el-button>
+              <el-button v-if="showVp" type="primary" plain :loading="busy === 'vpmatch'" @click="matchVpAssets"><el-icon><Connection /></el-icon>&nbsp;Ghép asset VP theo tên</el-button>
               <p class="w-full text-xs text-slate-600 dark:text-zinc-300">
                 Thư viện ảnh <b>riêng của dự án này</b>: “Tự ghép theo tên file” và lúc nhập Excel chỉ tìm ảnh của dự án này; chọn ảnh dự án khác trong Thư viện thì app chép thành ảnh riêng.
-                <template v-if="prov === 'BOTSD'"> · BOTSD: ảnh gửi thẳng từ máy (jpg / png / webp ≤30MB), không cần Virtual Portrait<template v-if="project.botsdModel === 'muse'">; Muse AI chỉ nhận 1 ảnh</template>.</template>
+                <template v-if="isVeoProject"> · Veo: ảnh gửi thẳng từ máy lên Google Flow (app tự tải lên đúng tài khoản nhận clip), không cần Virtual Portrait.</template>
+                <template v-else-if="prov === 'BOTSD'"> · BOTSD: ảnh gửi thẳng từ máy (jpg / png / webp ≤30MB), không cần Virtual Portrait<template v-if="project.botsdModel === 'muse'">; Muse AI chỉ nhận 1 ảnh</template>.</template>
                 <template v-else-if="prov === 'API888'"> · 888API: {{ api888HostNote }}<template v-if="project.api888Model?.endsWith('-face')"> Model -face chỉ nhận PNG / JPEG ≤10MB.</template></template>
               </p>
-              <p v-if="isBytePlus" class="hint max-w-3xl">
+              <p v-if="isVeoProject" class="hint max-w-3xl">
+                Ảnh tạo bằng AI vào mục <b>chờ duyệt</b> trước: bấm <b>Duyệt</b> để dùng, hoặc <b>Tạo lại</b> / <b>Bỏ</b>. Nhân vật nhiều bộ đồ: ảnh chính (CHAR-X-1) tạo trước,
+                các trang phục lấy mặt từ ảnh chính đã duyệt; bấm <b>🙂 Ảnh mặt</b> ở ảnh chính để tạo theo khuôn mặt bạn chọn, <b>↻ Đồng bộ trang phục</b> để tạo lại các trang phục theo mặt mới.
+                Hoặc đặt tên file đúng mã rồi bấm “Tự ghép”, hoặc tải lên / chọn từ thư viện cho từng mã.
+              </p>
+              <p v-else-if="isBytePlus" class="hint max-w-3xl">
                 Ảnh nhân vật lấy từ máy được app tự đẩy lên Virtual Portrait (asset group riêng của dự án, qua bucket TOS riêng tư) trước khi gửi clip – hoặc bấm nút đẩy trước cho nhanh.
                 Ảnh tạo bằng AI vào mục <b>chờ duyệt</b> trước (<code>_cho-duyet/</code>): bấm <b>Duyệt</b> để đổi tên thành <code>MÃ.jpeg</code> trong thư mục ảnh tham chiếu của dự án (ảnh cũ chuyển vào <code>_cu/</code>; nếu chọn “thư mục riêng” trong Cấu hình chạy thì chép thêm vào đó theo loại), hoặc <b>Tạo lại</b> / <b>Bỏ</b>. Việc đẩy Virtual Portrait do phần chạy video tự làm khi gửi clip.
                 Prompt ảnh được viết sẵn từ mô tả nhân vật / bối cảnh / đạo cụ trong Excel (bấm “Prompt” để xem, sửa). Nhân vật nhiều bộ đồ:
@@ -1609,7 +1643,7 @@ function downloadZip(what) {
                     </div>
                     <span class="absolute left-2 top-2 rounded-full bg-white/90 px-2 py-0.5 text-[11px] font-medium text-slate-600 dark:bg-zinc-900/90 dark:text-zinc-300">{{ KIND[r.kind] }} · {{ r.usedBy }} clip</span>
                     <span v-if="IMAGE_STATUS[r.imageStatus] && r.imageStatus !== 'SUCCEEDED'" class="absolute bottom-2 left-2"><StatusBadge :status="IMAGE_STATUS[r.imageStatus].status" :label="IMAGE_STATUS[r.imageStatus].label" /></span>
-                    <span v-if="isBytePlus && r.file?.assetId" class="absolute right-2 top-2"><StatusBadge :status="r.file.assetStatus" :label="'VP ' + (r.file.assetStatus || '')" /></span>
+                    <span v-if="showVp && r.file?.assetId" class="absolute right-2 top-2"><StatusBadge :status="r.file.assetStatus" :label="'VP ' + (r.file.assetStatus || '')" /></span>
                   </div>
                   <div class="space-y-1 p-3">
                     <div class="font-mono text-xs font-semibold">{{ r.code }}</div>
