@@ -43,7 +43,7 @@ public final class FlowErrors {
     public static Kind kind(String code, int httpStatus, String message) {
         String t = ((code == null ? "" : code) + " " + (message == null ? "" : message)).toUpperCase(Locale.ROOT);
         if (t.contains("PUBLIC_ERROR_IP_INPUT_IMAGE")) return Kind.INPUT_IMAGE;
-        if (t.contains("DAILY_QUOTA_REACHED")) return Kind.DAILY_QUOTA;
+        if (t.contains("DAILY_QUOTA_REACHED") || t.contains("USER_QUOTA_REACHED") || t.contains("QUOTA_EXCEEDED")) return Kind.DAILY_QUOTA;
         if (Pattern.compile("PUBLIC_ERROR_[A-Z_]*(CREDIT|INSUFFICIENT|BALANCE)").matcher(t).find() || t.contains("CREDIT_LOCKED")) return Kind.CREDIT;
         if (Pattern.compile("UNUSUAL_ACTIVITY|RESOURCE_EXHAUSTED|PROJECT_LIMIT|FLOW_BUSY|THROTTLED|TOO_MANY_REQUESTS|FLOW_RPC_E_").matcher(t).find()) {
             return Kind.BUSY;
@@ -69,6 +69,8 @@ public final class FlowErrors {
                     "Thường do ảnh tham chiếu nhân vật trông giống người nổi tiếng có thật. Tạo lại ảnh nhân vật với nét mặt đời thường, riêng biệt hơn rồi chạy lại; nếu không phải ảnh thì xem prompt có tên người thật không."),
             "PUBLIC_ERROR_UNUSUAL_ACTIVITY", new Explanation("Google tạm chặn do gửi quá dồn dập",
                     "Không cần sửa prompt. Chờ 1–2 phút rồi thử lại, hoặc giảm số luồng."),
+            "PUBLIC_ERROR_USER_QUOTA_REACHED", new Explanation("Tài khoản Google đã hết hạn mức tạo (quota)",
+                    "Không cần sửa prompt. Dùng tài khoản khác, hoặc chờ Google mở lại hạn mức (thường sang ngày / chu kỳ mới)."),
             "PUBLIC_ERROR_DAILY_QUOTA_REACHED", new Explanation("Tài khoản hết lượt tạo trong ngày",
                     "Không cần sửa prompt. Tạo lại bằng tài khoản khác hoặc chờ sang ngày."));
 

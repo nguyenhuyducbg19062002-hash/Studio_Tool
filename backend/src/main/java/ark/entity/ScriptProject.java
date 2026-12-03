@@ -218,11 +218,11 @@ public class ScriptProject {
         return veoImageModel == null || veoImageModel.isBlank() ? ark.integration.flow.FlowImageRequests.DEFAULT_MODEL : veoImageModel;
     }
 
-    /** Veo không làm được clip → tự chuyển clip đó sang Seedance (nguồn = provider). null = bật. */
+    /** Veo không làm được clip → tự chuyển clip đó sang Seedance (nguồn = provider). Chỉ khi người dùng bật; null = tắt. */
     private Boolean veoFallback;
 
     public boolean isVeoFallback() {
-        return !Boolean.FALSE.equals(veoFallback);
+        return Boolean.TRUE.equals(veoFallback);
     }
 
     /** Số clip gửi song song tối đa. */

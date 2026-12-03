@@ -137,7 +137,24 @@ public class ScriptService {
             String a = req.getVeoAccounts().trim();
             p.setVeoAccounts(a.isEmpty() ? null : a);
         }
-        if (req.getVeoFallback() != null) p.setVeoFallback(req.getVeoFallback());
+        if (req.getVeoFallback() != null) {
+            boolean turnedOff = p.isVeoFallback() && !req.getVeoFallback();
+            p.setVeoFallback(req.getVeoFallback());
+            if (turnedOff || !req.getVeoFallback()) {
+                // tắt chuyển Seedance: clip đã chuyển mà chưa chạy xong thì quay lại chạy Veo
+                for (ScriptClip c : clips.findByProjectIdOrderBySeq(id)) {
+                    if ("SEEDANCE".equals(c.getEngine()) && c.getStatus() != ScriptClip.Status.SUCCEEDED
+                            && c.getStatus() != ScriptClip.Status.GENERATING) {
+                        c.setEngine(null);
+                        c.setFallbackReason(null);
+                        c.setTaskId(null);
+                        c.setAttempt(0);
+                        c.setError(null);
+                        clips.save(c);
+                    }
+                }
+            }
+        }
         if (req.getVeoImageModel() != null) p.setVeoImageModel(req.getVeoImageModel());
         if (req.getRefFolder() != null) p.setRefFolder(req.getRefFolder().isBlank() ? null : req.getRefFolder().trim());
         if (req.getVideoFolder() != null) p.setVideoFolder(req.getVideoFolder().isBlank() ? null : req.getVideoFolder().trim());

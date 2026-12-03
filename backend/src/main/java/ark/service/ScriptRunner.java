@@ -502,6 +502,10 @@ public class ScriptRunner {
         int attempt = clips.findById(clipId).map(ScriptClip::getAttempt).orElse(0) + 1;
         boolean fallback = project != null && project.isVeoFallback();
         ark.service.veo.VeoErrorPolicy.Decision d = ark.service.veo.VeoErrorPolicy.decide(e, attempt, max, fallback);
+        if (project != null && e instanceof ark.integration.veo.VeoException ve && ve.code().contains("UNUSUAL_ACTIVITY")) {
+            // Google tạm chặn vì gửi dồn dập → cả dự án nghỉ 2 phút rồi mới gửi tiếp (gửi ngay sẽ bị chặn tiếp)
+            updateProject(project.getId(), x -> x.setCooldownUntil(Instant.now().plusSeconds(120)));
+        }
         switch (d.action()) {
             case RETRY -> transient_(clipId, project, d.message(), true);
             case FALLBACK -> {

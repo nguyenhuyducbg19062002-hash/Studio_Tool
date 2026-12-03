@@ -51,6 +51,8 @@ class FlowClientTest {
     void errorKinds() {
         assertEquals(FlowErrors.Kind.DAILY_QUOTA, new FlowException("PUBLIC_ERROR_DAILY_QUOTA_REACHED", 200, "x").kind());
         assertEquals(FlowErrors.Kind.CREDIT, new FlowException("PUBLIC_ERROR_INSUFFICIENT_CREDITS", 200, "x").kind());
+        assertEquals(FlowErrors.Kind.DAILY_QUOTA, new FlowException("PUBLIC_ERROR_USER_QUOTA_REACHED", 200, "x").kind());
+        assertTrue(FlowErrors.isAccount(FlowErrors.Kind.DAILY_QUOTA));
         assertEquals(FlowErrors.Kind.BUSY, new FlowException("PUBLIC_ERROR_UNUSUAL_ACTIVITY", 200, "x").kind());
         assertEquals(FlowErrors.Kind.INPUT_IMAGE, new FlowException("PUBLIC_ERROR_IP_INPUT_IMAGE", 200, "x").kind());
         assertEquals(FlowErrors.Kind.FORBIDDEN, new FlowException("HTTP_403", 403, "x").kind());

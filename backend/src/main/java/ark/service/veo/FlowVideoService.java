@@ -180,7 +180,16 @@ public class FlowVideoService {
     /** RPC gửi (tạo video / tải ảnh): lấy captcha mới ngay trước khi gửi. */
     private Object submit(Long accountId, String rpc, String action, Function<String, String> params) throws Exception {
         String token = captcha.token(action);
-        return call(accountId, rpc, params.apply(token), null);
+        try {
+            return call(accountId, rpc, params.apply(token), null);
+        } catch (FlowException e) {
+            if (e.code().contains("UNUSUAL_ACTIVITY")) {
+                // Google nghi gửi dồn dập: như Vidora – mở lại Chrome captcha (dữ liệu trang mới) trước lần gửi sau
+                log.warn("Google Flow báo UNUSUAL_ACTIVITY – làm mới Chrome captcha");
+                captcha.restartAll();
+            }
+            throw e;
+        }
     }
 
     /** RPC chỉ đọc. */

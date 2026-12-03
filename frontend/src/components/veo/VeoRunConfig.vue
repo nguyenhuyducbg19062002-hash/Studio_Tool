@@ -77,7 +77,7 @@ const IMAGE_MODELS = [
         {{ model ? model.name + ': ' + model.note + '.' : '' }}
         App tự chia clip cho các tài khoản rảnh; tài khoản hết phiên / hết credit / hết lượt ngày bị loại tạm và clip chuyển sang tài khoản khác.
         <template v-if="s.veoFallback">Clip Veo không làm được (nội dung bị chặn, hết lượt thử, hết tài khoản, quá số ảnh…) được chạy lại bằng Seedance – cấu hình ở mục “Seedance dự phòng” bên dưới dùng cho các clip đó.</template>
-        <template v-else>Tắt chuyển Seedance: clip Veo lỗi sẽ báo lỗi; lỗi tài khoản thì dự án tạm dừng.</template>
+        <template v-else>Đang <b>tắt</b> chuyển Seedance (mặc định): clip Veo lỗi chỉ báo lỗi / thử lại bằng Veo; lỗi tài khoản (hết quota, hết phiên…) thì dự án tạm dừng. Tick ô trên nếu muốn clip lỗi tự chạy bằng Seedance.</template>
         Bấm “Làm lại” một clip đã chuyển thì clip thử Veo lại từ đầu.
       </p>
     </template>
