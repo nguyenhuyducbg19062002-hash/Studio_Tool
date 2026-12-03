@@ -72,7 +72,7 @@
     </dependencies>
 
     <build>
-        <finalName>byteplus-ark-backend</finalName>
+        <finalName>studio-tool-backend</finalName>
         <plugins>
             <plugin>
                 <groupId>org.apache.maven.plugins</groupId>
