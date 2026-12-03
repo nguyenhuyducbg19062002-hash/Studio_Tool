@@ -1,0 +1,210 @@
+<script setup>
+import { ref, reactive, onMounted } from 'vue'
+import { ElMessage, ElMessageBox } from 'element-plus'
+import api, { formatTime } from '../../api'
+import StatusBadge from '../StatusBadge.vue'
+
+/**
+ * Tài khoản Google Flow do Studio Tool quản lý (bước 1 kế hoạch 2.0): thêm, sửa, dán cookie, tắt / bật, xoá, nhập từ Vidora.
+ * Cookie chỉ gửi lên backend, không bao giờ hiện lại trên giao diện.
+ */
+const rows = ref([])
+const loading = ref(false)
+const error = ref('')
+const busy = ref('')
+
+const TYPE_LABEL = { PRO: 'Pro', ULTRA: 'Ultra', FREE: 'Free' }
+const STATUS = {
+  UNKNOWN: { status: 'off', label: 'Chưa kiểm tra' },
+  ACTIVE: { status: 'Active', label: 'Đăng nhập OK' },
+  EXPIRED: { status: 'Failed', label: 'Hết phiên' }
+}
+
+async function load() {
+  loading.value = true
+  error.value = ''
+  try {
+    rows.value = await api.get('/veo-accounts', { silent: true })
+  } catch (e) {
+    error.value = e.message
+  } finally {
+    loading.value = false
+  }
+}
+onMounted(load)
+
+// ---------- thêm / sửa ----------
+const dialog = ref(false)
+const editing = ref(null)
+const form = reactive({ name: '', type: 'PRO', cookie: '', note: '' })
+const fieldErrors = ref({})
+
+function openAdd() {
+  editing.value = null
+  Object.assign(form, { name: '', type: 'PRO', cookie: '', note: '' })
+  fieldErrors.value = {}
+  dialog.value = true
+}
+
+function openEdit(row) {
+  editing.value = row
+  Object.assign(form, { name: row.name, type: row.type, cookie: '', note: row.note || '' })
+  fieldErrors.value = {}
+  dialog.value = true
+}
+
+async function submit() {
+  busy.value = 'save'
+  fieldErrors.value = {}
+  try {
+    const body = { name: form.name, type: form.type, note: form.note, cookie: form.cookie || null }
+    if (editing.value) await api.put(`/veo-accounts/${editing.value.id}`, body)
+    else await api.post('/veo-accounts', body)
+    ElMessage.success(editing.value ? 'Đã lưu tài khoản' : 'Đã thêm tài khoản')
+    dialog.value = false
+    await load()
+  } catch (e) {
+    fieldErrors.value = e.fields || {}
+  } finally {
+    busy.value = ''
+  }
+}
+
+async function toggle(row) {
+  await api.put(`/veo-accounts/${row.id}`, { disabled: !row.disabled })
+  await load()
+}
+
+async function remove(row) {
+  await ElMessageBox.confirm(`Xoá tài khoản ${row.name} và cookie của nó khỏi Studio Tool?`, 'Xoá tài khoản', { type: 'warning', confirmButtonText: 'Xoá', cancelButtonText: 'Huỷ' })
+  await api.delete(`/veo-accounts/${row.id}`)
+  ElMessage.success('Đã xoá')
+  await load()
+}
+
+// ---------- nhập từ Vidora ----------
+const importDialog = ref(false)
+const importPath = ref('D:\\Dev\\VidoraStudio\\VidoraStudio')
+const importResult = ref(null)
+async function doImport() {
+  busy.value = 'import'
+  try {
+    importResult.value = await api.post('/veo-accounts/import-vidora', { path: importPath.value })
+    ElMessage.success(`Đã nhập: ${importResult.value.added} mới, ${importResult.value.updated} cập nhật`)
+    await load()
+  } finally {
+    busy.value = ''
+  }
+}
+</script>
+
+<template>
+  <div>
+    <div class="mb-4 flex flex-wrap items-center justify-between gap-3">
+      <p class="hint max-w-3xl">
+        Tài khoản Google Flow (Pro / Ultra) dùng tạo video Veo. Cookie lưu riêng trên máy này, không hiện lại trên giao diện.
+        Kiểm tra đăng nhập / credit sẽ có ở bước 2 của kế hoạch.
+      </p>
+      <div class="flex gap-2">
+        <el-button @click="importDialog = true">Nhập từ Vidora</el-button>
+        <el-button type="primary" @click="openAdd"><el-icon><Plus /></el-icon>&nbsp;Thêm tài khoản</el-button>
+      </div>
+    </div>
+
+    <p v-if="error" class="mb-3 rounded-lg bg-rose-50 px-3 py-2 text-sm text-rose-700 dark:bg-rose-500/10 dark:text-rose-300">
+      {{ error }} <a class="cursor-pointer underline" @click="load">Thử lại</a>
+    </p>
+
+    <el-table v-loading="loading" :data="rows" class="w-full" empty-text="Chưa có tài khoản – bấm “Thêm tài khoản” hoặc “Nhập từ Vidora”">
+      <el-table-column label="Tên" prop="name" min-width="160">
+        <template #default="{ row }">
+          <span :class="row.disabled ? 'text-slate-400 line-through' : 'font-medium'">{{ row.name }}</span>
+          <div v-if="row.note" class="hint">{{ row.note }}</div>
+        </template>
+      </el-table-column>
+      <el-table-column label="Loại" width="90">
+        <template #default="{ row }">
+          <span class="rounded-full px-2 py-0.5 text-xs font-medium"
+            :class="row.type === 'ULTRA' ? 'bg-violet-50 text-violet-700 dark:bg-violet-500/10 dark:text-violet-300' : row.type === 'PRO' ? 'bg-sky-50 text-sky-700 dark:bg-sky-500/10 dark:text-sky-300' : 'bg-slate-100 text-slate-500'">
+            {{ TYPE_LABEL[row.type] }}
+          </span>
+        </template>
+      </el-table-column>
+      <el-table-column label="Trạng thái" width="150">
+        <template #default="{ row }">
+          <StatusBadge v-if="row.disabled" status="off" label="Đang tắt" />
+          <StatusBadge v-else :status="STATUS[row.status].status" :label="STATUS[row.status].label" />
+        </template>
+      </el-table-column>
+      <el-table-column label="Cookie" width="110">
+        <template #default="{ row }">
+          <span :class="row.cookieSet ? 'text-emerald-600' : 'text-rose-600'" class="text-xs font-medium">{{ row.cookieSet ? 'Đã có' : 'Chưa có' }}</span>
+        </template>
+      </el-table-column>
+      <el-table-column label="Credit" width="90" align="right">
+        <template #default="{ row }">{{ row.credits ?? '—' }}</template>
+      </el-table-column>
+      <el-table-column label="Kiểm tra lần cuối" width="160">
+        <template #default="{ row }">
+          <span class="text-xs text-slate-500">{{ row.lastCheckedAt ? formatTime(row.lastCheckedAt) : '—' }}</span>
+          <div v-if="row.lastError" class="text-xs text-rose-600">{{ row.lastError }}</div>
+        </template>
+      </el-table-column>
+      <el-table-column width="230" align="right">
+        <template #default="{ row }">
+          <el-button size="small" text @click="openEdit(row)">Sửa / cookie</el-button>
+          <el-button size="small" text @click="toggle(row)">{{ row.disabled ? 'Bật' : 'Tắt' }}</el-button>
+          <el-button size="small" text type="danger" @click="remove(row)">Xoá</el-button>
+        </template>
+      </el-table-column>
+    </el-table>
+
+    <el-dialog v-model="dialog" :title="editing ? 'Sửa tài khoản ' + editing.name : 'Thêm tài khoản Google Flow'" width="560px">
+      <div class="space-y-4">
+        <div class="grid gap-4 sm:grid-cols-3">
+          <div class="sm:col-span-2">
+            <label class="field-label">Tên (tự đặt, vd email)</label>
+            <el-input v-model="form.name" maxlength="80" />
+            <p v-if="fieldErrors.name" class="mt-1 text-xs text-rose-600">{{ fieldErrors.name }}</p>
+          </div>
+          <div>
+            <label class="field-label">Loại</label>
+            <el-select v-model="form.type" class="w-full">
+              <el-option value="PRO" label="Pro" />
+              <el-option value="ULTRA" label="Ultra" />
+              <el-option value="FREE" label="Free (không chạy Veo)" />
+            </el-select>
+          </div>
+        </div>
+        <div>
+          <label class="field-label">Cookie labs.google</label>
+          <el-input v-model="form.cookie" type="textarea" :rows="4"
+            :placeholder="editing ? (editing.cookieSet ? 'Đã có cookie – để trống để giữ, dán cookie mới để thay' : 'Dán cookie') : 'Dán chuỗi Cookie (tên=giá trị; tên=giá trị…)'" />
+          <p class="hint mt-1">Lấy trong Chrome đã đăng nhập labs.google/fx/tools/flow (DevTools › Network › request bất kỳ › Cookie). Bước 8 sẽ có nút đăng nhập Chrome tự lấy cookie.</p>
+          <p v-if="fieldErrors.cookie" class="mt-1 text-xs text-rose-600">{{ fieldErrors.cookie }}</p>
+        </div>
+        <div>
+          <label class="field-label">Ghi chú</label>
+          <el-input v-model="form.note" maxlength="500" />
+        </div>
+      </div>
+      <template #footer>
+        <el-button @click="dialog = false">Huỷ</el-button>
+        <el-button type="primary" :loading="busy === 'save'" @click="submit">{{ editing ? 'Lưu' : 'Thêm' }}</el-button>
+      </template>
+    </el-dialog>
+
+    <el-dialog v-model="importDialog" title="Nhập tài khoản từ Vidora Studio" width="560px" @closed="importResult = null">
+      <label class="field-label">Thư mục Vidora Studio hoặc file accounts.json</label>
+      <el-input v-model="importPath" placeholder="vd D:\Dev\VidoraStudio\VidoraStudio" />
+      <p class="hint mt-1">App đọc data\default_user\accounts.json: tên, loại Pro / Ultra, cookie. Tài khoản trùng tên được cập nhật cookie / loại.</p>
+      <div v-if="importResult" class="mt-3 rounded-lg bg-emerald-50 px-3 py-2 text-sm text-emerald-800 dark:bg-emerald-500/10 dark:text-emerald-300">
+        {{ importResult.added }} tài khoản mới, {{ importResult.updated }} cập nhật<template v-if="importResult.names.length">: {{ importResult.names.join(', ') }}</template>
+      </div>
+      <template #footer>
+        <el-button @click="importDialog = false">Đóng</el-button>
+        <el-button type="primary" :loading="busy === 'import'" @click="doImport">Nhập</el-button>
+      </template>
+    </el-dialog>
+  </div>
+</template>

@@ -4,6 +4,7 @@ import { ElMessage } from 'element-plus'
 import { useVeo } from '../composables/useVeo'
 import PageHeader from '../components/PageHeader.vue'
 import StatusBadge from '../components/StatusBadge.vue'
+import VeoAccountsPanel from '../components/veo/VeoAccountsPanel.vue'
 
 /**
  * Engine Veo = Vidora Studio chạy kèm (Node.js). Trang này bật / tắt engine, cấu hình đường dẫn,
@@ -17,6 +18,7 @@ const form = reactive({ port: 3399, engineDir: '', nodePath: '', autoStart: true
 let formLoaded = false
 const showEngineUi = ref(true)
 const frameKey = ref(0)
+const tab = ref('accounts')
 let timer = null
 
 async function load() {
@@ -67,6 +69,12 @@ onDeactivated(() => clearInterval(timer))
       <el-button v-if="engineUrl && status?.running" tag="a" :href="engineUrl" target="_blank">Mở giao diện Vidora ↗</el-button>
     </PageHeader>
 
+    <el-tabs v-model="tab" class="card px-5 pb-5 pt-2">
+      <el-tab-pane name="accounts" label="Tài khoản Google">
+        <VeoAccountsPanel />
+      </el-tab-pane>
+      <el-tab-pane name="engine" label="Engine Vidora (tạm thời)">
+        <p class="hint mb-4">Kịch bản hàng loạt vẫn tạo video Veo qua engine Node này cho tới bước 7 của kế hoạch 2.0; sau đó engine sẽ bị bỏ.</p>
     <div class="grid gap-6 lg:grid-cols-3">
       <section class="card space-y-3 p-6 lg:col-span-1">
         <div class="flex items-center justify-between">
@@ -133,5 +141,7 @@ onDeactivated(() => clearInterval(timer))
       <iframe v-if="showEngineUi && status?.running" :key="frameKey" :src="engineUrl" class="block h-[78vh] w-full border-0 bg-white" title="Vidora"></iframe>
       <div v-else-if="showEngineUi" class="p-10 text-center text-sm text-slate-500">Engine Veo chưa chạy – bấm <b>Bật engine</b>.</div>
     </section>
+      </el-tab-pane>
+    </el-tabs>
   </div>
 </template>

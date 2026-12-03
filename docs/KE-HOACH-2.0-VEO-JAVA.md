@@ -32,7 +32,7 @@ Có test mẫu sẵn của Vidora để dùng lại cho Java: `flowMediaFixtures
 
 ## Các bước (làm lần lượt)
 
-### Bước 1 – Tài khoản Google trong Studio Tool
+### Bước 1 – Tài khoản Google trong Studio Tool ✅ (xong 03/12/2026)
 - Backend: bảng `veo_account` (tên, Pro / Ultra, trạng thái, projectId, userPrefix, lần kiểm tra cuối). Cookie lưu file riêng
   trong `%USERPROFILE%\.studio-tool\veo\cookies\` (không vào DB, API không trả cookie ra). API thêm / sửa / xoá / dán cookie.
 - Nhập tài khoản có sẵn từ Vidora (`data\default_user\accounts.json`).
