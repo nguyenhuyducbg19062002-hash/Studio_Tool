@@ -195,7 +195,7 @@ public class ScriptProject {
     private String veoModel;
 
     public String getVeoModel() {
-        return veoModel == null || veoModel.isBlank() ? ark.service.VeoEngineService.DEFAULT_MODEL : veoModel;
+        return veoModel == null || veoModel.isBlank() ? ark.service.veo.VeoModels.DEFAULT_MODEL : veoModel;
     }
 
     /** Tài khoản Google Flow dùng cho dự án (tên, ngăn bằng dấu phẩy). null / trống = mọi tài khoản Pro / Ultra. */

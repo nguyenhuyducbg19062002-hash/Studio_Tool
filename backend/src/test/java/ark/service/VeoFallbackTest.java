@@ -32,6 +32,8 @@ import ark.entity.ScriptClip;
 import ark.entity.ScriptProject;
 import ark.repository.ScriptClipRepository;
 import ark.repository.ScriptProjectRepository;
+import ark.service.veo.VeoEngineService;
+import ark.service.veo.VeoModels;
 
 /**
  * Kịch bản chạy Veo qua một engine giả (HTTP giống Vidora): Veo làm được → lưu video; Veo lỗi → clip chuyển sang Seedance
@@ -189,16 +191,16 @@ class VeoFallbackTest {
 
     @Test
     void ultraOnlyModelPicksUltraAccounts() {
-        assertEquals(List.of("acc-ultra"), veo.accountsFor(null, VeoEngineService.model("veo_3_1_t2v_lite_low_priority")));
-        assertEquals(List.of("acc-pro"), veo.accountsFor("acc-pro, gone", VeoEngineService.model("veo_3_lite")));
+        assertEquals(List.of("acc-ultra"), veo.accountsFor(null, VeoModels.model("veo_3_1_t2v_lite_low_priority")));
+        assertEquals(List.of("acc-pro"), veo.accountsFor("acc-pro, gone", VeoModels.model("veo_3_lite")));
     }
 
     @Test
     void durationsFollowEngineRules() {
-        assertEquals(8, VeoEngineService.seconds("veo_3_lite", 5, false));
-        assertEquals(10, VeoEngineService.seconds("omi-1.2", 9, false));
-        assertEquals(15, VeoEngineService.seconds("omi-1.2", 30, false));
-        assertEquals(4, VeoEngineService.seconds("veo_3_1_t2v_lite_low_priority", 3, true));
-        assertEquals(8, VeoEngineService.seconds("veo_3_1_t2v_lite_low_priority", 3, false));
+        assertEquals(8, VeoModels.seconds("veo_3_lite", 5, false));
+        assertEquals(10, VeoModels.seconds("omi-1.2", 9, false));
+        assertEquals(15, VeoModels.seconds("omi-1.2", 30, false));
+        assertEquals(4, VeoModels.seconds("veo_3_1_t2v_lite_low_priority", 3, true));
+        assertEquals(8, VeoModels.seconds("veo_3_1_t2v_lite_low_priority", 3, false));
     }
 }

@@ -1,7 +1,7 @@
 <script setup>
 import { ref, reactive, computed, onActivated, onDeactivated } from 'vue'
 import { ElMessage } from 'element-plus'
-import api from '../api'
+import { useVeo } from '../composables/useVeo'
 import PageHeader from '../components/PageHeader.vue'
 import StatusBadge from '../components/StatusBadge.vue'
 
@@ -9,21 +9,22 @@ import StatusBadge from '../components/StatusBadge.vue'
  * Engine Veo = Vidora Studio chạy kèm (Node.js). Trang này bật / tắt engine, cấu hình đường dẫn,
  * và nhúng giao diện Vidora để thêm tài khoản Google Flow, đồng bộ cookie, check credit, proxy / captcha.
  */
-const status = ref(null)
-const accounts = ref([])
+const veo = useVeo()
+const status = veo.status
+const accounts = veo.accounts
 const busy = ref('')
 const form = reactive({ port: 3399, engineDir: '', nodePath: '', autoStart: true })
+let formLoaded = false
 const showEngineUi = ref(true)
 const frameKey = ref(0)
 let timer = null
 
 async function load() {
-  try {
-    status.value = await api.get('/veo/status', { silent: true })
-    if (!busy.value) Object.assign(form, { port: status.value.port, engineDir: status.value.engineDirSetting || '', nodePath: status.value.nodePath || '', autoStart: status.value.autoStart })
-    accounts.value = status.value.running ? await api.get('/veo/accounts', { silent: true }) : []
-  } catch {
-    status.value = null
+  await veo.load()
+  // Điền form một lần (hỏi lại trạng thái mỗi 5s không được ghi đè chỗ người dùng đang gõ)
+  if (status.value && !formLoaded) {
+    formLoaded = true
+    Object.assign(form, { port: status.value.port, engineDir: status.value.engineDirSetting || '', nodePath: status.value.nodePath || '', autoStart: status.value.autoStart })
   }
 }
 
@@ -38,12 +39,12 @@ async function run(name, fn) {
 }
 
 const start = () => run('start', async () => {
-  await api.post('/veo/start')
+  await veo.start()
   ElMessage.info('Đang bật engine Veo – lần đầu có thể mất vài phút để cài thư viện')
 })
-const stop = () => run('stop', () => api.post('/veo/stop'))
+const stop = () => run('stop', () => veo.stop())
 const save = () => run('save', async () => {
-  await api.put('/veo/settings', form)
+  await veo.saveSettings(form)
   ElMessage.success('Đã lưu cấu hình engine Veo')
 })
 

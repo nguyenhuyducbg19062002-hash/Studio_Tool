@@ -11,7 +11,8 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 import ark.config.Config;
-import ark.service.VeoEngineService;
+import ark.service.veo.VeoEngineService;
+import ark.service.veo.VeoModels;
 import lombok.RequiredArgsConstructor;
 
 /** Engine Veo (Vidora): trạng thái, bật / tắt, cấu hình, tài khoản Google Flow, model. */
@@ -72,7 +73,7 @@ public class VeoController {
     }
 
     @GetMapping("/models")
-    public List<VeoEngineService.VeoModel> models() {
-        return VeoEngineService.MODELS;
+    public List<VeoModels.VeoModel> models() {
+        return VeoModels.MODELS;
     }
 }

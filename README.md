@@ -28,6 +28,26 @@ Trang **Veo (Google Flow)**: bật / tắt engine, cấu hình (cổng, đườn
 để thêm tài khoản, đăng nhập Chrome / dán cookie, check credit, proxy / captcha. Engine cần Node.js 20+ và Google Chrome;
 lần đầu bật thì app tự chạy `npm install` trong `veo-engine\`.
 
+### Code Veo nằm ở đâu (muốn sửa gì thì mở file đó)
+
+| Việc | File |
+|---|---|
+| Nội dung gửi lên Veo: prompt, tỉ lệ, thời lượng, ảnh tham chiếu | `backend/.../service/veo/VeoPromptBuilder.java` |
+| Danh sách model Veo, luật thời lượng / số ảnh | `backend/.../service/veo/VeoModels.java` |
+| Gửi clip → theo dõi → tải video | `backend/.../service/veo/VeoClipRunner.java` |
+| Khi nào thử lại / chuyển Seedance / tạm dừng / báo lỗi | `backend/.../service/veo/VeoErrorPolicy.java` |
+| Bật / tắt engine Node, chọn tài khoản Google | `backend/.../service/veo/VeoEngineService.java` |
+| Gọi HTTP tới engine Vidora | `backend/.../integration/veo/VeoClient.java` |
+| API cho giao diện (`/api/v1/veo/...`) | `backend/.../controller/VeoController.java` |
+| Nối Veo vào hàng đợi kịch bản, chuyển clip sang Seedance | `ScriptRunner.java`, mục "Veo" (khoảng 100 dòng) |
+| Giao diện chọn Veo / Seedance trong Cấu hình chạy | `frontend/src/components/veo/VeoRunConfig.vue` |
+| Tóm tắt Veo ở tiêu đề, nhãn Veo / Seedance trên clip | `components/veo/VeoProjectSummary.vue`, `components/veo/ClipEngineTag.vue` |
+| Dữ liệu engine dùng chung (trạng thái, model, tài khoản) | `frontend/src/composables/useVeo.js` |
+| Trang Veo (bật engine, nhúng giao diện Vidora) | `frontend/src/views/VeoView.vue` |
+| Tạo video thật trên Google Flow (captcha, cookie, RPC) | `veo-engine/` (mã Vidora, `logic.js`, `server.js`) |
+
+`backend/...` = `backend/src/main/java/ark`.
+
 ---
 
 ## Phần Ark Studio (gốc)
