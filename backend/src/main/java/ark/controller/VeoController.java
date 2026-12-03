@@ -1,75 +1,72 @@
 package ark.controller;
 
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
-import org.springframework.web.bind.annotation.PutMapping;
-import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
-import ark.config.Config;
-import ark.service.veo.VeoEngineService;
+import ark.entity.VeoAccount;
+import ark.repository.VeoAccountRepository;
+import ark.service.veo.FlowCaptchaService;
+import ark.service.veo.VeoAccountPool;
 import ark.service.veo.VeoModels;
 import lombok.RequiredArgsConstructor;
 
-/** Engine Veo (Vidora): trạng thái, bật / tắt, cấu hình, tài khoản Google Flow, model. */
+/** Veo (Google Flow) cho màn hình kịch bản: trạng thái, tài khoản chọn được, model. */
 @RestController
 @RequestMapping("/api/v1/veo")
 @RequiredArgsConstructor
 public class VeoController {
-    private final VeoEngineService engine;
-    private final Config config;
+    private final VeoAccountRepository accounts;
+    private final VeoAccountPool pool;
+    private final FlowCaptchaService captcha;
 
+    /** Tóm tắt: số tài khoản dùng được, Chrome captcha. running = có ít nhất một tài khoản dùng được. */
     @GetMapping("/status")
     public Map<String, Object> status() {
-        return engine.status();
+        List<VeoAccount> all = accounts.findAllByOrderByNameAsc();
+        long usable = all.stream().filter(a -> !a.isDisabled() && a.getType() != VeoAccount.Type.FREE
+                && a.getStatus() != VeoAccount.Status.EXPIRED && !pool.isBenched(a.getId())).count();
+        Map<String, Object> m = new LinkedHashMap<>();
+        m.put("running", usable > 0);
+        m.put("state", usable > 0 ? usable + " tài khoản dùng được" : all.isEmpty() ? "Chưa có tài khoản" : "Không có tài khoản dùng được");
+        m.put("accounts", all.size());
+        m.put("usable", usable);
+        m.put("captcha", captcha.status());
+        return m;
     }
 
-    /** Bật engine ở nền (lần đầu có thể mất vài phút để cài thư viện) – giao diện hỏi lại /status. */
-    @PostMapping("/start")
-    public Map<String, Object> start() {
-        engine.startAsync();
-        return engine.status();
-    }
-
-    @PostMapping("/stop")
-    public Map<String, Object> stop() {
-        engine.stop();
-        return engine.status();
-    }
-
-    /** Lưu {port?, engineDir?, nodePath?, autoStart?}. Đổi cổng / thư mục thì tắt engine đang chạy để lần sau bật lại theo cấu hình mới. */
-    @PutMapping("/settings")
-    public Map<String, Object> save(@RequestBody Map<String, Object> body) throws Exception {
-        boolean restart = false;
-        if (body.get("port") != null) {
-            int port = Integer.parseInt(String.valueOf(body.get("port")).trim());
-            if (port < 1024 || port > 65535) throw new IllegalArgumentException("Cổng engine Veo phải từ 1024 đến 65535");
-            if (port == 8090 || port == 18090) throw new IllegalArgumentException("Cổng " + port + " là cổng của Studio Tool – chọn cổng khác");
-            restart |= port != config.veoPort();
-            config.setVeoPort(port);
-        }
-        if (body.get("engineDir") != null) {
-            String d = String.valueOf(body.get("engineDir")).trim();
-            if (!d.isEmpty() && !java.nio.file.Files.isRegularFile(java.nio.file.Path.of(d, "server.js"))) {
-                throw new IllegalArgumentException("Thư mục " + d + " không có server.js của engine Veo");
-            }
-            restart |= !d.equals(config.veoEngineDir());
-            config.setVeoEngineDir(d);
-        }
-        if (body.get("nodePath") != null) config.setNodePath(String.valueOf(body.get("nodePath")));
-        if (body.get("autoStart") != null) config.setVeoAutoStart(Boolean.valueOf(String.valueOf(body.get("autoStart"))));
-        config.save();
-        if (restart) engine.stop();
-        return engine.status();
-    }
-
+    /** Tài khoản cho ô chọn trong Cấu hình chạy: {name, type: pro|ultra|free, status, running, benchedUntil}. */
     @GetMapping("/accounts")
     public List<Map<String, Object>> accounts() {
-        return engine.accounts();
+        Map<Long, Map<String, Object>> snap = pool.snapshot();
+        List<Map<String, Object>> out = new ArrayList<>();
+        for (VeoAccount a : accounts.findAllByOrderByNameAsc()) {
+            if (a.isDisabled()) continue;
+            Map<String, Object> m = new LinkedHashMap<>();
+            m.put("id", a.getId());
+            m.put("name", a.getName());
+            m.put("type", a.getType().name().toLowerCase(Locale.ROOT));
+            m.put("status", a.getStatus() == VeoAccount.Status.EXPIRED ? "expired" : a.getStatus().name().toLowerCase(Locale.ROOT));
+            m.put("credits", a.getCredits());
+            m.putAll(snap.getOrDefault(a.getId(), Map.of()));
+            out.add(m);
+        }
+        return out;
+    }
+
+    /** "Dùng lại ngay" tài khoản đang bị loại tạm thời. */
+    @PostMapping("/accounts/{id}/unbench")
+    public List<Map<String, Object>> unbench(@PathVariable Long id) {
+        pool.release(id, true);
+        return accounts();
     }
 
     @GetMapping("/models")

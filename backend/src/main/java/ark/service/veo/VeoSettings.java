@@ -1,0 +1,76 @@
+package ark.service.veo;
+
+import java.io.IOException;
+import java.util.LinkedHashMap;
+import java.util.Map;
+
+import org.springframework.stereotype.Component;
+
+import ark.config.Config;
+import lombok.RequiredArgsConstructor;
+
+/**
+ * Cài đặt Veo (lưu trong config.properties của Studio Tool): số Chrome captcha, số clip song song mỗi tài khoản, proxy.
+ */
+@Component
+@RequiredArgsConstructor
+public class VeoSettings {
+    private final Config config;
+
+    /** Số Chrome lấy captcha (1–5). */
+    public int captchaBrowsers() {
+        return clamp(config.getInt("veo_captcha_browsers", 1), 1, 5);
+    }
+
+    /** Số clip Veo chạy cùng lúc trên một tài khoản (1–10). */
+    public int threadsPerAccount() {
+        return clamp(config.getInt("veo_threads_per_account", 3), 1, 10);
+    }
+
+    /** Proxy "host:port" hoặc "host:port:user:pass" cho mọi request Flow + Chrome; trống = không dùng. */
+    public String proxyRaw() {
+        return config.getString("veo_proxy", "");
+    }
+
+    /** host:port của proxy (Chrome không nhận user:pass trên dòng lệnh). */
+    public String proxy() {
+        String[] p = proxyRaw().split(":");
+        return p.length >= 2 ? p[0].trim() + ":" + p[1].trim() : null;
+    }
+
+    public Map<String, Object> view() {
+        Map<String, Object> m = new LinkedHashMap<>();
+        m.put("captchaBrowsers", captchaBrowsers());
+        m.put("threadsPerAccount", threadsPerAccount());
+        m.put("proxy", proxyRaw());
+        return m;
+    }
+
+    public Map<String, Object> save(Map<String, Object> body) throws IOException {
+        if (body.get("captchaBrowsers") != null) config.setString("veo_captcha_browsers", String.valueOf(clamp(num(body.get("captchaBrowsers")), 1, 5)));
+        if (body.get("threadsPerAccount") != null) {
+            config.setString("veo_threads_per_account", String.valueOf(clamp(num(body.get("threadsPerAccount")), 1, 10)));
+        }
+        if (body.get("proxy") != null) {
+            String p = String.valueOf(body.get("proxy")).trim();
+            if (!p.isEmpty() && !p.matches("[^:\\s]+:\\d{2,5}(:[^:]*:[^:]*)?")) {
+                throw new IllegalArgumentException("Proxy phải có dạng host:port hoặc host:port:user:pass");
+            }
+            config.setString("veo_proxy", p);
+        }
+        config.save();
+        return view();
+    }
+
+    private static int num(Object o) {
+        try {
+            return (int) Double.parseDouble(String.valueOf(o));
+        } catch (NumberFormatException e) {
+            throw new IllegalArgumentException("Giá trị không phải số: " + o);
+        }
+    }
+
+    private static int clamp(int v, int min, int max) {
+        return Math.max(min, Math.min(max, v));
+    }
+}

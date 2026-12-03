@@ -124,6 +124,11 @@ public class FlowSessionService {
         return accountService.toDto(accounts.save(a));
     }
 
+    /** Gọi RPC bị 401: bỏ phiên, đánh dấu tài khoản hết phiên. */
+    public void expired(Long accountId, String why) {
+        markExpired(accountId, why);
+    }
+
     private void markExpired(Long accountId, String why) {
         cache.remove(accountId);
         accounts.findById(accountId).ifPresent(x -> {

@@ -483,8 +483,8 @@ public class ScriptRunner {
             }
         });
         if (!r.done()) {
-            finish(clipId, ScriptClip.Status.CANCELLED, "Đã dừng theo dõi – engine Veo không huỷ riêng từng clip nên job "
-                    + r.taskId().substring(VEO_PREFIX.length()) + " vẫn chạy trong engine (tốn credit nếu đã gửi lên Google)", true);
+            finish(clipId, ScriptClip.Status.CANCELLED, r.taskId() == null ? "Đã dừng theo yêu cầu"
+                    : "Đã dừng theo dõi – Google Flow không huỷ được video đã gửi nên video vẫn được tạo trên Flow (đã tốn credit)", true);
             return;
         }
         GeneratedFile f = fileLibrary.recordFor(project.getId(), new SavedOutput(r.file(), null), "veo-" + r.modelId(), clip.getPrompt(), r.taskId());

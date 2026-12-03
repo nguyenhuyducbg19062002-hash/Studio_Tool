@@ -1,0 +1,224 @@
+package ark.service.veo;
+
+import java.nio.file.Path;
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.concurrent.atomic.AtomicInteger;
+
+import org.openqa.selenium.chrome.ChromeDriver;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.stereotype.Service;
+
+import ark.exception.GlobalExceptionHandler;
+import ark.integration.byteplus.Json;
+import ark.integration.flow.FlowException;
+import jakarta.annotation.PreDestroy;
+import lombok.extern.slf4j.Slf4j;
+
+/**
+ * Lấy token reCAPTCHA Enterprise cho Google Flow (bước 4 kế hoạch 2.0, theo seleniumTokenFetcher.js của Vidora):
+ * một nhóm Chrome thật mở sẵn trang Flow, mỗi lần gửi tạo video / tải ảnh gọi grecaptcha.enterprise.execute(SITE_KEY, {action}).
+ * Token rỗng → xoá dữ liệu trang Flow và tải lại; lỗi lặp lại → tắt mở lại Chrome.
+ */
+@Slf4j
+@Service
+public class FlowCaptchaService {
+    public static final String SITE_KEY = "6LdsFiUsAAAAAIjVDZcuLhaHiDn5nnHVXVRQGeMV";
+    public static final String ACTION_VIDEO = "VIDEO_GENERATION";
+    public static final String ACTION_IMAGE = "IMAGE_GENERATION";
+
+    private final Path chromeDir;
+    private final String flowUrl;
+    private final VeoSettings settings;
+    private final List<Worker> workers = new ArrayList<>();
+    private final AtomicInteger next = new AtomicInteger();
+
+    public FlowCaptchaService(@Value("${app.veo-dir:#{systemProperties['user.home']}/.studio-tool/veo}") String veoDir,
+                              @Value("${app.flow-base-url:https://flow.google.com}") String flowBaseUrl, VeoSettings settings) {
+        this.chromeDir = Path.of(veoDir).resolve("chrome-captcha");
+        this.flowUrl = flowBaseUrl.replaceAll("/+$", "") + "/";
+        this.settings = settings;
+    }
+
+    /** Một Chrome lấy captcha. Mỗi lúc chỉ một luồng dùng (Chrome không chạy song song nhiều execute ổn định). */
+    final class Worker {
+        final int index;
+        ChromeDriver driver;
+        String state = "Chưa mở";
+        String lastError;
+        Instant lastToken;
+        int tokens;
+        int failures;
+
+        Worker(int index) {
+            this.index = index;
+        }
+
+        synchronized void ensureOpen() throws Exception {
+            if (driver != null) return;
+            state = "Đang mở Chrome…";
+            driver = ChromeLauncher.open(chromeDir.resolve("w" + (index + 1)), settings.proxy(), 40 + index * 60, 40 + index * 40);
+            driver.get(flowUrl);
+            waitEnterprise(20);
+            state = "Sẵn sàng";
+            lastError = null;
+        }
+
+        void waitEnterprise(int seconds) throws InterruptedException {
+            for (int i = 0; i < seconds * 4; i++) {
+                Object ok = driver.executeScript("return (typeof window.__flow_real_execute === 'function') || "
+                        + "(typeof grecaptcha !== 'undefined' && !!grecaptcha.enterprise && typeof grecaptcha.enterprise.execute === 'function');");
+                if (Boolean.TRUE.equals(ok)) return;
+                Thread.sleep(250);
+            }
+            // trang chưa nạp reCAPTCHA: script lấy token tự nạp enterprise.js
+        }
+
+        synchronized String token(String action) throws Exception {
+            for (int attempt = 1; attempt <= 3; attempt++) {
+                try {
+                    ensureOpen();
+                    Object r = driver.executeAsyncScript(TOKEN_SCRIPT, SITE_KEY, action);
+                    String token = Json.str(r, "token");
+                    if (token != null && token.length() > 20) {
+                        tokens++;
+                        failures = 0;
+                        lastToken = Instant.now();
+                        state = "Sẵn sàng";
+                        lastError = null;
+                        return token;
+                    }
+                    lastError = Json.str(r, "error");
+                } catch (Exception e) {
+                    lastError = GlobalExceptionHandler.describe(e);
+                }
+                failures++;
+                log.warn("Captcha Chrome #{} lỗi (lần {}): {}", index + 1, attempt, lastError);
+                if (attempt == 1) clearAndReload();
+                else restart();
+            }
+            state = "Lỗi";
+            throw new FlowException("RECAPTCHA_TOKEN_EMPTY", 0, "Không lấy được captcha " + action + ": " + lastError);
+        }
+
+        void clearAndReload() {
+            try {
+                state = "Xoá dữ liệu Flow & tải lại…";
+                driver.executeCdpCommand("Storage.clearDataForOrigin", Map.of("origin", flowUrl.replaceAll("/$", ""), "storageTypes", "all"));
+                driver.get(flowUrl);
+                waitEnterprise(20);
+            } catch (Exception e) {
+                restart();
+            }
+        }
+
+        synchronized void restart() {
+            state = "Mở lại Chrome…";
+            ChromeLauncher.quietQuit(driver);
+            driver = null;
+        }
+
+        synchronized void close() {
+            ChromeLauncher.quietQuit(driver);
+            driver = null;
+            state = "Đã tắt";
+        }
+    }
+
+    /** Lấy token (tự mở Chrome nếu chưa mở). Nhiều Chrome thì chia lượt lần lượt. */
+    public String token(String action) throws Exception {
+        Worker w;
+        synchronized (workers) {
+            int n = Math.max(1, settings.captchaBrowsers());
+            while (workers.size() < n) workers.add(new Worker(workers.size()));
+            while (workers.size() > n) workers.remove(workers.size() - 1).close();
+            w = workers.get(Math.floorMod(next.getAndIncrement(), workers.size()));
+        }
+        return w.token(action);
+    }
+
+    /** Mở sẵn Chrome (nút "Mở Chrome captcha"). */
+    public void warmUp() throws Exception {
+        token(ACTION_VIDEO);
+    }
+
+    public void restartAll() {
+        synchronized (workers) {
+            workers.forEach(Worker::restart);
+        }
+    }
+
+    public List<Map<String, Object>> status() {
+        List<Map<String, Object>> out = new ArrayList<>();
+        synchronized (workers) {
+            for (Worker w : workers) {
+                Map<String, Object> m = new LinkedHashMap<>();
+                m.put("index", w.index + 1);
+                m.put("state", w.state);
+                m.put("open", w.driver != null);
+                m.put("tokens", w.tokens);
+                m.put("failures", w.failures);
+                if (w.lastToken != null) m.put("lastToken", w.lastToken.toString());
+                if (w.lastError != null) m.put("lastError", w.lastError);
+                out.add(m);
+            }
+        }
+        return out;
+    }
+
+    @PreDestroy
+    public void closeAll() {
+        synchronized (workers) {
+            workers.forEach(Worker::close);
+            workers.clear();
+        }
+    }
+
+    /**
+     * executeAsyncScript(script, siteKey, action): dùng hàm execute thật của trang; chưa có thì tự nạp enterprise.js.
+     * Trả về {token, error}. (Theo _fetchBatch của Vidora, một action mỗi lần.)
+     */
+    static final String TOKEN_SCRIPT = """
+            const done = arguments[arguments.length - 1];
+            const SITE_KEY = arguments[0], action = arguments[1];
+            let finished = false;
+            const finish = v => { if (!finished) { finished = true; done(v); } };
+            const has = () => (typeof window.__flow_real_execute === 'function') ||
+              (typeof grecaptcha !== 'undefined' && grecaptcha.enterprise && typeof grecaptcha.enterprise.execute === 'function');
+            const load = () => new Promise((resolve, reject) => {
+              if (has()) return resolve();
+              let url = 'https://www.google.com/recaptcha/enterprise.js?trustedtypes=true&render=' + encodeURIComponent(SITE_KEY) + '&st=' + Date.now();
+              try {
+                if (window.trustedTypes) {
+                  let p; try { p = trustedTypes.createPolicy('st-captcha-' + Date.now(), { createScriptURL: u => u }); } catch (e) { p = trustedTypes.defaultPolicy; }
+                  if (p && p.createScriptURL) url = p.createScriptURL(url);
+                }
+              } catch (e) {}
+              const tag = document.createElement('script');
+              const nonce = document.querySelector('script[nonce]');
+              if (nonce && nonce.nonce) tag.nonce = nonce.nonce;
+              tag.src = url; tag.onload = () => resolve(); tag.onerror = () => reject(new Error('Không tải được enterprise.js'));
+              document.head.appendChild(tag);
+            });
+            const wait = () => new Promise(resolve => {
+              const t0 = Date.now();
+              (function check() {
+                if (has()) return resolve(true);
+                if (Date.now() - t0 > 10000) return resolve(false);
+                setTimeout(check, 100);
+              })();
+            });
+            setTimeout(() => finish({ token: null, error: 'Timeout chờ grecaptcha.enterprise.execute' }), 25000);
+            load().then(wait).then(ok => {
+              if (!ok) return finish({ token: null, error: 'Trang không có grecaptcha.enterprise' });
+              const fn = window.__flow_real_execute || grecaptcha.enterprise.execute.bind(grecaptcha.enterprise);
+              const go = () => Promise.resolve(fn(SITE_KEY, { action }))
+                .then(token => finish({ token: typeof token === 'string' ? token : null, error: null }))
+                .catch(e => finish({ token: null, error: String((e && e.message) || e) }));
+              if (window.grecaptcha && grecaptcha.enterprise && grecaptcha.enterprise.ready) grecaptcha.enterprise.ready(go); else go();
+            }).catch(e => finish({ token: null, error: String((e && e.message) || e) }));
+            """;
+}

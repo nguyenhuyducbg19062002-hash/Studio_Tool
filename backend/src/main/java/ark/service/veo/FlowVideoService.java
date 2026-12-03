@@ -1,0 +1,202 @@
+package ark.service.veo;
+
+import java.io.IOException;
+import java.io.InputStream;
+import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
+import java.time.Duration;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Locale;
+import java.util.UUID;
+import java.util.function.BooleanSupplier;
+import java.util.function.Consumer;
+import java.util.function.Function;
+
+import org.springframework.stereotype.Service;
+
+import ark.entity.VeoUpload;
+import ark.integration.byteplus.Json;
+import ark.integration.flow.FlowException;
+import ark.integration.flow.FlowImages;
+import ark.integration.flow.FlowSession;
+import ark.integration.flow.FlowVideoRequests;
+import ark.repository.VeoUploadRepository;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+
+/**
+ * Tạo video Veo trên Google Flow bằng một tài khoản (bước 5–6 kế hoạch 2.0, theo generateVideoLogic / pollFlowVideo của Vidora):
+ * tải ảnh tham chiếu (nhớ theo tài khoản + project + nội dung) → gửi RPC tạo video kèm captcha → hỏi as29s / jwpduf tới khi
+ * có link → tải video.
+ */
+@Slf4j
+@Service
+@RequiredArgsConstructor
+public class FlowVideoService {
+    private static final long MAX_WAIT_MS = 8 * 60_000;
+    private static final long POLL_MS = 2_000;
+
+    private final FlowSessionService sessions;
+    private final FlowCaptchaService captcha;
+    private final VeoUploadRepository uploads;
+
+    /** Yêu cầu tạo một video. model: veo_3_lite / veo_3_1_t2v_lite_low_priority / omi-1.2. */
+    public record Request(String prompt, String model, String ratio, int seconds, List<Path> images) {}
+
+    /** Kết quả: link video + ID video trên Flow. */
+    public record Result(String url, String videoId, String modelKey) {}
+
+    public Result generate(Long accountId, Request r, BooleanSupplier cancelled, Consumer<String> say, Consumer<String> onVideoId)
+            throws Exception {
+        FlowSession s = sessions.session(accountId);
+        List<String> imageIds = new ArrayList<>();
+        int i = 0;
+        for (Path p : r.images()) {
+            say.accept("Tải ảnh tham chiếu " + (++i) + "/" + r.images().size() + " lên Flow…");
+            String id = uploadImage(accountId, p);
+            if (!imageIds.contains(id)) imageIds.add(id);
+        }
+        boolean withImages = !imageIds.isEmpty();
+        String modelKey = FlowVideoRequests.modelKey(r.model(), withImages, r.seconds());
+        String rpc = withImages ? FlowVideoRequests.RPC_IMAGE_TO_VIDEO : FlowVideoRequests.RPC_TEXT_TO_VIDEO;
+        String requestId = UUID.randomUUID().toString().toUpperCase(Locale.ROOT);
+        String workflowId = UUID.randomUUID().toString().toUpperCase(Locale.ROOT);
+        String batchId = UUID.randomUUID().toString().toUpperCase(Locale.ROOT);
+        String project = sessions.session(accountId).projectId();
+        int aspect = FlowVideoRequests.aspect(r.ratio());
+
+        if (cancelled.getAsBoolean()) throw new InterruptedException("cancel");
+        say.accept("Gửi lệnh tạo video lên Flow (" + modelKey + ")…");
+        Object res = submit(accountId, rpc, FlowCaptchaService.ACTION_VIDEO, token -> Json.write(
+                FlowVideoRequests.video(r.prompt(), modelKey, aspect, imageIds, requestId, workflowId, project, token, batchId)));
+        List<String> known = new ArrayList<>(imageIds);
+        known.addAll(List.of(project, requestId, workflowId, batchId));
+        String videoId = FlowVideoRequests.videoId(res, known);
+        if (videoId == null) throw new FlowException("NO_VIDEO_ID", 0, "Không lấy được Video ID từ Google Flow: " + abbreviate(res));
+        onVideoId.accept(videoId);
+        say.accept("Flow đang tạo video " + videoId + "…");
+        String url = waitVideo(accountId, videoId, project, cancelled, say);
+        return new Result(url, videoId, modelKey);
+    }
+
+    /** Theo dõi tiếp video đã gửi trước đó (backend vừa khởi động lại). */
+    public String resume(Long accountId, String videoId, BooleanSupplier cancelled, Consumer<String> say) throws Exception {
+        say.accept("Theo dõi tiếp video Veo " + videoId + "…");
+        return waitVideo(accountId, videoId, sessions.session(accountId).projectId(), cancelled, say);
+    }
+
+    /** Hỏi as29s (link) mỗi 2 giây, jwpduf (lỗi chính sách) mỗi 4 giây; quá 8 phút thì báo lỗi tạm thời. */
+    private String waitVideo(Long accountId, String videoId, String project, BooleanSupplier cancelled, Consumer<String> say) throws Exception {
+        long t0 = System.currentTimeMillis();
+        Thread.sleep(POLL_MS);
+        for (int n = 1; System.currentTimeMillis() - t0 < MAX_WAIT_MS; n++) {
+            if (cancelled.getAsBoolean()) throw new InterruptedException("cancel");
+            try {
+                String url = FlowVideoRequests.videoUrl(read(accountId, FlowVideoRequests.RPC_MEDIA, Json.write(List.of(videoId)), project));
+                if (url != null) return url;
+            } catch (FlowException e) {
+                if (e.expired()) throw e;
+                log.debug("as29s {}: {}", videoId, e.getMessage());
+            }
+            if (n % 2 == 0) {
+                try {
+                    Object st = read(accountId, FlowVideoRequests.RPC_VIDEO_STATUS,
+                            Json.write(java.util.Arrays.asList(null, null, List.of(List.of(videoId)))), project);
+                    FlowVideoRequests.checkVideoFailure(st, videoId);
+                } catch (FlowException e) {
+                    if (e.expired() || e.code().startsWith("PUBLIC_ERROR") || e.code().startsWith("FLOW_VIDEO")) throw e;
+                    log.debug("jwpduf {}: {}", videoId, e.getMessage());
+                }
+            }
+            say.accept("Flow đang tạo video… " + (System.currentTimeMillis() - t0) / 1000 + "s");
+            Thread.sleep(POLL_MS);
+        }
+        throw new FlowException("FLOW_BUSY_TIMEOUT", 0, "Quá " + MAX_WAIT_MS / 60_000 + " phút mà video chưa xong");
+    }
+
+    /** Tải ảnh lên project Flow của tài khoản; cùng nội dung ảnh thì dùng lại mediaId cũ. */
+    public String uploadImage(Long accountId, Path file) throws Exception {
+        FlowSession s = sessions.session(accountId);
+        String digest = FlowImages.digest(file);
+        var saved = uploads.findFirstByAccountIdAndProjectIdAndDigest(accountId, s.projectId(), digest);
+        if (saved.isPresent()) return saved.get().getMediaId();
+        String b64 = FlowImages.jpegBase64(file);
+        String name = "upload_" + System.currentTimeMillis() + ".jpg";
+        String u1 = UUID.randomUUID().toString().toUpperCase(Locale.ROOT), u2 = UUID.randomUUID().toString().toUpperCase(Locale.ROOT);
+        Object res = submit(accountId, FlowVideoRequests.RPC_UPLOAD_IMAGE, FlowCaptchaService.ACTION_IMAGE,
+                token -> Json.write(FlowVideoRequests.uploadImage(s.projectId(), token, b64, name, u1, u2)));
+        String id = FlowVideoRequests.uploadedId(res);
+        if (id == null) throw new FlowException("NO_IMAGE_ID", 0, "Không nhận được Image ID từ Google Flow: " + abbreviate(res));
+        VeoUpload up = new VeoUpload();
+        up.setAccountId(accountId);
+        up.setProjectId(s.projectId());
+        up.setDigest(digest);
+        up.setMediaId(id);
+        try {
+            uploads.save(up);
+        } catch (Exception dup) {
+            // hai clip cùng tải một ảnh – giữ bản đã lưu
+        }
+        return id;
+    }
+
+    /** RPC gửi (tạo video / tải ảnh): lấy captcha mới ngay trước khi gửi. */
+    private Object submit(Long accountId, String rpc, String action, Function<String, String> params) throws Exception {
+        String token = captcha.token(action);
+        return call(accountId, rpc, params.apply(token), null);
+    }
+
+    /** RPC chỉ đọc. */
+    private Object read(Long accountId, String rpc, String params, String project) throws Exception {
+        return call(accountId, rpc, params, project);
+    }
+
+    private Object call(Long accountId, String rpc, String params, String project) throws Exception {
+        FlowSession s = sessions.session(accountId);
+        String before = s.cookie();
+        try {
+            return sessions.flow().rpc(s, rpc, params, project, null);
+        } catch (FlowException e) {
+            if (e.expired()) sessions.expired(accountId, e.getMessage());
+            throw e;
+        } finally {
+            sessions.saveCookie(accountId, before, s);
+        }
+    }
+
+    /** Tải video về file (ghi file tạm rồi đổi tên). Link flow-content đã ký sẵn, không cần cookie. */
+    public void download(String url, Path target) throws IOException, InterruptedException {
+        HttpClient http = HttpClient.newBuilder().followRedirects(HttpClient.Redirect.ALWAYS).connectTimeout(Duration.ofSeconds(30)).build();
+        HttpRequest req = HttpRequest.newBuilder(URI.create(url)).timeout(Duration.ofMinutes(10))
+                .header("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/156.0.0.0 Safari/537.36")
+                .GET().build();
+        HttpResponse<InputStream> res = http.send(req, HttpResponse.BodyHandlers.ofInputStream());
+        if (res.statusCode() / 100 != 2) {
+            try (InputStream in = res.body()) {
+                in.readAllBytes();
+            }
+            throw new IOException("Tải video Veo lỗi HTTP " + res.statusCode());
+        }
+        Files.createDirectories(target.getParent());
+        Path tmp = target.resolveSibling(target.getFileName() + ".part");
+        try (InputStream in = res.body()) {
+            Files.copy(in, tmp, StandardCopyOption.REPLACE_EXISTING);
+        }
+        if (Files.size(tmp) < 1024) {
+            Files.deleteIfExists(tmp);
+            throw new IOException("Video Veo tải về rỗng");
+        }
+        Files.move(tmp, target, StandardCopyOption.REPLACE_EXISTING);
+    }
+
+    private static String abbreviate(Object o) {
+        String s = String.valueOf(o);
+        return s.length() > 200 ? s.substring(0, 200) + "…" : s;
+    }
+}

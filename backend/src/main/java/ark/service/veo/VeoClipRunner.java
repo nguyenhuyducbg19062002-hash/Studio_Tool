@@ -3,36 +3,36 @@ package ark.service.veo;
 import java.io.IOException;
 import java.nio.file.Path;
 import java.util.List;
-import java.util.Map;
-import java.util.function.BooleanSupplier;
-import java.util.function.Consumer;
 
 import org.springframework.stereotype.Component;
 
 import ark.entity.ScriptClip;
 import ark.entity.ScriptProject;
+import ark.entity.VeoAccount;
 import ark.exception.GlobalExceptionHandler;
-import ark.integration.byteplus.Json;
-import ark.integration.veo.VeoClient;
+import ark.integration.flow.FlowErrors;
+import ark.integration.flow.FlowException;
 import ark.integration.veo.VeoException;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 
 /**
- * Chạy một clip trên Veo: bật engine nếu cần → gửi (hoặc theo dõi tiếp job đã gửi) → chờ xong → tải video về file đích.
+ * Chạy một clip trên Veo (Google Flow, code Java): chọn tài khoản rảnh → tải ảnh + gửi tạo video → chờ xong → tải video.
+ * Tài khoản lỗi (hết phiên, hết credit, hết lượt ngày, 403) bị loại tạm thời và clip chuyển sang tài khoản khác.
  * Không ghi DB: trả kết quả cho ScriptRunner. Lỗi ném ra là {@link VeoException} / {@link VeoGaveUp} (xem {@link VeoErrorPolicy}).
  */
+@Slf4j
 @Component
 @RequiredArgsConstructor
 public class VeoClipRunner {
-    /** taskId của clip chạy qua engine Veo có tiền tố này (sau đó là jobId của engine). */
+    /** taskId của clip chạy Veo: "veo:&lt;id tài khoản&gt;:&lt;video id&gt;" (theo dõi tiếp được sau khi backend khởi động lại). */
     public static final String TASK_PREFIX = "veo:";
 
-    private static final long POLL_MS = 5_000;
-    private static final int MAX_NET_ERRORS = 12;
-    private static final int DOWNLOAD_TRIES = 4;
+    private static final long WAIT_SLOT_MS = 2_000;
 
-    private final VeoEngineService engine;
     private final VeoPromptBuilder prompts;
+    private final VeoAccountPool pool;
+    private final FlowVideoService videos;
 
     /** Những gì runner cần từ ScriptRunner (ghi taskId, hỏi lệnh dừng, chỗ lưu video). */
     public interface Hooks {
@@ -40,110 +40,112 @@ public class VeoClipRunner {
 
         boolean cancelled();
 
-        /** Lưu taskId ngay sau khi engine nhận job (backend tắt giữa chừng thì lần sau theo dõi tiếp). */
+        /** Lưu taskId ngay sau khi Flow nhận lệnh (backend tắt giữa chừng thì lần sau theo dõi tiếp). */
         void taskSubmitted(String taskId);
 
         /** File đích cho video (không ghi đè bản cũ). */
         Path target() throws IOException;
     }
 
-    /** Kết quả: done = có video tại file; cancelled = người dùng dừng (job vẫn chạy trong engine). */
+    /** Kết quả: done = có video tại file; cancelled = người dùng dừng. */
     public record Result(boolean done, Path file, String taskId, String modelId) {}
 
     public Result run(ScriptClip clip, ScriptProject project, Hooks h) throws Exception {
         VeoModels.VeoModel model = VeoModels.model(project.getVeoModel());
-        h.say("Kiểm tra engine Veo…");
-        try {
-            engine.ensureRunning();
-        } catch (IllegalStateException e) {
-            throw new VeoGaveUp("Engine Veo không chạy: " + e.getMessage(), true, e);
+        String[] resume = parseTask(clip.getTaskId());
+        if (resume != null) return resume(Long.valueOf(resume[0]), resume[1], model, h);
+
+        FlowVideoService.Request req = prompts.build(clip, project, model);
+        List<VeoAccount> list = pool.candidates(project.getVeoAccounts(), model);
+        if (list.isEmpty()) {
+            throw new VeoGaveUp("Chưa có tài khoản Google Flow " + (model.ultraOnly() ? "Ultra " : "Pro / Ultra ")
+                    + "dùng được cho " + model.name() + " – thêm / kiểm tra tài khoản ở trang Veo", true, null);
         }
-        VeoClient client = engine.client();
-        String jobId = clip.getTaskId() == null ? submit(client, clip, project, model, h) : resume(clip, h);
-        String taskId = TASK_PREFIX + jobId;
-
-        Object result = waitDone(client, jobId, h);
-        if (result == null) return new Result(false, null, taskId, model.id());
-        if (!Boolean.TRUE.equals(Json.path(result, "success"))) throw VeoClient.failure(result);
-
-        Path file = download(client, result, h);
-        return new Result(true, file, taskId, model.id());
-    }
-
-    private String submit(VeoClient client, ScriptClip clip, ScriptProject project, VeoModels.VeoModel model, Hooks h) throws Exception {
-        Map<String, Object> data = prompts.build(clip, project, model);
-        List<String> accounts = engine.accountsFor(project.getVeoAccounts(), model);
-        if (accounts.isEmpty()) {
-            throw new VeoGaveUp("Không còn tài khoản Google Flow " + (model.ultraOnly() ? "Ultra " : "") + "dùng được cho " + model.name(), true, null);
-        }
-        h.say("Đang gửi clip lên Veo (" + model.name() + ", " + data.get("videoDuration") + "s, " + accounts.size() + " tài khoản)…");
-        String jobId;
-        try {
-            jobId = client.submit(data, accounts);
-        } catch (IOException e) {
-            throw new VeoException(0, "ENGINE_UNREACHABLE", "Không gửi được clip tới engine Veo: " + GlobalExceptionHandler.describe(e), true, false);
-        }
-        h.taskSubmitted(TASK_PREFIX + jobId);
-        return jobId;
-    }
-
-    private static String resume(ScriptClip clip, Hooks h) {
-        String jobId = clip.getTaskId().substring(TASK_PREFIX.length());
-        h.say("Theo dõi tiếp job Veo " + jobId);
-        return jobId;
-    }
-
-    /** Chờ job xong; trả về "result" của engine, hoặc null nếu người dùng dừng. */
-    private static Object waitDone(VeoClient client, String jobId, Hooks h) throws Exception {
-        long nextPoll = 0;
-        int netErrors = 0;
+        String lastAccountError = null;
         while (true) {
-            if (h.cancelled()) return null;
-            if (System.currentTimeMillis() >= nextPoll) {
-                Map<String, Object> j;
-                try {
-                    j = client.job(jobId);
-                    netErrors = 0;
-                } catch (IOException e) {
-                    if (++netErrors > MAX_NET_ERRORS) {
-                        throw new VeoException(0, "ENGINE_UNREACHABLE", "Mất kết nối engine Veo: " + GlobalExceptionHandler.describe(e), true, false);
-                    }
-                    h.say("Không hỏi được engine Veo (" + netErrors + "), thử lại sau 10s…");
-                    nextPoll = System.currentTimeMillis() + 10_000;
+            if (!pool.anyUsable(list)) {
+                throw new VeoGaveUp("Hết tài khoản Google Flow dùng được" + (lastAccountError != null ? " – " + lastAccountError : ""), true, null);
+            }
+            VeoAccount a = pool.acquire(list);
+            if (a == null) { // mọi tài khoản đang đủ số clip chạy cùng lúc
+                if (h.cancelled()) return new Result(false, null, null, model.id());
+                h.say("Chờ tài khoản Google Flow rảnh…");
+                Thread.sleep(WAIT_SLOT_MS);
+                continue;
+            }
+            try {
+                h.say("Tài khoản " + a.getName() + ": chuẩn bị…");
+                Long accountId = a.getId();
+                FlowVideoService.Result r = videos.generate(accountId, req, h::cancelled, m -> h.say(a.getName() + ": " + m),
+                        videoId -> h.taskSubmitted(TASK_PREFIX + accountId + ":" + videoId));
+                Path file = h.target();
+                h.say("Đang tải video Veo…");
+                download(r.url(), file, h);
+                return new Result(true, file, TASK_PREFIX + accountId + ":" + r.videoId(), model.id());
+            } catch (InterruptedException e) {
+                if (h.cancelled()) return new Result(false, null, null, model.id());
+                throw e;
+            } catch (FlowException e) {
+                if (FlowErrors.isAccount(e.kind())) {
+                    FlowErrors.Explanation x = FlowErrors.explain(e);
+                    lastAccountError = a.getName() + ": " + x.title();
+                    pool.bench(a.getId(), e.kind(), x.title());
+                    log.info("Veo: loại tạm tài khoản {} ({}), chuyển clip {} sang tài khoản khác", a.getName(), x.title(), clip.getCode());
+                    h.say("Tài khoản " + a.getName() + " lỗi (" + x.title() + ") – chuyển tài khoản khác");
                     continue;
                 }
-                String status = Json.str(j, "status");
-                if ("done".equals(status)) {
-                    Object r = Json.path(j, "result");
-                    return r == null ? Map.of() : r;
-                }
-                String acc = Json.str(j, "account");
-                h.say("Veo: " + ("running".equals(status) ? "đang tạo" + (acc != null ? " (" + acc + ")" : "") : "đang xếp hàng"));
-                nextPoll = System.currentTimeMillis() + POLL_MS;
+                throw toVeo(e);
+            } catch (IOException e) {
+                throw new VeoException(0, "NETWORK", "Lỗi mạng khi gọi Google Flow: " + GlobalExceptionHandler.describe(e), true, false);
+            } finally {
+                pool.release(a.getId());
             }
-            Thread.sleep(1000);
+        }
+    }
+
+    /** Theo dõi tiếp video đã gửi (taskId có tài khoản + video id). */
+    private Result resume(Long accountId, String videoId, VeoModels.VeoModel model, Hooks h) throws Exception {
+        String taskId = TASK_PREFIX + accountId + ":" + videoId;
+        try {
+            String url = videos.resume(accountId, videoId, h::cancelled, h::say);
+            Path file = h.target();
+            download(url, file, h);
+            return new Result(true, file, taskId, model.id());
+        } catch (InterruptedException e) {
+            if (h.cancelled()) return new Result(false, null, taskId, model.id());
+            throw e;
+        } catch (FlowException e) {
+            throw toVeo(e);
+        } catch (java.util.NoSuchElementException e) { // tài khoản đã bị xoá → gửi lại
+            throw new VeoException(404, "JOB_MISSING", "Tài khoản của video đang theo dõi đã bị xoá – gửi lại clip", true, false);
         }
     }
 
     /** Video đã tạo (đã tốn credit) → lỗi tải thì chỉ tải lại, không tạo lại. */
-    private static Path download(VeoClient client, Object result, Hooks h) throws Exception {
-        Object media = Json.path(result, "media");
-        Object first = media instanceof List<?> l && !l.isEmpty() ? l.get(0) : media;
-        String url = Json.str(first, "downloadUrl");
-        if (url == null) url = Json.str(first, "url");
-        if (url == null) throw new VeoException(0, "NO_VIDEO_URL", "Veo báo xong nhưng không có link video", true, false);
-        String account = Json.str(result, "account");
-        Path target = h.target();
-        h.say("Đang tải video Veo…");
+    private void download(String url, Path target, Hooks h) throws Exception {
         for (int i = 1; ; i++) {
             try {
-                client.download(url, account, target);
-                return target;
+                videos.download(url, target);
+                return;
             } catch (IOException e) {
-                if (i >= DOWNLOAD_TRIES) throw e;
-                h.say("Tải video Veo lỗi (" + i + "/" + DOWNLOAD_TRIES + "), thử lại sau 5s…");
+                if (i >= 4) throw new VeoException(0, "DOWNLOAD_FAILED", "Video đã tạo nhưng tải về lỗi: " + e.getMessage(), true, false);
+                h.say("Tải video Veo lỗi (" + i + "/4), thử lại sau 5s…");
                 Thread.sleep(5000);
             }
         }
+    }
+
+    /** "veo:12:abcd" → ["12", "abcd"]; taskId kiểu cũ (engine Node) / khác → null (gửi lại). */
+    static String[] parseTask(String taskId) {
+        if (taskId == null || !taskId.startsWith(TASK_PREFIX)) return null;
+        String[] p = taskId.substring(TASK_PREFIX.length()).split(":", 2);
+        return p.length == 2 && p[0].matches("\\d+") && !p[1].isBlank() ? p : null;
+    }
+
+    /** Lỗi Flow → VeoException (giữ mã Google + giải thích tiếng Việt) cho VeoErrorPolicy. */
+    static VeoException toVeo(FlowException e) {
+        FlowErrors.Explanation x = FlowErrors.explain(e);
+        String msg = x.title() + (x.hint().isEmpty() ? "" : " – " + x.hint()) + " (" + e.getMessage() + ")";
+        return new VeoException(e.httpStatus(), e.code(), msg, e.retryable(), FlowErrors.isAccount(e.kind()));
     }
 }

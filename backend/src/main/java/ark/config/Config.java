@@ -150,29 +150,21 @@ public class Config {
     }
     public void setApi888ImageHost(String v) { set("api888_image_host", v); }
 
-    // ---- Veo (engine Vidora chạy kèm bằng Node.js) ----
+    /** Đọc / ghi cài đặt tự do (các khoá veo_*). */
+    public String getString(String key, String def) {
+        String v = props.getProperty(key);
+        return v == null ? def : v.trim();
+    }
 
-    /** Cổng engine Veo (mặc định 3399, khác cổng 3366 của Vidora Studio để chạy song song được). */
-    public int veoPort() {
+    public int getInt(String key, int def) {
         try {
-            return Integer.parseInt(props.getProperty("veo_port", "3399").trim());
+            return Integer.parseInt(props.getProperty(key, String.valueOf(def)).trim());
         } catch (NumberFormatException e) {
-            return 3399;
+            return def;
         }
     }
-    public void setVeoPort(Integer v) { if (v != null) props.setProperty("veo_port", String.valueOf(v)); }
 
-    /** Thư mục mã engine Veo (chứa server.js). Trống = tự tìm thư mục veo-engine cạnh app. */
-    public String veoEngineDir() { return props.getProperty("veo_engine_dir", "").trim(); }
-    public void setVeoEngineDir(String v) { set("veo_engine_dir", v); }
-
-    /** Đường dẫn node.exe. Trống = dùng "node" trong PATH. */
-    public String nodePath() { return props.getProperty("node_path", "").trim(); }
-    public void setNodePath(String v) { set("node_path", v); }
-
-    /** true = backend tự bật engine Veo khi cần (mặc định). false = người dùng tự chạy engine. */
-    public boolean veoAutoStart() { return Boolean.parseBoolean(props.getProperty("veo_auto_start", "true")); }
-    public void setVeoAutoStart(Boolean v) { if (v != null) props.setProperty("veo_auto_start", String.valueOf(v)); }
+    public void setString(String key, String value) { set(key, value); }
 
     private void set(String k, String v) { props.setProperty(k, v == null ? "" : v.trim()); }
 

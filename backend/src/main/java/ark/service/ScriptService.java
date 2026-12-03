@@ -94,7 +94,7 @@ public class ScriptService {
     private final ScriptBlockAnalyzer blockAnalyzer;
     private final BotsdService botsd;
     private final Api888Service api888;
-    private final ark.service.veo.VeoEngineService veoEngine;
+    private final ark.service.veo.VeoAccountPool veoPool;
 
     // ---------- dự án ----------
 
@@ -240,18 +240,12 @@ public class ScriptService {
         checkSeedance(p);
     }
 
-    /** Engine Veo bật được và có tài khoản dùng được cho model của dự án. */
+    /** Có tài khoản Google Flow dùng được cho model Veo của dự án. */
     private void checkVeo(ScriptProject p) {
-        try {
-            veoEngine.ensureRunning();
-        } catch (InterruptedException e) {
-            Thread.currentThread().interrupt();
-            throw new IllegalStateException("Bị ngắt khi bật engine Veo");
-        }
         ark.service.veo.VeoModels.VeoModel m = ark.service.veo.VeoModels.model(p.getVeoModel());
-        if (veoEngine.accountsFor(p.getVeoAccounts(), m).isEmpty()) {
+        if (veoPool.candidates(p.getVeoAccounts(), m).isEmpty()) {
             throw new IllegalStateException("Chưa có tài khoản Google Flow " + (m.ultraOnly() ? "Ultra " : "Pro / Ultra ")
-                    + "dùng được cho " + m.name() + " – vào trang Veo thêm / đăng nhập tài khoản, hoặc chọn tài khoản trong Cấu hình chạy");
+                    + "dùng được cho " + m.name() + " – vào trang Veo thêm / kiểm tra tài khoản, hoặc chọn tài khoản trong Cấu hình chạy");
         }
     }
 

@@ -1,0 +1,70 @@
+package ark.service.veo;
+
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.time.Duration;
+import java.util.List;
+import java.util.Map;
+
+import org.openqa.selenium.chrome.ChromeDriver;
+import org.openqa.selenium.chrome.ChromeOptions;
+
+/**
+ * Mở Chrome thật bằng Selenium (Selenium Manager tự tải chromedriver đúng phiên bản Chrome trên máy), với các tuỳ chọn
+ * giống Vidora (seleniumTokenFetcher.js): hồ sơ riêng, tắt dấu hiệu tự động hoá, tiếng Việt, cửa sổ 1200×850.
+ */
+public final class ChromeLauncher {
+    private ChromeLauncher() {}
+
+    /** Script chạy trước mọi trang: giấu navigator.webdriver và giữ lại hàm grecaptcha.enterprise.execute thật của trang. */
+    static final String PRELOAD = """
+            (function() {
+              try { Object.defineProperty(navigator, 'webdriver', { get: () => undefined }); } catch (_) {}
+              window.__flow_real_execute = null;
+              let _g;
+              Object.defineProperty(window, 'grecaptcha', { configurable: true, enumerable: true,
+                get() { return _g; },
+                set(g) { _g = g; if (!g) return; let _e = g.enterprise;
+                  Object.defineProperty(g, 'enterprise', { configurable: true, enumerable: true,
+                    get() { return _e; },
+                    set(e) { _e = e; if (!e) return; let _x = e.execute;
+                      if (typeof _x === 'function' && !window.__flow_real_execute) window.__flow_real_execute = _x.bind(e);
+                      Object.defineProperty(e, 'execute', { configurable: true, enumerable: true,
+                        get() { return window.__flow_real_execute || _x; },
+                        set(fn) { if (typeof fn === 'function' && !window.__flow_real_execute
+                                      && !fn.toString().includes('extension_hijack_detected')) window.__flow_real_execute = fn.bind(e);
+                                  _x = fn; } }); } }); } });
+            })();
+            """;
+
+    /**
+     * @param profileDir thư mục hồ sơ Chrome (giữ đăng nhập / cookie giữa các lần mở)
+     * @param proxy      "host:port" hoặc null
+     * @param x          vị trí cửa sổ (để nhiều Chrome không chồng lên nhau)
+     */
+    public static ChromeDriver open(Path profileDir, String proxy, int x, int y) throws Exception {
+        Files.createDirectories(profileDir);
+        ChromeOptions o = new ChromeOptions();
+        o.addArguments("--user-data-dir=" + profileDir.toAbsolutePath(), "--profile-directory=Default",
+                "--disable-blink-features=AutomationControlled", "--no-first-run", "--no-default-browser-check",
+                "--disable-search-engine-choice-screen",
+                "--disable-features=Translate,OptimizationGuideModelDownloading,OptimizationHintsUI,PrivacySandboxSettings4",
+                "--disable-session-crashed-bubble", "--hide-crash-restore-bubble", "--password-store=basic",
+                "--lang=vi-VN,vi,en-US,en", "--window-size=1200,850", "--window-position=" + x + "," + y);
+        if (proxy != null && !proxy.isBlank()) o.addArguments("--proxy-server=http://" + proxy, "--proxy-bypass-list=<-loopback>");
+        o.setExperimentalOption("excludeSwitches", List.of("enable-automation", "enable-logging"));
+        ChromeDriver d = new ChromeDriver(o);
+        d.manage().timeouts().scriptTimeout(Duration.ofSeconds(30)).pageLoadTimeout(Duration.ofSeconds(60));
+        d.executeCdpCommand("Page.addScriptToEvaluateOnNewDocument", Map.of("source", PRELOAD));
+        return d;
+    }
+
+    public static void quietQuit(ChromeDriver d) {
+        if (d == null) return;
+        try {
+            d.quit();
+        } catch (Exception ignored) {
+            // Chrome đã tắt
+        }
+    }
+}
