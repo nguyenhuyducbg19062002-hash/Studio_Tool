@@ -5,7 +5,7 @@ import java.util.Properties;
 
 /**
  * Phiên bản + mã bản build (đọc META-INF/build-info.properties do spring-boot-maven-plugin build-info tạo).
- * Mã bản build khác nhau giữa hai lần build kể cả cùng số phiên bản → biết được Ark Studio đang chạy có phải chính bản này không.
+ * Mã bản build khác nhau giữa hai lần build kể cả cùng số phiên bản → biết được Studio Tool đang chạy có phải chính bản này không.
  */
 public final class AppVersion {
     private static final Properties P = new Properties();

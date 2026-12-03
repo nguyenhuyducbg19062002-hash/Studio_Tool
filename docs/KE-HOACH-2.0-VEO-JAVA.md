@@ -39,48 +39,48 @@ Có test mẫu sẵn của Vidora để dùng lại cho Java: `flowMediaFixtures
 - Frontend: trang Veo có tab **Tài khoản** (bảng, thêm, dán cookie, xoá).
 - Xong khi: thêm / dán cookie / xoá được trên giao diện, có test.
 
-### Bước 2 – Phiên Flow + kiểm tra tài khoản 🟡 (code xong 03/12/2026 – chờ thử bằng tài khoản thật)
+### Bước 2 – Phiên Flow + kiểm tra tài khoản ✅ code + test (03/12/2026) – còn chờ thử bằng tài khoản thật
 - Từ cookie: lấy session (`at`, `bl`, `f.sid`, `userPrefix`), tạo / nhớ project Flow, xem credit và loại tài khoản.
 - Nút **Kiểm tra** từng tài khoản / tất cả: báo còn đăng nhập, credit, Pro / Ultra.
 - Xong khi: **thử bằng tài khoản Google thật của bạn** thấy đúng credit như trên Flow.
 
-### Bước 3 – Lớp gọi RPC Flow + phân loại lỗi 🟡 (FlowClient + FlowErrors xong cùng bước 2; đối chiếu thêm khi làm bước 6)
+### Bước 3 – Lớp gọi RPC Flow + phân loại lỗi ✅ (03/12/2026)
 - `FlowRpcClient`: dựng request `batchexecute`, đọc phản hồi nhiều khung, lấy mã lỗi Google.
 - Phân loại lỗi (tài khoản / nội dung / tạm thời / captcha) + câu giải thích tiếng Việt như Vidora.
 - Xong khi: test bằng các file mẫu của Vidora cho kết quả giống Vidora.
 
-### Bước 4 – Captcha bằng Chrome (khó nhất)
+### Bước 4 – Captcha bằng Chrome (khó nhất) ✅ (03/12/2026 – đã lấy được token reCAPTCHA thật)
 - Selenium Java mở Chrome (hồ sơ riêng trong `.studio-tool\veo\chrome\`), vào Flow, gọi `grecaptcha.enterprise.execute` lấy token.
 - Nhóm nhiều Chrome, token rỗng thì xoá dữ liệu và mở lại Chrome, nút **Lấy captcha thử**.
 - Rủi ro: Google có thể chấm điểm captcha thấp hơn Vidora (Vidora có thêm trình duyệt Camoufox chống phát hiện, Java không có).
   Nếu điểm thấp thì thử Playwright Java hoặc dùng Chrome hồ sơ thật của tài khoản.
 - Xong khi: lấy được token và **gửi thử được một video thật** ở bước 6.
 
-### Bước 5 – Tải ảnh tham chiếu lên Flow
+### Bước 5 – Tải ảnh tham chiếu lên Flow ✅ code + test (03/12/2026)
 - Upload ảnh theo tài khoản nhận clip, nhớ mediaId theo tài khoản + nội dung ảnh (không tải lại ảnh đã có).
 - Xong khi: test với file mẫu; thử thật cùng bước 6.
 
-### Bước 6 – Tạo video Veo
+### Bước 6 – Tạo video Veo ✅ code + test, payload khớp request Flow thật Vidora ghi lại (03/12/2026)
 - Dựng payload Veo Lite / Veo 0 credit (Ultra) / Omni 1.2, có ảnh và không ảnh, đúng thời lượng từng model.
 - Gửi → theo dõi trạng thái → lấy link → tải video về thư mục dự án.
 - Xong khi: **tạo được video thật** cho cả 3 model, so với Vidora cùng prompt cùng ảnh.
 
-### Bước 7 – Hàng đợi + nhiều tài khoản, nối vào Kịch bản hàng loạt
+### Bước 7 – Hàng đợi + nhiều tài khoản, nối vào Kịch bản hàng loạt ✅ (03/12/2026)
 - Số luồng mỗi tài khoản, chia clip cho tài khoản rảnh, tài khoản lỗi đăng nhập / hết credit bị loại tạm thời.
 - `ScriptRunner` gọi thẳng code Java thay cho engine Node (giữ nguyên `VeoErrorPolicy`, `VeoPromptBuilder`, chuyển Seedance).
 - Xong khi: chạy một kịch bản thật vài chục clip trên nhiều tài khoản, clip lỗi chuyển Seedance đúng.
 
-### Bước 8 – Đăng nhập Chrome lấy cookie
+### Bước 8 – Đăng nhập Chrome lấy cookie ✅ (03/12/2026)
 - Nút **Đăng nhập** mở Chrome hồ sơ riêng của tài khoản; đăng nhập xong app tự đọc cookie, tự làm mới cookie khi hết hạn.
 - Xong khi: thêm tài khoản mới hoàn toàn trên Studio Tool, không cần Vidora.
 
-### Bước 9 – Proxy (nếu bạn cần)
+### Bước 9 – Proxy ✅ một proxy chung (03/12/2026; SP07 / xoay IP chưa làm)
 - Danh sách proxy, gán proxy cho tài khoản / Chrome, thử proxy. SP07 / xoay IP chỉ làm nếu bạn đang dùng.
 
-### Bước 10 – Giao diện hoàn chỉnh
+### Bước 10 – Giao diện hoàn chỉnh ✅ (03/12/2026)
 - Trang Veo: các tab Tài khoản · Captcha / Chrome · Proxy · Nhật ký. Bỏ khung nhúng giao diện Vidora.
 
-### Bước 11 – Bỏ engine Node
+### Bước 11 – Bỏ engine Node ✅ (03/12/2026 – theo yêu cầu làm luôn, chưa chạy song song với Vidora)
 - Chạy song song Java và Vidora trên cùng kịch bản thật vài ngày; ổn thì xoá `veo-engine\`, `VeoClient` HTTP, `VeoEngineService`
   (phần bật Node), bỏ yêu cầu Node.js. Đóng gói lại bản desktop (cần Chrome trên máy).
 
@@ -92,7 +92,8 @@ Có test mẫu sẵn của Vidora để dùng lại cho Java: `flowMediaFixtures
 - Bước 9: cho biết có đang dùng proxy / SP07 không.
 - Trước bước 11: xác nhận bản Java chạy ổn để xoá engine Node.
 
-## Trong lúc làm
+## Kết quả
 
-App vẫn dùng được: Veo vẫn chạy qua engine Node cho tới bước 7. Từ bước 7, Cài đặt › Veo có lựa chọn **Java (mới) / Node (cũ)**
-để so sánh và quay lại bản cũ nếu bản mới lỗi. Bước 11 mới bỏ hẳn bản cũ.
+Đã làm hết 11 bước trong ngày 03/12/2026 (người dùng yêu cầu làm liền, không chờ). Không có công tắc Java / Node:
+engine Node đã xoá ở bước 11; muốn xem lại mã cũ thì xem lịch sử git (commit trước "Bước 11").
+Chưa thử bằng tài khoản Google thật: kiểm tra tài khoản, tải ảnh, tạo video thật cần bạn đăng nhập tài khoản ở trang Veo.

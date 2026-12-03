@@ -1,13 +1,13 @@
-﻿# Gỡ Ark Studio đã cài bằng install-desktop.ps1 (build-desktop.bat / "Cai dat Ark Studio.bat"):
-# xoá lối tắt Desktop + Start Menu, thư mục %LOCALAPPDATA%\Programs\Ark Studio và mục trong Cài đặt › Ứng dụng.
+﻿# Gỡ Studio Tool đã cài bằng install-desktop.ps1 (build-desktop.bat / "Cai dat Studio Tool.bat"):
+# xoá lối tắt Desktop + Start Menu, thư mục %LOCALAPPDATA%\Programs\Studio Tool và mục trong Cài đặt › Ứng dụng.
 # GIỮ dữ liệu ở %USERPROFILE%\.studio-tool (DB, log, API key) và ảnh / video trong thư mục lưu.
 # Windows gọi script này khi bấm Gỡ cài đặt (install-desktop.ps1 ghi đường dẫn vào UninstallString).
 param([switch]$Quiet)
 $ErrorActionPreference = 'Stop'
-$appName = 'Ark Studio'
+$appName = 'Studio Tool'
 $target = Join-Path $env:LOCALAPPDATA "Programs\$appName"
-# Cùng AppId với trình cài Inno Setup (ark-studio.iss) → chỉ một mục "Ark Studio" trong danh sách ứng dụng
-$regKey = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\{7B4E2C1A-9F3D-4E8B-A6C2-5D1F0E9A3B71}_is1'
+# Cùng AppId với trình cài Inno Setup (studio-tool.iss) → chỉ một mục "Studio Tool" trong danh sách ứng dụng
+$regKey = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\{08F58D08-5DB7-463C-B73D-B965950AC1CC}_is1'
 
 Add-Type -AssemblyName System.Windows.Forms
 function Say($msg, $icon = 'Information') {
@@ -18,11 +18,11 @@ function Say($msg, $icon = 'Information') {
 function AppRunning {
     try {
         $r = Invoke-WebRequest -UseBasicParsing -TimeoutSec 2 'http://127.0.0.1:18090/api/v1/app/ping'
-        return $r.Content -match 'ark-studio'
+        return $r.Content -match 'studio-tool'
     } catch { return $false }
 }
 if (AppRunning) {
-    Say "$appName đang chạy.`n`nHãy thoát app (chuột phải biểu tượng Ark Studio ở khay hệ thống › Thoát) rồi gỡ lại." 'Warning'
+    Say "$appName đang chạy.`n`nHãy thoát app (chuột phải biểu tượng Studio Tool ở khay hệ thống › Thoát) rồi gỡ lại." 'Warning'
     exit 1
 }
 

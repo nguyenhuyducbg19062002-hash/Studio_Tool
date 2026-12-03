@@ -1,15 +1,16 @@
-# Studio Tool
+# Studio Tool 2.0
 
-Gộp **Ark Studio** (Seedance / Seedream qua BytePlus, BOTSD, 888API) và **Vidora Studio** (Veo / Omni qua Google Flow) vào một app.
-Khung app là Ark Studio (Spring Boot + Vue 3). Vidora chạy kèm như **engine Veo** (Node.js) trong thư mục `veo-engine\`.
+Một app tạo video bằng **Veo / Omni (Google Flow)** và **Seedance (BytePlus, BOTSD, 888API)**, ảnh **Seedream**.
+Chỉ gồm **backend Java (Spring Boot)** và **frontend Vue 3**. Không cần Node.js khi chạy; dùng Veo cần Google Chrome.
+Phần Veo được viết lại bằng Java từ Vidora Studio (kế hoạch: `docs/KE-HOACH-2.0-VEO-JAVA.md`).
 
 ```
-backend\      Spring Boot – http://127.0.0.1:8090/api/v1 (bản desktop: 18090)
-frontend\     Vue 3 – http://localhost:5183 (proxy /api → 8090)
-veo-engine\   mã Vidora Studio 1.3.8 – backend tự bật: node server.js, cổng 3399
+backend\    Spring Boot – http://127.0.0.1:8090/api/v1 (bản desktop: 18090)
+frontend\   Vue 3 – http://localhost:5183 (proxy /api → 8090)
+packaging\  đóng gói bản cài Windows (build-desktop.bat → build-desktop\StudioTool-Setup-<bản>.exe)
 ```
 
-Dữ liệu riêng ở `%USERPROFILE%\.studio-tool\` (config, DB bản desktop, `veo\` = tài khoản Google / cookie / log của engine).
+Dữ liệu riêng ở `%USERPROFILE%\.studio-tool\` (config, DB bản desktop, log, `veo\` = cookie tài khoản Google, hồ sơ Chrome).
 Lần đầu chạy, app chép sẵn key BytePlus / BOTSD / 888API từ `%USERPROFILE%\.byteplus-ark\config.properties`.
 
 ## Kịch bản hàng loạt: Veo hoặc Seedance
@@ -17,34 +18,36 @@ Lần đầu chạy, app chép sẵn key BytePlus / BOTSD / 888API từ `%USERPR
 Mỗi dự án chọn trong **Cấu hình chạy**:
 
 - **Nền tảng**: Veo (Google Flow) hoặc Seedance.
-- **Veo**: chọn model (Veo 3 Lite, Veo 0 credit cho Ultra, Omni 1.2) và các tài khoản Google Flow (để trống thì dùng mọi tài khoản Pro / Ultra).
-  Engine tự chia clip cho tài khoản rảnh và bỏ qua tài khoản lỗi.
-- **Loại tài khoản Seedance**: BytePlus, BOTSD hoặc 888API. Đây là nguồn chính khi chọn Seedance, hoặc nguồn dự phòng khi chọn Veo.
-- **Veo lỗi thì chuyển sang Seedance** (bật mặc định). Clip chuyển ngay khi Veo không làm được: nội dung bị chặn, hết tài khoản hoặc
-  credit, quá số ảnh, engine không bật được. Lỗi tạm thời (Flow bận) thì thử Veo đủ "Số lần thử" rồi mới chuyển.
-  Bảng clip ghi rõ clip nào chạy Veo, clip nào đã chuyển sang Seedance và lý do. Bấm "Làm lại" thì clip thử Veo lại từ đầu.
+- **Veo**: model (Veo 3 Lite, Veo 0 credit cho Ultra, Omni 1.2) và tài khoản Google Flow (trống = mọi tài khoản Pro / Ultra).
+  App chia clip cho tài khoản rảnh (số clip mỗi tài khoản đặt ở trang Veo); tài khoản hết phiên / hết credit / hết lượt ngày
+  bị loại tạm và clip chuyển sang tài khoản khác.
+- **Loại tài khoản Seedance**: BytePlus, BOTSD hoặc 888API – nguồn chính khi chọn Seedance, nguồn dự phòng khi chọn Veo.
+- **Veo lỗi thì chuyển sang Seedance** (bật mặc định): chuyển ngay khi nội dung bị chặn, hết tài khoản, quá số ảnh…;
+  Google bận thì thử Veo đủ "Số lần thử" rồi mới chuyển. "Làm lại" một clip đã chuyển thì thử Veo lại từ đầu.
 
-Trang **Veo (Google Flow)**: bật / tắt engine, cấu hình (cổng, đường dẫn node.exe, thư mục engine) và nhúng giao diện Vidora
-để thêm tài khoản, đăng nhập Chrome / dán cookie, check credit, proxy / captcha. Engine cần Node.js 20+ và Google Chrome;
-lần đầu bật thì app tự chạy `npm install` trong `veo-engine\`.
+Trang **Veo (Google Flow)**: thêm tài khoản, **Đăng nhập Chrome** (app tự lấy cookie) hoặc dán cookie, **Kiểm tra** (đăng nhập +
+credit), nhập tài khoản từ Vidora; tab Captcha & cài đặt: Chrome lấy captcha, số clip mỗi tài khoản, proxy.
 
-### Code Veo nằm ở đâu (muốn sửa gì thì mở file đó)
+### Code Veo nằm ở đâu
 
 | Việc | File |
 |---|---|
-| Nội dung gửi lên Veo: prompt, tỉ lệ, thời lượng, ảnh tham chiếu | `backend/.../service/veo/VeoPromptBuilder.java` |
-| Danh sách model Veo, luật thời lượng / số ảnh | `backend/.../service/veo/VeoModels.java` |
-| Gửi clip → theo dõi → tải video | `backend/.../service/veo/VeoClipRunner.java` |
-| Khi nào thử lại / chuyển Seedance / tạm dừng / báo lỗi | `backend/.../service/veo/VeoErrorPolicy.java` |
-| Bật / tắt engine Node, chọn tài khoản Google | `backend/.../service/veo/VeoEngineService.java` |
-| Gọi HTTP tới engine Vidora | `backend/.../integration/veo/VeoClient.java` |
-| API cho giao diện (`/api/v1/veo/...`) | `backend/.../controller/VeoController.java` |
-| Nối Veo vào hàng đợi kịch bản, chuyển clip sang Seedance | `ScriptRunner.java`, mục "Veo" (khoảng 100 dòng) |
-| Giao diện chọn Veo / Seedance trong Cấu hình chạy | `frontend/src/components/veo/VeoRunConfig.vue` |
-| Tóm tắt Veo ở tiêu đề, nhãn Veo / Seedance trên clip | `components/veo/VeoProjectSummary.vue`, `components/veo/ClipEngineTag.vue` |
-| Dữ liệu engine dùng chung (trạng thái, model, tài khoản) | `frontend/src/composables/useVeo.js` |
-| Trang Veo (bật engine, nhúng giao diện Vidora) | `frontend/src/views/VeoView.vue` |
-| Tạo video thật trên Google Flow (captcha, cookie, RPC) | `veo-engine/` (mã Vidora, `logic.js`, `server.js`) |
+| Gửi lệnh / đọc phản hồi Google Flow, mở phiên từ cookie | `backend/.../integration/flow/FlowClient.java` |
+| Payload tạo video / tải ảnh, mã model, đọc trạng thái video | `integration/flow/FlowVideoRequests.java` |
+| Phân loại lỗi Google + giải thích tiếng Việt | `integration/flow/FlowErrors.java` |
+| Chuẩn bị ảnh (JPEG ≤1280px) | `integration/flow/FlowImages.java` |
+| Phiên Flow theo tài khoản, kiểm tra tài khoản | `service/veo/FlowSessionService.java` |
+| Captcha bằng Chrome | `service/veo/FlowCaptchaService.java`, `ChromeLauncher.java` |
+| Tải ảnh + tạo video + theo dõi + tải video | `service/veo/FlowVideoService.java` |
+| Đăng nhập Chrome lấy cookie | `service/veo/VeoLoginService.java` |
+| Tài khoản (cookie lưu file riêng) | `service/veo/VeoAccountService.java`, `VeoCookieStore.java` |
+| Chia clip cho tài khoản, loại tạm tài khoản lỗi | `service/veo/VeoAccountPool.java` |
+| Prompt / ảnh / thời lượng gửi Veo cho một clip | `service/veo/VeoPromptBuilder.java`, `VeoModels.java` |
+| Chạy một clip Veo, đổi tài khoản khi lỗi | `service/veo/VeoClipRunner.java` |
+| Khi nào thử lại / chuyển Seedance / tạm dừng | `service/veo/VeoErrorPolicy.java` |
+| Cài đặt Veo (proxy, số Chrome, số clip / tài khoản) | `service/veo/VeoSettings.java` |
+| Nối Veo vào hàng đợi kịch bản | `service/ScriptRunner.java`, mục "Veo" |
+| Giao diện | `frontend/src/views/VeoView.vue`, `components/veo/*`, `composables/useVeo.js` |
 
 `backend/...` = `backend/src/main/java/ark`.
 

@@ -18,7 +18,7 @@ import org.springframework.boot.SpringApplication;
 import ark.ArkStudioApplication;
 
 /**
- * Chạy Ark Studio như app desktop (bản đóng gói jpackage, -Dark.desktop=true):
+ * Chạy Studio Tool như app desktop (bản đóng gói jpackage, -Dark.desktop=true):
  * backend chỉ nghe 127.0.0.1:18090, giao diện mở trong cửa sổ riêng (Edge chế độ app), có biểu tượng ở khay hệ thống.
  * Dữ liệu: %USERPROFILE%\.studio-tool\{data,logs,webview} – không phụ thuộc thư mục cài đặt.
  */
@@ -39,7 +39,7 @@ public final class DesktopLauncher {
         return "http://127.0.0.1:" + port() + "/";
     }
 
-    /** Giữ khoá suốt đời tiến trình: chỉ một Ark Studio chạy (bấm đúp icon 2 lần không mở 2 bản). */
+    /** Giữ khoá suốt đời tiến trình: chỉ một Studio Tool chạy (bấm đúp icon 2 lần không mở 2 bản). */
     private static java.nio.channels.FileChannel lockChannel;
     private static java.nio.channels.FileLock instanceLock;
 
@@ -47,7 +47,7 @@ public final class DesktopLauncher {
         System.setProperty("ark.desktop", "true");
         Path home = home();
         if (!acquireInstanceLock(home)) {
-            // Đã có Ark Studio: chạy xong rồi → mở thêm cửa sổ; đang khởi động → nó sẽ tự mở cửa sổ, bản này chỉ thoát
+            // Đã có Studio Tool: chạy xong rồi → mở thêm cửa sổ; đang khởi động → nó sẽ tự mở cửa sổ, bản này chỉ thoát
             String running = runningBuild();
             if (running != null) openOrWarn(running);
             System.exit(0);
@@ -62,7 +62,7 @@ public final class DesktopLauncher {
         }
         // System property thắng application.properties (server.port=8090 của bản dev)
         System.setProperty("server.port", String.valueOf(port()));
-        System.setProperty("logging.file.name", home.resolve("logs").resolve("ark-studio.log").toString());
+        System.setProperty("logging.file.name", home.resolve("logs").resolve("studio-tool.log").toString());
         SpringApplication app = new SpringApplication(ArkStudioApplication.class);
         app.setHeadless(false); // cần AWT cho khay hệ thống / hộp thoại
         try {
@@ -79,13 +79,13 @@ public final class DesktopLauncher {
             if (why.contains("Port") || why.contains("already in use")) {
                 why = "Cổng " + port() + " đang bị chương trình khác dùng.";
             }
-            JOptionPane.showMessageDialog(null, "Không khởi động được Ark Studio:\n" + why
-                    + "\n\nXem log: " + home.resolve("logs").resolve("ark-studio.log"), "Ark Studio", JOptionPane.ERROR_MESSAGE);
+            JOptionPane.showMessageDialog(null, "Không khởi động được Studio Tool:\n" + why
+                    + "\n\nXem log: " + home.resolve("logs").resolve("studio-tool.log"), "Studio Tool", JOptionPane.ERROR_MESSAGE);
             System.exit(1);
         }
     }
 
-    /** @return false nếu một Ark Studio khác đang giữ khoá (đang chạy hoặc đang khởi động) */
+    /** @return false nếu một Studio Tool khác đang giữ khoá (đang chạy hoặc đang khởi động) */
     static boolean acquireInstanceLock(Path home) {
         try {
             Files.createDirectories(home);
@@ -106,20 +106,20 @@ public final class DesktopLauncher {
         return w.toString();
     }
 
-    /** Có Ark Studio (không phải chương trình khác) đang nghe ở cổng của app không. */
+    /** Có Studio Tool (không phải chương trình khác) đang nghe ở cổng của app không. */
     static boolean isRunning() {
         return runningBuild() != null;
     }
 
     /**
-     * Nội dung ping của Ark Studio đang chạy (null nếu không có). Bản cũ trước 1.1.0 không trả về "build".
+     * Nội dung ping của Studio Tool đang chạy (null nếu không có). Bản cũ trước 1.1.0 không trả về "build".
      */
     static String runningBuild() {
         try {
             HttpClient http = HttpClient.newBuilder().connectTimeout(Duration.ofMillis(800)).build();
             HttpResponse<String> r = http.send(HttpRequest.newBuilder(URI.create(url() + "api/v1/app/ping"))
                     .timeout(Duration.ofSeconds(2)).GET().build(), HttpResponse.BodyHandlers.ofString());
-            return r.statusCode() == 200 && r.body().contains("ark-studio") ? r.body() : null;
+            return r.statusCode() == 200 && r.body().contains("studio-tool") ? r.body() : null;
         } catch (Exception e) {
             return null;
         }
@@ -135,10 +135,10 @@ public final class DesktopLauncher {
             return;
         }
         JOptionPane.showMessageDialog(null,
-                "Một bản Ark Studio khác (bản cũ) vẫn đang chạy nền nên chưa mở được bản " + AppVersion.version() + " vừa cài.\n\n"
-                        + "Cách sửa: bấm biểu tượng Ark Studio ở khay hệ thống (Windows: góc phải thanh taskbar, có thể nằm trong mũi tên ^; Mac: thanh menu trên cùng)"
-                        + " › Thoát, rồi mở lại Ark Studio.\n\nClip đang tạo dở không mất: mở lại rồi bấm Chạy để theo dõi tiếp.",
-                "Ark Studio", JOptionPane.WARNING_MESSAGE);
+                "Một bản Studio Tool khác (bản cũ) vẫn đang chạy nền nên chưa mở được bản " + AppVersion.version() + " vừa cài.\n\n"
+                        + "Cách sửa: bấm biểu tượng Studio Tool ở khay hệ thống (Windows: góc phải thanh taskbar, có thể nằm trong mũi tên ^; Mac: thanh menu trên cùng)"
+                        + " › Thoát, rồi mở lại Studio Tool.\n\nClip đang tạo dở không mất: mở lại rồi bấm Chạy để theo dõi tiếp.",
+                "Studio Tool", JOptionPane.WARNING_MESSAGE);
     }
 
     /**
@@ -161,7 +161,7 @@ public final class DesktopLauncher {
             if (java.awt.Desktop.isDesktopSupported()) java.awt.Desktop.getDesktop().browse(URI.create(url()));
         } catch (IOException e) {
             JOptionPane.showMessageDialog(null, "Không mở được cửa sổ: " + e.getMessage() + "\nMở trình duyệt tới " + url(),
-                    "Ark Studio", JOptionPane.WARNING_MESSAGE);
+                    "Studio Tool", JOptionPane.WARNING_MESSAGE);
         }
         return null;
     }

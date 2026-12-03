@@ -1,15 +1,15 @@
-﻿# Đóng gói Ark Studio thành app desktop Windows (kèm sẵn Java, không cần cài gì thêm):
+﻿# Đóng gói Studio Tool thành app desktop Windows (kèm sẵn Java, không cần cài gì thêm):
 #   1. build giao diện (frontend\dist)  2. build backend jar (có giao diện bên trong)
-#   3. jlink → Java thu gọn kèm app: build-desktop\Ark Studio\{runtime, app, ark.ico}
-#   4. (mặc định) cài vào %LOCALAPPDATA%\Programs\Ark Studio + lối tắt "Ark Studio" trên Desktop / Start Menu
+#   3. jlink → Java thu gọn kèm app: build-desktop\Studio Tool\{runtime, app, ark.ico}
+#   4. (mặc định) cài vào %LOCALAPPDATA%\Programs\Studio Tool + lối tắt "Studio Tool" trên Desktop / Start Menu
 # Lối tắt chạy runtime\bin\javaw.exe (có chữ ký số Oracle) thay vì một file .exe tự build chưa ký – loại exe đó hay bị
 # phần mềm diệt virus (Avast…) chặn / cách ly.
 # Chạy: packaging\build-desktop.bat   (thêm -NoInstall để chỉ đóng gói)
 param([switch]$NoInstall)
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
-$appName = 'Ark Studio'
-$version = '1.19'   # tăng khi phát hành bản mới (tên file Setup + mục gỡ cài đặt)
+$appName = 'Studio Tool'
+$version = '2.0'   # tăng khi phát hành bản mới (tên file Setup + mục gỡ cài đặt)
 
 function Step($msg) { Write-Host "`n==> $msg" -ForegroundColor Cyan }
 
@@ -44,7 +44,7 @@ New-Item -ItemType Directory -Force (Join-Path $stage 'app') | Out-Null
 & $jlink --add-modules 'java.se,jdk.crypto.ec,jdk.crypto.cryptoki,jdk.unsupported,jdk.zipfs,jdk.charsets,jdk.localedata,jdk.management,jdk.naming.dns,jdk.net,jdk.accessibility' `
     --output (Join-Path $stage 'runtime') --strip-debug --no-header-files --no-man-pages --compress=2
 if ($LASTEXITCODE) { throw 'jlink lỗi' }
-Copy-Item (Join-Path $root 'backend\target\byteplus-ark-backend.jar') (Join-Path $stage 'app')
+Copy-Item (Join-Path $root 'backend\target\studio-tool-backend.jar') (Join-Path $stage 'app')
 Copy-Item (Join-Path $PSScriptRoot 'ark.ico') $stage
 # File cho người nhận bản zip: cài đặt / chạy thử / hướng dẫn
 Copy-Item (Join-Path $PSScriptRoot 'install-desktop.ps1') $stage
@@ -53,7 +53,7 @@ Copy-Item (Join-Path $PSScriptRoot 'dist\*') $stage
 Write-Host "Đã tạo: $stage" -ForegroundColor Green
 
 Step 'Nén file zip để gửi đi'
-$zip = Join-Path $out ('ArkStudio-win64-' + (Get-Date -Format 'yyyyMMdd') + '.zip')
+$zip = Join-Path $out ('StudioTool-win64-' + (Get-Date -Format 'yyyyMMdd') + '.zip')
 $tar = Join-Path $env:SystemRoot 'System32\tar.exe'
 if (Test-Path $tar) {
     & $tar -a -c -f $zip -C $out $appName
@@ -67,18 +67,18 @@ Step 'Tạo file cài đặt .exe (Inno Setup)'
 $iscc = @("${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe", "$env:ProgramFiles\Inno Setup 6\ISCC.exe",
     "$env:LOCALAPPDATA\Programs\Inno Setup 6\ISCC.exe") | Where-Object { Test-Path $_ } | Select-Object -First 1
 if ($iscc) {
-    & $iscc /Q "/DAppVersion=$version" (Join-Path $PSScriptRoot 'ark-studio.iss')
+    & $iscc /Q "/DAppVersion=$version" (Join-Path $PSScriptRoot 'studio-tool.iss')
     if ($LASTEXITCODE) { throw 'Inno Setup lỗi' }
-    $setup = Join-Path $out "ArkStudio-Setup-$version.exe"
+    $setup = Join-Path $out "StudioTool-Setup-$version.exe"
     Write-Host ("Đã tạo: $setup ({0:N0} MB)" -f ((Get-Item $setup).Length / 1MB)) -ForegroundColor Green
     # Bộ gửi cho người dùng: chỉ cần file Setup + hướng dẫn PDF + hướng dẫn ngắn, kèm 1 file zip của thư mục này
     Step 'Tạo thư mục gửi cho người dùng'
     $send = Join-Path $out 'Gui-cho-nguoi-dung'
     New-Item -ItemType Directory -Force $send | Out-Null
     Copy-Item $setup $send
-    Copy-Item (Join-Path $root 'docs\HuongDan-ArkStudio.pdf') (Join-Path $send 'Huong dan su dung Ark Studio.pdf')
+    Copy-Item (Join-Path $root 'docs\HuongDan-StudioTool.pdf') (Join-Path $send 'Huong dan su dung Studio Tool.pdf')
     Copy-Item (Join-Path $PSScriptRoot 'HUONG-DAN-GUI.txt') (Join-Path $send 'DOC TRUOC - HUONG DAN.txt')
-    $sendZip = Join-Path $out "ArkStudio-$version-gui-nguoi-dung.zip"
+    $sendZip = Join-Path $out "StudioTool-$version-gui-nguoi-dung.zip"
     if (Test-Path $sendZip) { Remove-Item $sendZip -Force }
     Compress-Archive -Path (Join-Path $send '*') -DestinationPath $sendZip
     Write-Host "Đã tạo: $send" -ForegroundColor Green

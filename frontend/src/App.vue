@@ -49,7 +49,7 @@ onMounted(() => {
           <el-icon v-else :size="18"><MagicStick /></el-icon>
         </div>
         <div>
-          <div class="text-sm font-semibold leading-tight">Ark Studio</div>
+          <div class="text-sm font-semibold leading-tight">Studio Tool</div>
           <div v-if="ui.christmas" class="xmas-greeting text-[11px] font-medium">Giáng sinh an lành ✨</div>
           <div v-else class="text-[11px] text-slate-500 dark:text-zinc-400">Seedream · Seedance</div>
         </div>

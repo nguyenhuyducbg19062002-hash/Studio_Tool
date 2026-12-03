@@ -1,6 +1,6 @@
 #!/bin/bash
-# Đóng gói Ark Studio cho macOS (chạy trên máy Mac, hoặc GitHub Actions – xem .github/workflows/mac.yml):
-#   1. build giao diện  2. build backend jar  3. jlink Java thu gọn  4. jpackage → "Ark Studio.app" trong file .dmg
+# Đóng gói Studio Tool cho macOS (chạy trên máy Mac, hoặc GitHub Actions – xem .github/workflows/mac.yml):
+#   1. build giao diện  2. build backend jar  3. jlink Java thu gọn  4. jpackage → "Studio Tool.app" trong file .dmg
 #   5. (SMOKE=1) mở thử app trong .dmg, chờ cổng 18090 trả lời rồi tắt
 # Dùng: packaging/mac/build-mac.sh <phiên bản, vd 1.13> <tên máy: arm64 | intel>
 set -euo pipefail
@@ -8,7 +8,7 @@ VER="${1:?phiên bản, vd 1.13}"
 ARCH="${2:?arm64 hoặc intel}"
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 OUT="$ROOT/build-mac"
-APP="Ark Studio"
+APP="Studio Tool"
 
 step() { printf '\n==> %s\n' "$1"; }
 : "${JAVA_HOME:?cần JDK 17+ (JAVA_HOME)}"
@@ -21,7 +21,7 @@ step "Build backend (Spring Boot jar kèm giao diện)"
 
 step "Java thu gọn (jlink)"
 rm -rf "$OUT" && mkdir -p "$OUT/app"
-cp "$ROOT/backend/target/byteplus-ark-backend.jar" "$OUT/app/"
+cp "$ROOT/backend/target/studio-tool-backend.jar" "$OUT/app/"
 "$JAVA_HOME/bin/jlink" --add-modules 'java.se,jdk.crypto.ec,jdk.crypto.cryptoki,jdk.unsupported,jdk.zipfs,jdk.charsets,jdk.localedata,jdk.management,jdk.naming.dns,jdk.net,jdk.accessibility' \
   --output "$OUT/runtime" --strip-debug --no-header-files --no-man-pages --compress=2
 
@@ -37,12 +37,12 @@ iconutil -c icns "$ICONSET" -o "$OUT/ark.icns"
 
 step "jpackage → .dmg"
 "$JAVA_HOME/bin/jpackage" --type dmg --dest "$OUT" \
-  --name "$APP" --app-version "$VER" --vendor "Ark Studio" \
+  --name "$APP" --app-version "$VER" --vendor "Studio Tool" \
   --mac-package-identifier vn.arkstudio.app --mac-package-name "$APP" \
   --icon "$OUT/ark.icns" --runtime-image "$OUT/runtime" \
-  --input "$OUT/app" --main-jar byteplus-ark-backend.jar \
+  --input "$OUT/app" --main-jar studio-tool-backend.jar \
   --java-options '-Dark.desktop=true' --java-options '-Dfile.encoding=UTF-8' --java-options '-Xmx2g'
-DMG="$OUT/ArkStudio-$VER-mac-$ARCH.dmg"
+DMG="$OUT/StudioTool-$VER-mac-$ARCH.dmg"
 mv "$OUT/$APP-$VER.dmg" "$DMG"
 echo "Đã tạo: $DMG ($(du -h "$DMG" | cut -f1))"
 
@@ -54,7 +54,7 @@ if [ "${SMOKE:-0}" = "1" ]; then
   PID=$!
   ok=0
   for _ in $(seq 1 90); do
-    if curl -fs http://127.0.0.1:18090/api/v1/app/ping | grep -q ark-studio; then ok=1; break; fi
+    if curl -fs http://127.0.0.1:18090/api/v1/app/ping | grep -q studio-tool; then ok=1; break; fi
     sleep 2
   done
   curl -fs http://127.0.0.1:18090/api/v1/app/ping || true; echo

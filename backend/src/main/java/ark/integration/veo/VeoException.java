@@ -1,7 +1,7 @@
 package ark.integration.veo;
 
 /**
- * Lỗi do engine Veo (Vidora) trả về.
+ * Lỗi Veo đã chuẩn hoá cho VeoErrorPolicy (từ lỗi Google Flow – xem VeoClipRunner.toVeo).
  * <ul>
  * <li>status = HTTP status khi engine từ chối request (400 tham số sai, 404 job không còn…), 0 nếu lỗi nằm trong kết quả job;</li>
  * <li>code = mã lỗi của engine / Google Flow (ALL_ACCOUNTS_UNAVAILABLE, PUBLIC_ERROR_…, INVALID_VIDEO_MODEL…);</li>

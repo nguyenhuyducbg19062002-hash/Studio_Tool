@@ -1,4 +1,4 @@
-# Đóng gói Ark Studio cho macOS (.dmg) trên máy Mac của GitHub mỗi khi đẩy nhãn phiên bản (vd v1.13).
+# Đóng gói Studio Tool cho macOS (.dmg) trên máy Mac của GitHub mỗi khi đẩy nhãn phiên bản (vd v1.13).
 # Ra 2 file: chip Apple (M1/M2/M3/M4) và chip Intel, đính vào trang Release của nhãn đó.
 name: Mac build
 on:
@@ -40,7 +40,7 @@ jobs:
           fi
       - uses: actions/upload-artifact@v4
         with:
-          name: ArkStudio-mac-${{ matrix.arch }}
+          name: StudioTool-mac-${{ matrix.arch }}
           path: build-mac/*.dmg
       - name: Đính vào Release
         uses: softprops/action-gh-release@v2

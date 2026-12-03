@@ -1,14 +1,14 @@
-﻿# Cài bản app đã đóng gói vào %LOCALAPPDATA%\Programs\Ark Studio (không cần quyền admin)
-# và tạo lối tắt "Ark Studio" trên Desktop + Start Menu. -Launch: mở app sau khi cài.
+﻿# Cài bản app đã đóng gói vào %LOCALAPPDATA%\Programs\Studio Tool (không cần quyền admin)
+# và tạo lối tắt "Studio Tool" trên Desktop + Start Menu. -Launch: mở app sau khi cài.
 # Dữ liệu (DB, log, cấu hình) ở %USERPROFILE%\.studio-tool – cài lại / cập nhật không mất.
-# Dùng được cả từ repo (build-desktop.ps1 gọi) lẫn từ thư mục giải nén của file zip gửi đi ("Cai dat Ark Studio.bat").
+# Dùng được cả từ repo (build-desktop.ps1 gọi) lẫn từ thư mục giải nén của file zip gửi đi ("Cai dat Studio Tool.bat").
 param([Parameter(Mandatory = $true)][string]$Source, [switch]$Launch)
 $ErrorActionPreference = 'Stop'
-$appName = 'Ark Studio'
+$appName = 'Studio Tool'
 $target = Join-Path $env:LOCALAPPDATA "Programs\$appName"
 $Source = [IO.Path]::GetFullPath($Source).TrimEnd('\')
 
-if (-not (Test-Path (Join-Path $Source 'runtime\bin\javaw.exe')) -or -not (Test-Path (Join-Path $Source 'app\byteplus-ark-backend.jar'))) {
+if (-not (Test-Path (Join-Path $Source 'runtime\bin\javaw.exe')) -or -not (Test-Path (Join-Path $Source 'app\studio-tool-backend.jar'))) {
     throw "Thiếu file app trong $Source – hãy giải nén toàn bộ file zip rồi chạy lại (đừng chạy thẳng trong file zip)."
 }
 
@@ -25,7 +25,7 @@ if ($Source -ne $target) {
 }
 
 $javaw = Join-Path $target 'runtime\bin\javaw.exe'
-$javaArgs = '-Dark.desktop=true -Dfile.encoding=UTF-8 -Xmx2g -jar "' + (Join-Path $target 'app\byteplus-ark-backend.jar') + '"'
+$javaArgs = '-Dark.desktop=true -Dfile.encoding=UTF-8 -Xmx2g -jar "' + (Join-Path $target 'app\studio-tool-backend.jar') + '"'
 $shell = New-Object -ComObject WScript.Shell
 $startMenu = Join-Path ([Environment]::GetFolderPath('Programs')) "$appName.lnk"
 $desktop = Join-Path ([Environment]::GetFolderPath('Desktop')) "$appName.lnk"
@@ -35,15 +35,15 @@ foreach ($lnk in $startMenu, $desktop) {
     $s.Arguments = $javaArgs
     $s.WorkingDirectory = $target
     $s.IconLocation = (Join-Path $target 'ark.ico') + ',0'
-    $s.Description = 'Ark Studio – tạo ảnh / video BytePlus'
+    $s.Description = 'Studio Tool – tạo ảnh / video BytePlus'
     $s.Save()
 }
 
-# Mục "Ark Studio" trong Cài đặt › Ứng dụng → Gỡ cài đặt chạy uninstall-desktop.ps1 (xoá cả lối tắt).
+# Mục "Studio Tool" trong Cài đặt › Ứng dụng → Gỡ cài đặt chạy uninstall-desktop.ps1 (xoá cả lối tắt).
 # Cùng khoá với trình cài Inno Setup để không hiện hai mục; cài bằng script đã xoá bộ gỡ cũ của Inno (unins000.exe) nếu có.
 $uninstall = Join-Path $target 'uninstall-desktop.ps1'
 if (Test-Path $uninstall) {
-    $regKey = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\{7B4E2C1A-9F3D-4E8B-A6C2-5D1F0E9A3B71}_is1'
+    $regKey = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\{08F58D08-5DB7-463C-B73D-B965950AC1CC}_is1'
     if (Test-Path $regKey) { Remove-Item $regKey -Recurse -Force }
     New-Item $regKey -Force | Out-Null
     $cmd = 'powershell.exe -NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File "' + $uninstall + '"'
@@ -65,5 +65,5 @@ Write-Host "Lối tắt: Desktop + Start Menu ($appName)"
 
 if ($Launch) {
     Start-Process -FilePath $desktop
-    Write-Host 'Đang mở Ark Studio…'
+    Write-Host 'Đang mở Studio Tool…'
 }

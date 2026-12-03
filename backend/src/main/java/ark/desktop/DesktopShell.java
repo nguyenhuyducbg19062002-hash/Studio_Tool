@@ -67,7 +67,7 @@ public class DesktopShell {
         show();
     }
 
-    /** macOS: bấm biểu tượng Ark Studio ở Dock khi app đang chạy → mở lại cửa sổ; Cmd+Q → thoát như menu Thoát. */
+    /** macOS: bấm biểu tượng Studio Tool ở Dock khi app đang chạy → mở lại cửa sổ; Cmd+Q → thoát như menu Thoát. */
     private void installMacHandlers() {
         if (!System.getProperty("os.name", "").toLowerCase().contains("mac") || !Desktop.isDesktopSupported()) return;
         try {
@@ -134,7 +134,7 @@ public class DesktopShell {
             return;
         }
         quitWhenIdle = true;
-        notify("Ark Studio vẫn chạy nền", String.join(", ", work) + ". App tự thoát khi xong – bấm biểu tượng để mở lại.");
+        notify("Studio Tool vẫn chạy nền", String.join(", ", work) + ". App tự thoát khi xong – bấm biểu tượng để mở lại.");
     }
 
     // ---------- việc đang chạy ----------
@@ -164,11 +164,11 @@ public class DesktopShell {
         try {
             Image img = Toolkit.getDefaultToolkit().getImage(getClass().getResource("/desktop/icon.png"));
             PopupMenu menu = new PopupMenu();
-            menu.add(item("Mở Ark Studio", this::show));
+            menu.add(item("Mở Studio Tool", this::show));
             menu.add(item("Mở thư mục lưu", this::openOutputFolder));
             menu.addSeparator();
             menu.add(item("Thoát", this::confirmQuit));
-            tray = new TrayIcon(img, "Ark Studio", menu);
+            tray = new TrayIcon(img, "Studio Tool", menu);
             tray.setImageAutoSize(true);
             tray.addActionListener(e -> show()); // bấm đúp vào biểu tượng
             SystemTray.getSystemTray().add(tray);
@@ -198,7 +198,7 @@ public class DesktopShell {
             int ok = JOptionPane.showConfirmDialog(null,
                     "Đang chạy: " + String.join(", ", work) + ".\n\nThoát bây giờ sẽ tạm dừng; lần mở sau bấm Chạy để tiếp tục "
                             + "(task video đã gửi không bị gửi lại).\n\nVẫn thoát?",
-                    "Thoát Ark Studio", JOptionPane.YES_NO_OPTION, JOptionPane.WARNING_MESSAGE);
+                    "Thoát Studio Tool", JOptionPane.YES_NO_OPTION, JOptionPane.WARNING_MESSAGE);
             if (ok != JOptionPane.YES_OPTION) return;
         }
         quit();

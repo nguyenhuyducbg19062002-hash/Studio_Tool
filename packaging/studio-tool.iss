@@ -1,23 +1,23 @@
-﻿; Trình cài đặt Ark Studio (Inno Setup 6) → build-desktop\ArkStudio-Setup-<version>.exe
-; Được build-desktop.ps1 gọi sau khi đã tạo build-desktop\Ark Studio\ (runtime + app + ark.ico).
-; Cài cho người dùng hiện tại, không cần admin: %LOCALAPPDATA%\Programs\Ark Studio.
+﻿; Trình cài đặt Studio Tool (Inno Setup 6) → build-desktop\StudioTool-Setup-<version>.exe
+; Được build-desktop.ps1 gọi sau khi đã tạo build-desktop\Studio Tool\ (runtime + app + ark.ico).
+; Cài cho người dùng hiện tại, không cần admin: %LOCALAPPDATA%\Programs\Studio Tool.
 ; Lối tắt chạy runtime\bin\javaw.exe (chữ ký Oracle) – không có exe tự build nào để diệt virus chặn.
 ; Dữ liệu (DB, log, key) ở %USERPROFILE%\.studio-tool – gỡ cài đặt không xoá.
 
 #ifndef AppVersion
   #define AppVersion "1.0.0"
 #endif
-#define AppName "Ark Studio"
-#define Stage "..\build-desktop\Ark Studio"
+#define AppName "Studio Tool"
+#define Stage "..\build-desktop\Studio Tool"
 ; Giá trị chèn vào Parameters: "..." nên dấu " quanh đường dẫn jar phải là "" (và nhân đôi lần nữa trong chuỗi #define)
-#define JavaArgs "-Dark.desktop=true -Dfile.encoding=UTF-8 -Xmx2g -jar """"{app}\app\byteplus-ark-backend.jar"""""
+#define JavaArgs "-Dark.desktop=true -Dfile.encoding=UTF-8 -Xmx2g -jar """"{app}\app\studio-tool-backend.jar"""""
 
 [Setup]
-AppId={{7B4E2C1A-9F3D-4E8B-A6C2-5D1F0E9A3B71}
+AppId={{08F58D08-5DB7-463C-B73D-B965950AC1CC}
 AppName={#AppName}
 AppVersion={#AppVersion}
 AppVerName={#AppName} {#AppVersion}
-AppPublisher=Ark Studio
+AppPublisher=Studio Tool
 DefaultDirName={localappdata}\Programs\{#AppName}
 DisableProgramGroupPage=yes
 DisableDirPage=auto
@@ -25,7 +25,7 @@ PrivilegesRequired=lowest
 ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
 OutputDir=..\build-desktop
-OutputBaseFilename=ArkStudio-Setup-{#AppVersion}
+OutputBaseFilename=StudioTool-Setup-{#AppVersion}
 SetupIconFile=ark.ico
 UninstallDisplayIcon={app}\ark.ico
 UninstallDisplayName={#AppName}
@@ -43,9 +43,9 @@ CreateUninstallRegKey=no
 Name: "en"; MessagesFile: "compiler:Default.isl"
 
 [CustomMessages]
-en.DesktopIcon=Tạo biểu tượng Ark Studio trên Desktop
-en.LaunchApp=Mở Ark Studio
-en.AppRunning=Ark Studio đang chạy.%n%nHãy thoát app (chuột phải biểu tượng Ark Studio ở khay hệ thống, góc phải thanh taskbar › Thoát) rồi bấm OK để tiếp tục.
+en.DesktopIcon=Tạo biểu tượng Studio Tool trên Desktop
+en.LaunchApp=Mở Studio Tool
+en.AppRunning=Studio Tool đang chạy.%n%nHãy thoát app (chuột phải biểu tượng Studio Tool ở khay hệ thống, góc phải thanh taskbar › Thoát) rồi bấm OK để tiếp tục.
 
 #ifndef TestBuild
 [Tasks]
@@ -84,7 +84,7 @@ Type: filesandordirs; Name: "{app}"
 Filename: "{app}\runtime\bin\javaw.exe"; Parameters: "{#JavaArgs}"; WorkingDir: "{app}"; Description: "{cm:LaunchApp}"; Flags: nowait postinstall skipifsilent
 
 [Code]
-{ Ark Studio đang chạy = có trả lời ở http://127.0.0.1:18090/api/v1/app/ping }
+{ Studio Tool đang chạy = có trả lời ở http://127.0.0.1:18090/api/v1/app/ping }
 function AppRunning(): Boolean;
 var
   Http: Variant;
@@ -99,7 +99,7 @@ begin
     Http.Send('');
     Status := Http.Status;
     Body := Http.ResponseText;
-    Result := (Status = 200) and (Pos('ark-studio', Body) > 0);
+    Result := (Status = 200) and (Pos('studio-tool', Body) > 0);
   except
     Result := False;
   end;
