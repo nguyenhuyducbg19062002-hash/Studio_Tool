@@ -2,7 +2,7 @@ import { ref, computed } from 'vue'
 import api from '../api'
 
 /**
- * Dữ liệu engine Veo dùng chung cho các màn hình: trạng thái engine, model, tài khoản Google Flow.
+ * Dữ liệu Veo dùng chung cho các màn hình: tóm tắt (số tài khoản dùng được, Chrome captcha), model, tài khoản Google Flow.
  * Một bản dùng chung cho cả app (gọi useVeo() ở đâu cũng là cùng dữ liệu).
  */
 const status = ref(null)
@@ -13,23 +13,20 @@ const loading = ref(false)
 async function load() {
   loading.value = true
   try {
-    const [st, ms] = await Promise.all([
+    const [st, ms, acc] = await Promise.all([
       api.get('/veo/status', { silent: true }),
-      models.value.length ? null : api.get('/veo/models', { silent: true })
+      models.value.length ? null : api.get('/veo/models', { silent: true }),
+      api.get('/veo/accounts', { silent: true })
     ])
     status.value = st
     if (ms) models.value = ms
-    accounts.value = st?.running ? await api.get('/veo/accounts', { silent: true }) : []
+    accounts.value = acc
   } catch {
     status.value = null
   } finally {
     loading.value = false
   }
 }
-
-const start = () => api.post('/veo/start')
-const stop = () => api.post('/veo/stop')
-const saveSettings = (form) => api.put('/veo/settings', form)
 
 const modelName = (id) => models.value.find((m) => m.id === id)?.name || id
 
@@ -45,11 +42,9 @@ export function useVeo() {
     models,
     accounts,
     loading,
+    /** Có ít nhất một tài khoản Google Flow dùng được. */
     running: computed(() => !!status.value?.running),
     load,
-    start,
-    stop,
-    saveSettings,
     modelName,
     accountsFor
   }

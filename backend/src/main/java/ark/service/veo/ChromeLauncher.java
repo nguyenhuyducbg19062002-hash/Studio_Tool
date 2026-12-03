@@ -44,6 +44,36 @@ public final class ChromeLauncher {
      */
     public static ChromeDriver open(Path profileDir, String proxy, int x, int y) throws Exception {
         Files.createDirectories(profileDir);
+        try {
+            return start(profileDir, proxy, x, y);
+        } catch (org.openqa.selenium.SessionNotCreatedException e) {
+            // Chrome cũ (app trước bị tắt ngang) còn giữ hồ sơ → đóng nó rồi mở lại
+            if (killStale(profileDir) == 0) throw e;
+            Thread.sleep(1500);
+            return start(profileDir, proxy, x, y);
+        }
+    }
+
+    /** Đóng các chrome.exe đang dùng đúng thư mục hồ sơ này (Windows). Trả về số tiến trình đã đóng. */
+    static int killStale(Path profileDir) {
+        if (!System.getProperty("os.name", "").toLowerCase().contains("win")) return 0;
+        String dir = profileDir.toAbsolutePath().toString().replace("'", "''");
+        String ps = "$n=0; Get-CimInstance Win32_Process -Filter \"name='chrome.exe'\" | Where-Object { $_.CommandLine -like '*" + dir
+                + "*' } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue; $n++ }; $n";
+        try {
+            String encoded = java.util.Base64.getEncoder().encodeToString(ps.getBytes(java.nio.charset.StandardCharsets.UTF_16LE));
+            Process p = new ProcessBuilder("powershell", "-NoProfile", "-NonInteractive", "-EncodedCommand", encoded)
+                    .redirectErrorStream(true).start();
+            String out = new String(p.getInputStream().readAllBytes()).trim();
+            p.waitFor();
+            String last = out.isEmpty() ? "0" : out.substring(out.lastIndexOf('\n') + 1).trim();
+            return last.matches("\\d+") ? Integer.parseInt(last) : 0;
+        } catch (Exception e) {
+            return 0;
+        }
+    }
+
+    private static ChromeDriver start(Path profileDir, String proxy, int x, int y) {
         ChromeOptions o = new ChromeOptions();
         o.addArguments("--user-data-dir=" + profileDir.toAbsolutePath(), "--profile-directory=Default",
                 "--disable-blink-features=AutomationControlled", "--no-first-run", "--no-default-browser-check",

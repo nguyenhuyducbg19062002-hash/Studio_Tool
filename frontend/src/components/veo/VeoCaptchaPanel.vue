@@ -1,0 +1,113 @@
+<script setup>
+import { ref, reactive, onMounted, onUnmounted } from 'vue'
+import { ElMessage } from 'element-plus'
+import api, { formatTime } from '../../api'
+import StatusBadge from '../StatusBadge.vue'
+
+/** Chrome lấy captcha + cài đặt Veo (số Chrome, số clip mỗi tài khoản, proxy). */
+const browsers = ref([])
+const busy = ref('')
+const form = reactive({ captchaBrowsers: 1, threadsPerAccount: 3, proxy: '' })
+const fieldError = ref('')
+let timer = null
+
+async function loadStatus() {
+  try {
+    browsers.value = await api.get('/veo-flow/captcha', { silent: true })
+  } catch {
+    // giữ trạng thái cũ
+  }
+}
+
+async function loadSettings() {
+  Object.assign(form, await api.get('/veo-flow/settings', { silent: true }))
+}
+
+onMounted(() => {
+  loadSettings()
+  loadStatus()
+  timer = setInterval(loadStatus, 4000)
+})
+onUnmounted(() => clearInterval(timer))
+
+async function run(name, fn) {
+  busy.value = name
+  try {
+    await fn()
+  } finally {
+    busy.value = ''
+    await loadStatus()
+  }
+}
+
+const test = () => run('test', async () => {
+  const r = await api.post('/veo-flow/captcha/test', null, { timeout: 180000 })
+  ElMessage.success(`Lấy captcha OK (${(r.ms / 1000).toFixed(1)}s)`)
+})
+const restart = () => run('restart', () => api.post('/veo-flow/captcha/restart'))
+const close = () => run('close', () => api.post('/veo-flow/captcha/close'))
+const save = () => run('save', async () => {
+  fieldError.value = ''
+  try {
+    Object.assign(form, await api.put('/veo-flow/settings', form))
+    ElMessage.success('Đã lưu cài đặt Veo')
+  } catch (e) {
+    fieldError.value = e.message
+  }
+})
+</script>
+
+<template>
+  <div class="grid gap-6 lg:grid-cols-2">
+    <section class="space-y-3">
+      <div class="flex items-center justify-between">
+        <div>
+          <h3 class="font-semibold">Chrome lấy captcha</h3>
+          <p class="hint">Google Flow bắt buộc captcha khi tạo video / tải ảnh. App mở Chrome thật (cần cài Google Chrome) và tự lấy captcha – đừng đóng cửa sổ đó khi đang chạy.</p>
+        </div>
+      </div>
+      <div class="flex flex-wrap gap-2">
+        <el-button type="primary" :loading="busy === 'test'" @click="test">Lấy captcha thử</el-button>
+        <el-button :loading="busy === 'restart'" @click="restart">Mở lại Chrome</el-button>
+        <el-button :loading="busy === 'close'" @click="close">Đóng Chrome</el-button>
+      </div>
+      <div v-if="!browsers.length" class="rounded-lg bg-slate-50 px-3 py-2 text-sm text-slate-500 dark:bg-zinc-900/50">
+        Chrome chưa mở – tự mở khi chạy Veo hoặc bấm “Lấy captcha thử”.
+      </div>
+      <div v-for="b in browsers" :key="b.index" class="rounded-lg bg-slate-50 px-3 py-2 text-sm dark:bg-zinc-900/50">
+        <div class="flex items-center justify-between">
+          <span class="font-medium">Chrome #{{ b.index }}</span>
+          <StatusBadge :status="!b.open ? 'off' : b.state === 'Lỗi' ? 'Failed' : b.state === 'Sẵn sàng' ? 'Active' : 'Processing'" :label="b.state" />
+        </div>
+        <div class="hint mt-1">
+          {{ b.tokens }} captcha · {{ b.failures }} lỗi liên tiếp<template v-if="b.lastToken"> · lần cuối {{ formatTime(b.lastToken) }}</template>
+        </div>
+        <div v-if="b.lastError" class="mt-1 text-xs text-rose-600">{{ b.lastError }}</div>
+      </div>
+    </section>
+
+    <section class="space-y-4">
+      <div>
+        <h3 class="font-semibold">Cài đặt Veo</h3>
+        <p class="hint">Áp dụng cho mọi dự án chạy Veo.</p>
+      </div>
+      <div class="grid gap-4 sm:grid-cols-2">
+        <div>
+          <label class="field-label">Số clip cùng lúc mỗi tài khoản</label>
+          <el-input-number v-model="form.threadsPerAccount" :min="1" :max="10" class="!w-full" />
+        </div>
+        <div>
+          <label class="field-label">Số Chrome lấy captcha</label>
+          <el-input-number v-model="form.captchaBrowsers" :min="1" :max="5" class="!w-full" />
+        </div>
+        <div class="sm:col-span-2">
+          <label class="field-label">Proxy (để trống = không dùng)</label>
+          <el-input v-model="form.proxy" placeholder="host:port hoặc host:port:user:pass" clearable />
+          <p class="hint mt-1">Dùng cho mọi request Google Flow. Chrome chỉ nhận host:port (proxy có mật khẩu: Chrome sẽ hỏi đăng nhập proxy).</p>
+          <p v-if="fieldError" class="mt-1 text-xs text-rose-600">{{ fieldError }}</p>
+        </div>
+      </div>
+      <el-button type="primary" plain :loading="busy === 'save'" @click="save">Lưu</el-button>
+    </section>
+  </div>
+</template>

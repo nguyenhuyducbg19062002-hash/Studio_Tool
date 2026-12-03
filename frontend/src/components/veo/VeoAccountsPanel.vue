@@ -1,11 +1,11 @@
 <script setup>
-import { ref, reactive, onMounted } from 'vue'
+import { ref, reactive, onMounted, onUnmounted } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import api, { formatTime } from '../../api'
 import StatusBadge from '../StatusBadge.vue'
 
 /**
- * Tài khoản Google Flow do Studio Tool quản lý (bước 1 kế hoạch 2.0): thêm, sửa, dán cookie, tắt / bật, xoá, nhập từ Vidora.
+ * Tài khoản Google Flow: thêm, sửa, đăng nhập Chrome / dán cookie, kiểm tra, tắt / bật, xoá, nhập từ Vidora.
  * Cookie chỉ gửi lên backend, không bao giờ hiện lại trên giao diện.
  */
 const rows = ref([])
@@ -20,11 +20,16 @@ const STATUS = {
   EXPIRED: { status: 'Failed', label: 'Hết phiên' }
 }
 
+/** Đang chạy / bị loại tạm theo id (từ bộ chia tài khoản). */
+const live = ref({})
+
 async function load() {
   loading.value = true
   error.value = ''
   try {
-    rows.value = await api.get('/veo-accounts', { silent: true })
+    const [list, pool] = await Promise.all([api.get('/veo-accounts', { silent: true }), api.get('/veo/accounts', { silent: true })])
+    rows.value = list
+    live.value = Object.fromEntries(pool.map((a) => [a.id, a]))
   } catch (e) {
     error.value = e.message
   } finally {
@@ -32,6 +37,34 @@ async function load() {
   }
 }
 onMounted(load)
+
+// ---------- đăng nhập Chrome ----------
+const logins = ref({})
+let loginTimer = null
+async function pollLogins() {
+  const ids = Object.keys(logins.value).filter((id) => logins.value[id]?.active)
+  if (!ids.length) return
+  for (const id of ids) {
+    const st = await api.get(`/veo-accounts/${id}/login`, { silent: true }).catch(() => null)
+    if (st) logins.value = { ...logins.value, [id]: st }
+    if (st && !st.active) await load()
+  }
+}
+onMounted(() => (loginTimer = setInterval(pollLogins, 2500)))
+onUnmounted(() => clearInterval(loginTimer))
+async function login(row) {
+  const st = await api.post(`/veo-accounts/${row.id}/login`)
+  logins.value = { ...logins.value, [row.id]: st }
+  ElMessage.info('Đã mở Chrome – đăng nhập tài khoản Google ' + row.name + ' trong cửa sổ đó')
+}
+async function cancelLogin(row) {
+  const st = await api.delete(`/veo-accounts/${row.id}/login`)
+  logins.value = { ...logins.value, [row.id]: st }
+}
+async function unbench(row) {
+  await api.post(`/veo/accounts/${row.id}/unbench`)
+  await load()
+}
 
 // ---------- thêm / sửa ----------
 const dialog = ref(false)
@@ -161,6 +194,11 @@ async function doImport() {
         <template #default="{ row }">
           <StatusBadge v-if="row.disabled" status="off" label="Đang tắt" />
           <StatusBadge v-else :status="STATUS[row.status].status" :label="STATUS[row.status].label" />
+          <div v-if="live[row.id]?.running" class="mt-1 text-xs text-sky-600">đang chạy {{ live[row.id].running }} clip</div>
+          <div v-if="live[row.id]?.benchedUntil" class="mt-1 text-xs text-amber-600" :title="live[row.id].benchReason">
+            loại tạm tới {{ formatTime(live[row.id].benchedUntil) }} · <a class="cursor-pointer underline" @click="unbench(row)">dùng lại ngay</a>
+          </div>
+          <div v-if="logins[row.id]?.state" class="mt-1 text-xs" :class="logins[row.id].active ? 'text-indigo-600' : 'text-slate-500'">{{ logins[row.id].state }}</div>
         </template>
       </el-table-column>
       <el-table-column label="Cookie" width="110">
@@ -177,8 +215,10 @@ async function doImport() {
           <div v-if="row.lastError" class="text-xs text-rose-600">{{ row.lastError }}</div>
         </template>
       </el-table-column>
-      <el-table-column width="300" align="right">
+      <el-table-column width="380" align="right">
         <template #default="{ row }">
+          <el-button v-if="!logins[row.id]?.active" size="small" text type="success" @click="login(row)">Đăng nhập Chrome</el-button>
+          <el-button v-else size="small" text type="warning" @click="cancelLogin(row)">Huỷ đăng nhập</el-button>
           <el-button size="small" text type="primary" :disabled="!row.cookieSet" :loading="checking.has(row.id)" @click="check(row)">Kiểm tra</el-button>
           <el-button size="small" text @click="openEdit(row)">Sửa / cookie</el-button>
           <el-button size="small" text @click="toggle(row)">{{ row.disabled ? 'Bật' : 'Tắt' }}</el-button>
@@ -208,7 +248,7 @@ async function doImport() {
           <label class="field-label">Cookie labs.google</label>
           <el-input v-model="form.cookie" type="textarea" :rows="4"
             :placeholder="editing ? (editing.cookieSet ? 'Đã có cookie – để trống để giữ, dán cookie mới để thay' : 'Dán cookie') : 'Dán chuỗi Cookie (tên=giá trị; tên=giá trị…)'" />
-          <p class="hint mt-1">Lấy trong Chrome đã đăng nhập labs.google/fx/tools/flow (DevTools › Network › request bất kỳ › Cookie). Bước 8 sẽ có nút đăng nhập Chrome tự lấy cookie.</p>
+          <p class="hint mt-1">Không cần dán nếu dùng nút <b>Đăng nhập Chrome</b> (app tự lấy cookie). Dán tay: lấy trong Chrome đã đăng nhập flow.google.com (DevTools › Network › request bất kỳ › Cookie).</p>
           <p v-if="fieldErrors.cookie" class="mt-1 text-xs text-rose-600">{{ fieldErrors.cookie }}</p>
         </div>
         <div>
