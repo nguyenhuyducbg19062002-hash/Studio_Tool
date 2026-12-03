@@ -60,7 +60,10 @@ public class FlowCaptchaService {
         synchronized void ensureOpen() throws Exception {
             if (driver != null) return;
             state = "Đang mở Chrome…";
-            driver = ChromeLauncher.open(chromeDir.resolve("w" + (index + 1)), settings.proxy(), 40 + index * 60, 40 + index * 40);
+            // Ẩn: đặt cửa sổ ngoài màn hình (Chrome vẫn chạy như hiện – không dùng headless vì Google chấm điểm captcha thấp)
+            boolean hide = settings.hideCaptcha();
+            driver = ChromeLauncher.open(chromeDir.resolve("w" + (index + 1)), settings.proxy(),
+                    hide ? -32000 : 40 + index * 60, hide ? -32000 : 40 + index * 40);
             driver.get(flowUrl);
             waitEnterprise(20);
             state = "Sẵn sàng";
@@ -143,6 +146,34 @@ public class FlowCaptchaService {
     /** Mở sẵn Chrome (nút "Mở Chrome captcha"). */
     public void warmUp() throws Exception {
         token(ACTION_VIDEO);
+    }
+
+    /** Đưa các cửa sổ Chrome captcha ra giữa màn hình (xem trang Flow / kiểm tra lỗi). */
+    public void showAll() {
+        synchronized (workers) {
+            for (Worker w : workers) {
+                if (w.driver == null) continue;
+                try {
+                    w.driver.manage().window().setPosition(new org.openqa.selenium.Point(60 + w.index * 60, 60 + w.index * 40));
+                } catch (Exception ignored) {
+                    // Chrome vừa đóng
+                }
+            }
+        }
+    }
+
+    /** Đưa các cửa sổ Chrome captcha ra ngoài màn hình. */
+    public void hideAll() {
+        synchronized (workers) {
+            for (Worker w : workers) {
+                if (w.driver == null) continue;
+                try {
+                    w.driver.manage().window().setPosition(new org.openqa.selenium.Point(-32000, -32000));
+                } catch (Exception ignored) {
+                    // Chrome vừa đóng
+                }
+            }
+        }
     }
 
     public void restartAll() {

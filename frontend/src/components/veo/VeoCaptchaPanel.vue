@@ -7,7 +7,7 @@ import StatusBadge from '../StatusBadge.vue'
 /** Chrome lấy captcha + cài đặt Veo (số Chrome, số clip mỗi tài khoản, proxy). */
 const browsers = ref([])
 const busy = ref('')
-const form = reactive({ captchaBrowsers: 1, threadsPerAccount: 3, proxy: '' })
+const form = reactive({ captchaBrowsers: 1, threadsPerAccount: 3, proxy: '', hideCaptcha: true })
 const fieldError = ref('')
 let timer = null
 
@@ -45,6 +45,8 @@ const test = () => run('test', async () => {
   ElMessage.success(`Lấy captcha OK (${(r.ms / 1000).toFixed(1)}s)`)
 })
 const restart = () => run('restart', () => api.post('/veo-flow/captcha/restart'))
+const show = () => run('show', () => api.post('/veo-flow/captcha/show'))
+const hide = () => run('hide', () => api.post('/veo-flow/captcha/hide'))
 const close = () => run('close', () => api.post('/veo-flow/captcha/close'))
 const save = () => run('save', async () => {
   fieldError.value = ''
@@ -63,11 +65,14 @@ const save = () => run('save', async () => {
       <div class="flex items-center justify-between">
         <div>
           <h3 class="font-semibold">Chrome lấy captcha</h3>
-          <p class="hint">Google Flow bắt buộc captcha khi tạo video / tải ảnh. App mở Chrome thật (cần cài Google Chrome) và tự lấy captcha – đừng đóng cửa sổ đó khi đang chạy.</p>
+          <p class="hint">Google Flow bắt buộc captcha khi tạo video / ảnh. App tự mở một Chrome thật (cần cài Google Chrome) ở trang Flow để lấy captcha;
+            mặc định cửa sổ này nằm ngoài màn hình nên không hiện lên. App tự mở khi cần và tự đóng khi thoát app.</p>
         </div>
       </div>
       <div class="flex flex-wrap gap-2">
         <el-button type="primary" :loading="busy === 'test'" @click="test">Lấy captcha thử</el-button>
+        <el-button :loading="busy === 'show'" :disabled="!browsers.some((b) => b.open)" @click="show">Hiện Chrome captcha</el-button>
+        <el-button :loading="busy === 'hide'" :disabled="!browsers.some((b) => b.open)" @click="hide">Ẩn</el-button>
         <el-button :loading="busy === 'restart'" @click="restart">Mở lại Chrome</el-button>
         <el-button :loading="busy === 'close'" @click="close">Đóng Chrome</el-button>
       </div>
@@ -99,6 +104,9 @@ const save = () => run('save', async () => {
         <div>
           <label class="field-label">Số Chrome lấy captcha</label>
           <el-input-number v-model="form.captchaBrowsers" :min="1" :max="5" class="!w-full" />
+        </div>
+        <div class="sm:col-span-2">
+          <el-checkbox v-model="form.hideCaptcha">Ẩn Chrome lấy captcha (đặt ngoài màn hình – áp dụng khi Chrome mở lại)</el-checkbox>
         </div>
         <div class="sm:col-span-2">
           <label class="field-label">Proxy (để trống = không dùng)</label>

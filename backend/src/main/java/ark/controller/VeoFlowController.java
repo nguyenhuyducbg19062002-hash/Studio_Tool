@@ -51,6 +51,18 @@ public class VeoFlowController {
         return m;
     }
 
+    @PostMapping("/captcha/show")
+    public List<Map<String, Object>> captchaShow() {
+        captcha.showAll();
+        return captcha.status();
+    }
+
+    @PostMapping("/captcha/hide")
+    public List<Map<String, Object>> captchaHide() {
+        captcha.hideAll();
+        return captcha.status();
+    }
+
     @PostMapping("/captcha/restart")
     public List<Map<String, Object>> captchaRestart() {
         captcha.restartAll();

@@ -27,6 +27,11 @@ public class VeoSettings {
         return clamp(config.getInt("veo_threads_per_account", 3), 1, 10);
     }
 
+    /** true (mặc định) = Chrome lấy captcha mở ở ngoài màn hình (vẫn chạy thật, không hiện lên làm phiền). */
+    public boolean hideCaptcha() {
+        return !"false".equalsIgnoreCase(config.getString("veo_hide_captcha", "true"));
+    }
+
     /** Proxy "host:port" hoặc "host:port:user:pass" cho mọi request Flow + Chrome; trống = không dùng. */
     public String proxyRaw() {
         return config.getString("veo_proxy", "");
@@ -43,6 +48,7 @@ public class VeoSettings {
         m.put("captchaBrowsers", captchaBrowsers());
         m.put("threadsPerAccount", threadsPerAccount());
         m.put("proxy", proxyRaw());
+        m.put("hideCaptcha", hideCaptcha());
         return m;
     }
 
@@ -51,6 +57,7 @@ public class VeoSettings {
         if (body.get("threadsPerAccount") != null) {
             config.setString("veo_threads_per_account", String.valueOf(clamp(num(body.get("threadsPerAccount")), 1, 10)));
         }
+        if (body.get("hideCaptcha") != null) config.setString("veo_hide_captcha", String.valueOf(Boolean.parseBoolean(String.valueOf(body.get("hideCaptcha")))));
         if (body.get("proxy") != null) {
             String p = String.valueOf(body.get("proxy")).trim();
             if (!p.isEmpty() && !p.matches("[^:\\s]+:\\d{2,5}(:[^:]*:[^:]*)?")) {
