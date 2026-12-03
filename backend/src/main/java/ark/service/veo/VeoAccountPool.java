@@ -34,7 +34,11 @@ public class VeoAccountPool {
     public record Bench(Instant until, String reason) {}
 
     private final Map<Long, Bench> benched = new ConcurrentHashMap<>();
+    /** Đang chạy theo tài khoản: video và ảnh đếm riêng (giới hạn riêng như Vidora). */
     private final Map<Long, AtomicInteger> running = new ConcurrentHashMap<>();
+    private final Map<Long, AtomicInteger> runningImages = new ConcurrentHashMap<>();
+
+    public enum Kind { VIDEO, IMAGE }
 
     /**
      * Tài khoản dùng được cho dự án: tên chọn trong dự án (trống = mọi tài khoản), đang bật, Pro / Ultra (0 credit: chỉ Ultra),
@@ -54,18 +58,33 @@ public class VeoAccountPool {
         return out;
     }
 
-    /** Giữ một chỗ chạy trên tài khoản rảnh nhất trong danh sách; null nếu tất cả đang đầy / bị loại. */
-    public synchronized VeoAccount acquire(List<VeoAccount> list) {
-        int max = settings.threadsPerAccount();
+    /** Giữ một chỗ chạy video trên tài khoản rảnh nhất trong danh sách; null nếu tất cả đang đầy / bị loại. */
+    public VeoAccount acquire(List<VeoAccount> list) {
+        return acquire(list, Kind.VIDEO);
+    }
+
+    /** Giữ một chỗ chạy (video hoặc ảnh) trên tài khoản rảnh nhất; null nếu tất cả đang đầy / bị loại. */
+    public synchronized VeoAccount acquire(List<VeoAccount> list, Kind kind) {
+        int max = kind == Kind.IMAGE ? settings.imageThreadsPerAccount() : settings.threadsPerAccount();
         VeoAccount best = list.stream().filter(a -> !isBenched(a.getId()))
-                .filter(a -> count(a.getId()).get() < max)
-                .min(Comparator.comparingInt(a -> count(a.getId()).get())).orElse(null);
-        if (best != null) count(best.getId()).incrementAndGet();
+                .filter(a -> count(a.getId(), kind).get() < max)
+                .min(Comparator.comparingInt(a -> count(a.getId(), kind).get())).orElse(null);
+        if (best != null) count(best.getId(), kind).incrementAndGet();
         return best;
     }
 
     public void release(Long accountId) {
-        count(accountId).updateAndGet(n -> Math.max(0, n - 1));
+        release(accountId, Kind.VIDEO);
+    }
+
+    public void release(Long accountId, Kind kind) {
+        count(accountId, kind).updateAndGet(n -> Math.max(0, n - 1));
+    }
+
+    /** Số luồng tối đa thực tế cho danh sách tài khoản: mỗi tài khoản × số tài khoản còn dùng được. */
+    public int capacity(List<VeoAccount> list, Kind kind) {
+        int per = kind == Kind.IMAGE ? settings.imageThreadsPerAccount() : settings.threadsPerAccount();
+        return per * (int) list.stream().filter(a -> !isBenched(a.getId())).count();
     }
 
     /** Còn tài khoản nào trong danh sách chưa bị loại không. */
@@ -102,6 +121,7 @@ public class VeoAccountPool {
         for (VeoAccount a : accounts.findAllByOrderByNameAsc()) {
             Map<String, Object> m = new LinkedHashMap<>();
             m.put("running", count(a.getId()).get());
+            m.put("runningImages", count(a.getId(), Kind.IMAGE).get());
             if (isBenched(a.getId())) {
                 Bench b = benched.get(a.getId());
                 if (b != null) {
@@ -116,5 +136,9 @@ public class VeoAccountPool {
 
     private AtomicInteger count(Long id) {
         return running.computeIfAbsent(id, k -> new AtomicInteger());
+    }
+
+    private AtomicInteger count(Long id, Kind kind) {
+        return (kind == Kind.IMAGE ? runningImages : running).computeIfAbsent(id, k -> new AtomicInteger());
     }
 }

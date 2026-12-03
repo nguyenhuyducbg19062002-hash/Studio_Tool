@@ -319,6 +319,19 @@ class VeoFallbackTest {
     }
 
     @Test
+    void oneAccountRuns20VideosAnd50ImagesAtOnceLikeVidora() throws Exception {
+        Long a = account("acc-A", "PRO", "SID=A");
+        List<VeoAccount> list = pool.candidates(null, VeoModels.model("veo_3_lite"));
+        for (int i = 0; i < 20; i++) assertEquals(a, pool.acquire(list).getId(), "video " + (i + 1));
+        assertNull(pool.acquire(list), "video thứ 21 phải chờ");
+        for (int i = 0; i < 50; i++) assertNotNull(pool.acquire(list, VeoAccountPool.Kind.IMAGE), "ảnh " + (i + 1));
+        assertNull(pool.acquire(list, VeoAccountPool.Kind.IMAGE), "ảnh thứ 51 phải chờ");
+        assertEquals(20, pool.capacity(list, VeoAccountPool.Kind.VIDEO));
+        for (int i = 0; i < 20; i++) pool.release(a);
+        for (int i = 0; i < 50; i++) pool.release(a, VeoAccountPool.Kind.IMAGE);
+    }
+
+    @Test
     void ultraOnlyModelPicksUltraAccounts() throws Exception {
         account("p", "PRO", "SID=A");
         account("u", "ULTRA", "SID=B");

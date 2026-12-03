@@ -7,7 +7,7 @@ import StatusBadge from '../StatusBadge.vue'
 /** Chrome lấy captcha + cài đặt Veo (số Chrome, số clip mỗi tài khoản, proxy). */
 const browsers = ref([])
 const busy = ref('')
-const form = reactive({ captchaBrowsers: 1, threadsPerAccount: 3, proxy: '', hideCaptcha: true })
+const form = reactive({ captchaBrowsers: 1, threadsPerAccount: 20, imageThreadsPerAccount: 50, proxy: '', hideCaptcha: true })
 const fieldError = ref('')
 let timer = null
 
@@ -98,9 +98,15 @@ const save = () => run('save', async () => {
       </div>
       <div class="grid gap-4 sm:grid-cols-2">
         <div>
-          <label class="field-label">Số clip cùng lúc mỗi tài khoản</label>
-          <el-input-number v-model="form.threadsPerAccount" :min="1" :max="10" class="!w-full" />
+          <label class="field-label">Video cùng lúc mỗi tài khoản (1–20)</label>
+          <el-input-number v-model="form.threadsPerAccount" :min="1" :max="20" class="!w-full" />
         </div>
+        <div>
+          <label class="field-label">Ảnh cùng lúc mỗi tài khoản (1–50)</label>
+          <el-input-number v-model="form.imageThreadsPerAccount" :min="1" :max="50" class="!w-full" />
+        </div>
+        <p class="hint sm:col-span-2">Như Vidora: tổng luồng = số luồng mỗi tài khoản × số tài khoản Google dùng được. “Chạy song song” của từng dự án
+          (Cấu hình chạy) giới hạn thêm số clip của dự án đó gửi cùng lúc.</p>
         <div>
           <label class="field-label">Số Chrome lấy captcha</label>
           <el-input-number v-model="form.captchaBrowsers" :min="1" :max="5" class="!w-full" />

@@ -27,6 +27,7 @@ public class VeoController {
     private final VeoAccountRepository accounts;
     private final VeoAccountPool pool;
     private final FlowCaptchaService captcha;
+    private final ark.service.veo.VeoSettings settings;
 
     /** Tóm tắt: số tài khoản dùng được, Chrome captcha. running = có ít nhất một tài khoản dùng được. */
     @GetMapping("/status")
@@ -40,6 +41,8 @@ public class VeoController {
         m.put("accounts", all.size());
         m.put("usable", usable);
         m.put("captcha", captcha.status());
+        m.put("videoThreadsPerAccount", settings.threadsPerAccount());
+        m.put("imageThreadsPerAccount", settings.imageThreadsPerAccount());
         return m;
     }
 

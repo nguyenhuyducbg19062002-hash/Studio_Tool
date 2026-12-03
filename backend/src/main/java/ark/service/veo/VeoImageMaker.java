@@ -36,7 +36,7 @@ public class VeoImageMaker {
         String lastError = null;
         while (true) {
             if (!pool.anyUsable(list)) throw new VeoGaveUp("Hết tài khoản Google Flow dùng được" + (lastError != null ? " – " + lastError : ""), true, null);
-            VeoAccount a = pool.acquire(list);
+            VeoAccount a = pool.acquire(list, VeoAccountPool.Kind.IMAGE);
             if (a == null) {
                 say.accept("Chờ tài khoản Google Flow rảnh…");
                 Thread.sleep(2000);
@@ -55,7 +55,7 @@ public class VeoImageMaker {
             } catch (IOException e) {
                 throw new FlowException("NETWORK", 0, "Lỗi mạng khi gọi Google Flow: " + GlobalExceptionHandler.describe(e));
             } finally {
-                pool.release(a.getId());
+                pool.release(a.getId(), VeoAccountPool.Kind.IMAGE);
             }
         }
     }
