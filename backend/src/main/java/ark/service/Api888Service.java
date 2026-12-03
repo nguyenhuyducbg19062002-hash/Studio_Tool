@@ -160,8 +160,8 @@ public class Api888Service {
         synchronized (uploadLocks.computeIfAbsent(f.getId(), k -> new Object())) {
             HostedUrl h = urls.get(cacheKey);
             if (h != null && h.expires().isAfter(Instant.now().plus(Duration.ofHours(12)))) return h.url();
-            // link uguu.se chỉ sống 3 giờ: dùng lại khi còn trên 1 giờ
-            if (h != null && h.url().contains("uguu.se") && h.expires().isAfter(Instant.now().plus(Duration.ofHours(1)))) return h.url();
+            // link dự phòng (lain.la / uguu.se) sống ngắn: dùng lại khi còn trên 1 giờ
+            if (h != null && !h.url().contains("catbox.moe") && h.expires().isAfter(Instant.now().plus(Duration.ofHours(1)))) return h.url();
             String url;
             Instant expires;
             if ("LITTERBOX".equals(host)) {
@@ -179,19 +179,26 @@ public class Api888Service {
                     } catch (IOException e) {
                         litterErr = e.getMessage();
                         litterboxDownWhy = e.getMessage();
-                        litterboxDownUntil = Instant.now().plus(Duration.ofMinutes(10)); // 10 phút tới đi thẳng uguu.se
+                        litterboxDownUntil = Instant.now().plus(Duration.ofMinutes(10)); // 10 phút tới đi thẳng chỗ dự phòng
                     }
                 }
                 if (url == null) {
-                    // Litterbox hay sập (HTTP 500 / 412 "No file!") → tự chuyển sang uguu.se (link HTTPS tạm 3 giờ)
-                    say.accept(litterErr + " → chuyển sang uguu.se (link tạm 3 giờ)…");
-                    try {
-                        url = uguu(path);
-                    } catch (IOException e2) {
-                        throw new IOException(litterErr + "; uguu.se cũng lỗi: " + e2.getMessage()
-                                + " – thử lại sau, hoặc đổi “Nơi để ảnh” sang TOS ở Cài đặt › 888API", e2);
+                    // Litterbox hay sập (HTTP 500 / 412 "No file!" / không kết nối được) → lần lượt thử các chỗ tạm dự phòng
+                    StringBuilder errs = new StringBuilder(litterErr);
+                    for (Fallback fb : FALLBACKS) {
+                        say.accept(errs + " → thử " + fb.name() + "…");
+                        try {
+                            url = fb.upload().apply(path);
+                            expires = Instant.now().plus(fb.life());
+                            break;
+                        } catch (IOException e2) {
+                            errs.append("; ").append(e2.getMessage());
+                        }
                     }
-                    expires = Instant.now().plus(Duration.ofHours(3));
+                    if (url == null) {
+                        throw new IOException("Không chỗ để ảnh tạm nào nhận ảnh – " + errs
+                                + " – thử lại sau, hoặc đổi “Nơi để ảnh” sang TOS ở Cài đặt › 888API");
+                    }
                 }
             } else {
                 String folder = projectFolder == null || projectFolder.isBlank() ? "khac" : projectFolder.replaceAll("[^A-Za-z0-9._-]", "_");
@@ -205,7 +212,7 @@ public class Api888Service {
 
     private static final String UA = "ArkStudio/1.0";
 
-    /** Litterbox vừa sập → tới thời điểm này tải thẳng lên uguu.se, không chờ thử lại Litterbox cho từng ảnh. */
+    /** Litterbox vừa sập → tới thời điểm này tải thẳng lên chỗ dự phòng, không chờ thử lại Litterbox cho từng ảnh. */
     private volatile Instant litterboxDownUntil = Instant.EPOCH;
     private volatile String litterboxDownWhy = "";
 
@@ -235,23 +242,43 @@ public class Api888Service {
         throw last;
     }
 
+    @FunctionalInterface
+    private interface Upload { String apply(Path p) throws IOException, InterruptedException; }
+
+    private record Fallback(String name, Upload upload, Duration life) {}
+
+    /** Chỗ tạm dự phòng khi Litterbox lỗi, theo thứ tự ưu tiên (thời hạn tính bảo thủ). */
+    private static final List<Fallback> FALLBACKS = List.of(
+            new Fallback("pomf2.lain.la", Api888Service::lain, Duration.ofHours(3)),
+            new Fallback("uguu.se", Api888Service::uguu, Duration.ofHours(3)));
+
+    /** pomf2.lain.la (kiểu pomf): link HTTPS công khai trỏ thẳng tới file ảnh – dự phòng khi Litterbox sập. */
+    static String lain(Path p) throws IOException, InterruptedException {
+        return pomf(p, "pomf2.lain.la", "https://pomf2.lain.la/upload.php");
+    }
+
     /** uguu.se: dịch vụ tạm miễn phí, link HTTPS công khai tự xoá sau 3 giờ – dự phòng khi Litterbox sập. */
     static String uguu(Path p) throws IOException, InterruptedException {
+        return pomf(p, "uguu.se", "https://uguu.se/upload");
+    }
+
+    /** Tải lên máy chủ kiểu pomf (trường files[], trả JSON có "url"). */
+    private static String pomf(Path p, String label, String endpoint) throws IOException, InterruptedException {
         byte[] file = readImage(p);
         String name = safeName(p);
         IOException last = null;
         for (long w : new long[] {0, 3000}) {
             if (w > 0) Thread.sleep(w);
             try {
-                HttpResponse<String> res = new Multipart().file("files[]", name, file).post("https://uguu.se/upload");
+                HttpResponse<String> res = new Multipart().file("files[]", name, file).post(endpoint);
                 String text = res.body() == null ? "" : res.body().trim();
                 if (res.statusCode() / 100 == 2) {
                     java.util.regex.Matcher m = java.util.regex.Pattern.compile("\"url\"\\s*:\\s*\"(https:[^\"]+)\"").matcher(text);
                     if (m.find()) return m.group(1).replace("\\/", "/");
                 }
-                last = new IOException("uguu.se không nhận ảnh (HTTP " + res.statusCode() + detail(text) + ")");
+                last = new IOException(label + " không nhận ảnh (HTTP " + res.statusCode() + detail(text) + ")");
             } catch (IOException e) {
-                last = new IOException("uguu.se lỗi mạng: " + e.getMessage(), e);
+                last = new IOException(label + " lỗi mạng: " + e.getMessage(), e);
             }
         }
         throw last;
