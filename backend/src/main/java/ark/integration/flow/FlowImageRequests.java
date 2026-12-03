@@ -62,11 +62,13 @@ public final class FlowImageRequests {
         return Arrays.asList(null, List.of(item), 1, context, List.of(batchId));
     }
 
-    private static final Pattern IMAGE_URL = Pattern.compile("https://flow-content\\.google/image/[a-f0-9-]+(?:\\?[^\"'\\s\\\\\\]]+)?");
+    private static final Pattern IMAGE_URL = Pattern.compile("https://flow-content\\.google/image/[a-f0-9-]+(?:\\?[^\"'\\s\\\\\\],]+)?");
 
     /** Link ảnh trong phản hồi ogiZ0b; null nếu không có (bị từ chối / phản hồi trống). */
     public static String imageUrl(Object res) {
-        Matcher m = IMAGE_URL.matcher(String.valueOf(res));
+        String u = FlowVideoRequests.findUrl(res, "https://flow-content.google/image/");
+        if (u != null) return u;
+        Matcher m = IMAGE_URL.matcher(String.valueOf(res)); // phòng khi link nằm giữa một chuỗi khác
         return m.find() ? m.group().replace("\\u003d", "=").replace("\\u0026", "&") : null;
     }
 }

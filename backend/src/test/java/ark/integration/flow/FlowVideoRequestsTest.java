@@ -53,6 +53,15 @@ class FlowVideoRequestsTest {
     }
 
     @Test
+    void urlsAreReadFromParsedJsonWithoutTrailingCommas() {
+        // Link có chữ ký đứng trước phần tử khác: đọc từ toString() sẽ dính dấu phẩy vào cuối → Google trả 403
+        Object res = Json.parse("[null,[[\"0123abcd-1111-2222-3333-444455556666\",\"https://flow-content.google/image/0123abcd?Expires=1&Signature=a_b\",3]]]");
+        assertEquals("https://flow-content.google/image/0123abcd?Expires=1&Signature=a_b", FlowImageRequests.imageUrl(res));
+        Object vid = Json.parse("[[\"[\\\"https://flow-content.google/video/v1?x=1\\\",2]\"]]");
+        assertEquals("https://flow-content.google/video/v1?x=1", FlowVideoRequests.videoUrl(vid));
+    }
+
+    @Test
     void modelKeys() {
         assertEquals("veo_3_1_r2v_lite", FlowVideoRequests.modelKey("veo_3_lite", true, 8));
         assertEquals("veo_3_1_t2v_lite", FlowVideoRequests.modelKey("veo_3_lite", false, 8));

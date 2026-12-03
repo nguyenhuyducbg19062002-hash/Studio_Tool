@@ -66,6 +66,12 @@ public class ScriptReference {
     /** true = người dùng đã sửa prompt → nhập lại Excel không ghi đè. */
     private Boolean promptEdited;
 
+    /**
+     * Ảnh mặt (GeneratedFile.id) người dùng chọn cho ảnh chính của nhân vật (không có identityCode): tạo ảnh AI dùng khuôn mặt
+     * này. Trang phục (có identityCode) luôn lấy mặt từ ảnh chính đã duyệt, không dùng trường này. Như "Ảnh mặt" của Vidora.
+     */
+    private Long faceFileId;
+
     /** Nhân vật đổi trang phục: mã ảnh bộ đầu tiên, dùng làm tham chiếu khuôn mặt khi tạo ảnh. */
     @Column(length = 100)
     private String identityCode;

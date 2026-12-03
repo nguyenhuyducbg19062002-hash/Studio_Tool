@@ -594,7 +594,7 @@ public class ScriptService {
         Map<String, ScriptReference> byCode = list.stream().collect(Collectors.toMap(ScriptReference::getCode, r -> r, (a, b) -> a));
         ScriptRunner.RefCheck check = runner.refCheck(byCode);
         // Một truy vấn cho mọi file (ảnh đã gán + ảnh chờ duyệt) thay vì hai truy vấn mỗi mã
-        List<Long> ids = list.stream().flatMap(r -> java.util.stream.Stream.of(r.getFileId(), r.getPendingFileId()))
+        List<Long> ids = list.stream().flatMap(r -> java.util.stream.Stream.of(r.getFileId(), r.getPendingFileId(), r.getFaceFileId()))
                 .filter(java.util.Objects::nonNull).distinct().toList();
         Map<Long, GeneratedFileDto> dtos = ids.isEmpty() ? Map.of() : files.findByIdIn(ids).stream()
                 .collect(Collectors.toMap(GeneratedFile::getId, fileLibrary::toDto, (a, b) -> a));
@@ -605,7 +605,8 @@ public class ScriptService {
                         r.getImageStatus() == ScriptReference.ImageStatus.GENERATING && imageRunner.lastLog(r.getId()) != null
                                 ? imageRunner.lastLog(r.getId()) : r.getImageError(),
                         check.blocked(r) ? r.getBlockedReason() : null,
-                        r.getPendingFileId() == null ? null : dtos.get(r.getPendingFileId())))
+                        r.getPendingFileId() == null ? null : dtos.get(r.getPendingFileId()),
+                        r.getFaceFileId() == null ? null : dtos.get(r.getFaceFileId())))
                 .toList();
     }
 
@@ -766,6 +767,42 @@ public class ScriptService {
         Files.copy(in, target, StandardCopyOption.REPLACE_EXISTING);
         GeneratedFile f = fileLibrary.recordFor(id, new SavedOutput(target, null), null, "Ảnh tham chiếu " + code + " – " + p.getName(), null);
         return setReference(id, code, f.getId());
+    }
+
+    /**
+     * Ảnh mặt cho ảnh chính của nhân vật (như "Ảnh mặt" của Vidora): tạo ảnh AI cho mã này dùng khuôn mặt trong ảnh.
+     * Trang phục (CHAR-X-2…) lấy mặt từ ảnh chính → gắn ảnh mặt vào ảnh chính của nó.
+     * Lưu ở &lt;thư mục ảnh tham chiếu&gt;/_anh-mat/mat_&lt;mã&gt;.&lt;đuôi&gt; (thư mục con – không bị quét làm ảnh tham chiếu).
+     *
+     * @return mã đã được gắn ảnh mặt (ảnh chính)
+     */
+    @Transactional
+    public String setFace(Long id, String code, String fileName, InputStream in) throws IOException {
+        ScriptProject p = project(id);
+        ScriptReference r = reference(id, code);
+        ScriptReference owner = r.getIdentityCode() != null ? reference(id, r.getIdentityCode()) : r;
+        if (owner.getKind() != ScriptReference.Kind.CHARACTER) throw new IllegalArgumentException("Ảnh mặt chỉ dùng cho nhân vật");
+        String ext = fileName == null || !fileName.contains(".") ? "" : fileName.substring(fileName.lastIndexOf('.') + 1).toLowerCase(Locale.ROOT);
+        if (!Set.of("jpg", "jpeg", "png", "webp").contains(ext)) throw new IllegalArgumentException("Ảnh mặt chỉ nhận jpg, png, webp");
+        Path dir = imageRunner.refDir(p).resolve("_anh-mat");
+        Files.createDirectories(dir);
+        Path target = dir.resolve("mat_" + owner.getCode() + "." + ext);
+        for (int v = 2; Files.exists(target); v++) target = dir.resolve("mat_" + owner.getCode() + "_v" + v + "." + ext);
+        Files.copy(in, target, StandardCopyOption.REPLACE_EXISTING);
+        GeneratedFile f = fileLibrary.recordFor(id, new SavedOutput(target, null), null, "Ảnh mặt " + owner.getCode() + " – " + p.getName(), null);
+        owner.setFaceFileId(f.getId());
+        references.save(owner);
+        return owner.getCode();
+    }
+
+    /** Bỏ ảnh mặt của ảnh chính (file vẫn giữ trên máy). */
+    @Transactional
+    public String clearFace(Long id, String code) {
+        ScriptReference r = reference(id, code);
+        ScriptReference owner = r.getIdentityCode() != null ? reference(id, r.getIdentityCode()) : r;
+        owner.setFaceFileId(null);
+        references.save(owner);
+        return owner.getCode();
     }
 
     /**

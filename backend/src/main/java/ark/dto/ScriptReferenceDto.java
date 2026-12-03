@@ -6,4 +6,6 @@ import ark.entity.ScriptReference;
 public record ScriptReferenceDto(Long id, String code, ScriptReference.Kind kind, String name, String description,
                                  GeneratedFileDto file, int usedBy, String imagePrompt, boolean promptEdited,
                                  String identityCode, ScriptReference.ImageStatus imageStatus, String imageError,
-                                 String blockedReason, GeneratedFileDto pendingFile) {}
+                                 String blockedReason, GeneratedFileDto pendingFile,
+                                 /** Ảnh mặt tham chiếu của ảnh chính (null = chưa chọn). */
+                                 GeneratedFileDto faceFile) {}

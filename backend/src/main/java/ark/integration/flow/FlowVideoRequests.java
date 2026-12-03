@@ -112,8 +112,38 @@ public final class FlowVideoRequests {
 
     /** Link video khi xong: https://flow-content.google/video/… trong phản hồi as29s. */
     public static String videoUrl(Object res) {
-        Matcher m = java.util.regex.Pattern.compile("https://flow-content\\.google/video/[^\"'\\s\\\\\\]]+").matcher(String.valueOf(res));
-        return m.find() ? m.group().replace("\\u003d", "=").replace("\\u0026", "&") : null;
+        return findUrl(res, "https://flow-content.google/video/");
+    }
+
+    /**
+     * Chuỗi đầu tiên trong dữ liệu JSON đã parse bắt đầu bằng prefix (đi qua mọi list / map). Đọc từ dữ liệu thay vì
+     * toString() để không dính dấu phẩy / ngoặc vào cuối link (làm hỏng chữ ký → Google trả 403).
+     */
+    public static String findUrl(Object o, String prefix) {
+        if (o instanceof String s) {
+            if (s.startsWith(prefix)) return s.replace("\\u003d", "=").replace("\\u0026", "&");
+            if (s.startsWith("[") || s.startsWith("{")) { // JSON lồng trong chuỗi
+                try {
+                    return findUrl(ark.integration.byteplus.Json.parse(s), prefix);
+                } catch (RuntimeException ignored) {
+                    return null;
+                }
+            }
+            return null;
+        }
+        if (o instanceof List<?> l) {
+            for (Object x : l) {
+                String u = findUrl(x, prefix);
+                if (u != null) return u;
+            }
+        }
+        if (o instanceof java.util.Map<?, ?> m) {
+            for (Object x : m.values()) {
+                String u = findUrl(x, prefix);
+                if (u != null) return u;
+            }
+        }
+        return null;
     }
 
     /**

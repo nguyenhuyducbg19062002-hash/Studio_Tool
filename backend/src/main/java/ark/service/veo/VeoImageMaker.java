@@ -44,8 +44,7 @@ public class VeoImageMaker {
             }
             try {
                 String url = flow.generateImage(a.getId(), prompt, project.getVeoImageModel(), project.getRatio(), refs, m -> say.accept(a.getName() + ": " + m));
-                say.accept("Đang tải ảnh về…");
-                flow.download(url, target);
+                download(url, target, a.getId(), say); // ảnh đã tạo (đã tốn credit) → chỉ tải lại, không tạo lại
                 return;
             } catch (FlowException e) {
                 if (!FlowErrors.isAccount(e.kind())) throw e;
@@ -59,6 +58,23 @@ public class VeoImageMaker {
                 pool.release(a.getId());
             }
         }
+    }
+
+    private void download(String url, Path target, Long accountId, Consumer<String> say) throws InterruptedException {
+        String last = null;
+        for (int i = 1; i <= 4; i++) {
+            say.accept(i == 1 ? "Đang tải ảnh về…" : "Tải ảnh lỗi (" + last + ") – thử lại lần " + i + "/4…");
+            try {
+                flow.download(url, target, accountId);
+                return;
+            } catch (IOException e) {
+                last = e.getMessage();
+                Thread.sleep(3000L * i);
+            }
+        }
+        // không ném lỗi "tạm thời": tạo lại sẽ tốn thêm credit
+        throw new FlowException("DOWNLOAD_FAILED", 0, "Google Flow đã tạo ảnh nhưng không tải về được (" + last
+                + ") – ảnh vẫn còn trong project Flow của tài khoản (Mở Chrome để xem); bấm Tạo AI nếu muốn tạo lại");
     }
 
     /** Tên model ảnh Flow của dự án (cho thư viện ảnh). */

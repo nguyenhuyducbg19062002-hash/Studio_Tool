@@ -223,6 +223,22 @@ public class ScriptProjectController {
         }
     }
 
+    /** Ảnh mặt tham chiếu cho ảnh chính của nhân vật (trang phục → gắn vào ảnh chính). */
+    @PostMapping("/script-projects/{id}/references/{code}/face")
+    public List<ScriptReferenceDto> setFace(@PathVariable Long id, @PathVariable String code,
+                                            @RequestParam("file") MultipartFile file) throws IOException {
+        try (InputStream in = file.getInputStream()) {
+            service.setFace(id, code, file.getOriginalFilename(), in);
+        }
+        return service.references(id);
+    }
+
+    @org.springframework.web.bind.annotation.DeleteMapping("/script-projects/{id}/references/{code}/face")
+    public List<ScriptReferenceDto> clearFace(@PathVariable Long id, @PathVariable String code) {
+        service.clearFace(id, code);
+        return service.references(id);
+    }
+
     /** Ghép tự động mã còn thiếu với ảnh trong thư viện có tên file trùng mã. */
     @PostMapping("/script-projects/{id}/references/auto-match")
     public List<ScriptReferenceDto> autoMatch(@PathVariable Long id) {

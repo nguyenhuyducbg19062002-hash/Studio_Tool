@@ -157,8 +157,16 @@ public class ScriptImageRunner {
             List<String> refs = new ArrayList<>();
             if (r.getIdentityCode() != null) {
                 String id = identityImage(r.getProjectId(), r.getIdentityCode());
-                if (id != null) refs.add(id);
-                else say.accept("Ảnh gốc " + r.getIdentityCode() + " chưa có – tạo không kèm tham chiếu khuôn mặt");
+                if (id != null) {
+                    refs.add(id);
+                    p.prompt = withNote(p.prompt, OUTFIT_NOTE, true);
+                } else say.accept("Ảnh gốc " + r.getIdentityCode() + " chưa có – tạo không kèm tham chiếu khuôn mặt");
+            } else {
+                Path face = faceFile(r);
+                if (face != null) {
+                    refs.add(face.toString());
+                    p.prompt = withNote(p.prompt, FACE_NOTE, false);
+                }
             }
             p.refs = refs;
 
@@ -206,13 +214,22 @@ public class ScriptImageRunner {
     private void makeWithFlow(ScriptReference r, ScriptProject project, Consumer<String> say) throws Exception {
         Long refId = r.getId();
         List<Path> refs = new ArrayList<>();
+        String prompt = r.getImagePrompt();
         if (r.getIdentityCode() != null) {
-            Path face = identityFile(r.getProjectId(), r.getIdentityCode());
-            if (face != null) refs.add(face);
-            else say.accept("Ảnh gốc " + r.getIdentityCode() + " chưa có – tạo không kèm tham chiếu khuôn mặt");
+            Path base = identityFile(r.getProjectId(), r.getIdentityCode());
+            if (base != null) {
+                refs.add(base);
+                prompt = withNote(prompt, OUTFIT_NOTE, true);
+            } else say.accept("Ảnh gốc " + r.getIdentityCode() + " chưa có – tạo không kèm tham chiếu khuôn mặt");
+        } else {
+            Path face = faceFile(r);
+            if (face != null) {
+                refs.add(face);
+                prompt = withNote(prompt, FACE_NOTE, false);
+            }
         }
         Path target = unique(pendingDir(project), r.getCode() + "_" + java.time.LocalDateTime.now().format(STAMP), "jpg");
-        veoImages.make(project, r.getImagePrompt(), refs, target, say);
+        veoImages.make(project, prompt, refs, target, say);
         GeneratedFile f = fileLibrary.recordFor(project.getId(), new SavedOutput(target, null),
                 ark.service.veo.VeoImageMaker.modelLabel(project), r.getImagePrompt(), null);
         Long oldPending = r.getPendingFileId();
@@ -232,6 +249,32 @@ public class ScriptImageRunner {
                     if (x.getImageError() == null) x.setImageError("Tự duyệt lỗi – bấm Duyệt lại: " + why);
                 });
             }
+        }
+    }
+
+    /** Câu dặn khi tạo trang phục từ ảnh chính (như OUTFIT_NOTE của Vidora). */
+    static final String OUTFIT_NOTE = "IMPORTANT: The attached reference image shows this exact same character. Keep the face, facial features, "
+            + "face shape, skin tone, hair and age identical to the reference image so it is clearly the same person. Only change the outfit, "
+            + "pose and background as described above.";
+    /** Câu dặn khi tạo ảnh chính theo ảnh mặt người dùng chọn (như FACE_NOTE của Vidora). */
+    static final String FACE_NOTE = "IMPORTANT: Use the face from the attached reference image for this character: same facial features, face shape, "
+            + "eyes, nose, mouth and skin tone. Follow the description above for everything else.";
+
+    /** Thêm câu dặn vào cuối prompt; trang phục mà prompt đã nói "same person / OUTFIT VARIANT" thì thôi. */
+    static String withNote(String prompt, String note, boolean outfit) {
+        String p = prompt == null ? "" : prompt.trim();
+        if (outfit && p.matches("(?is).*(OUTFIT VARIANT|same (person|character)).*")) return p;
+        return p + "\n\n" + note;
+    }
+
+    /** Ảnh mặt người dùng chọn cho ảnh chính (null nếu chưa chọn / file mất). */
+    private Path faceFile(ScriptReference r) {
+        if (r.getFaceFileId() == null) return null;
+        try {
+            Path path = fileLibrary.pathOf(fileLibrary.get(r.getFaceFileId())).toAbsolutePath();
+            return Files.isRegularFile(path) ? path : null;
+        } catch (Exception e) {
+            return null;
         }
     }
 

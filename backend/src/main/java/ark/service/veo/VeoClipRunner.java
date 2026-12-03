@@ -80,7 +80,7 @@ public class VeoClipRunner {
                         videoId -> h.taskSubmitted(TASK_PREFIX + accountId + ":" + videoId));
                 Path file = h.target();
                 h.say("Đang tải video Veo…");
-                download(r.url(), file, h);
+                download(r.url(), file, accountId, h);
                 return new Result(true, file, TASK_PREFIX + accountId + ":" + r.videoId(), model.id());
             } catch (InterruptedException e) {
                 if (h.cancelled()) return new Result(false, null, null, model.id());
@@ -109,7 +109,7 @@ public class VeoClipRunner {
         try {
             String url = videos.resume(accountId, videoId, h::cancelled, h::say);
             Path file = h.target();
-            download(url, file, h);
+            download(url, file, accountId, h);
             return new Result(true, file, taskId, model.id());
         } catch (InterruptedException e) {
             if (h.cancelled()) return new Result(false, null, taskId, model.id());
@@ -122,10 +122,10 @@ public class VeoClipRunner {
     }
 
     /** Video đã tạo (đã tốn credit) → lỗi tải thì chỉ tải lại, không tạo lại. */
-    private void download(String url, Path target, Hooks h) throws Exception {
+    private void download(String url, Path target, Long accountId, Hooks h) throws Exception {
         for (int i = 1; ; i++) {
             try {
-                videos.download(url, target);
+                videos.download(url, target, accountId);
                 return;
             } catch (IOException e) {
                 if (i >= 4) throw new VeoException(0, "DOWNLOAD_FAILED", "Video đã tạo nhưng tải về lỗi: " + e.getMessage(), true, false);

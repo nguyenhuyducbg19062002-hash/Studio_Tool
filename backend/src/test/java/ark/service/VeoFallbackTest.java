@@ -143,6 +143,7 @@ class VeoFallbackTest {
     @Autowired VeoCookieStore cookies;
     @Autowired FlowSessionService sessions;
     @Autowired VeoAccountPool pool;
+    @Autowired ScriptService scripts;
 
     @BeforeEach
     void clean() throws Exception {
@@ -164,7 +165,7 @@ class VeoFallbackTest {
             Files.createDirectories(t.getParent());
             Files.write(t, new byte[4096]);
             return null;
-        }).when(videos).download(anyString(), any(Path.class));
+        }).when(videos).download(anyString(), any(Path.class), any());
     }
 
     private Long account(String name, String type, String cookie) throws Exception {
@@ -293,6 +294,13 @@ class VeoFallbackTest {
         r.setCode("CHAR-9");
         r.setKind(ScriptReference.Kind.CHARACTER);
         r.setImagePrompt("portrait of a young woman, studio light");
+        r = references.save(r);
+        // ảnh mặt người dùng chọn → được tải lên Flow làm tham chiếu khi tạo ảnh chính
+        java.io.ByteArrayOutputStream png = new java.io.ByteArrayOutputStream();
+        javax.imageio.ImageIO.write(new java.awt.image.BufferedImage(64, 64, java.awt.image.BufferedImage.TYPE_INT_RGB), "png", png);
+        assertEquals("CHAR-9", scripts.setFace(p.getId(), "CHAR-9", "mat.png", new java.io.ByteArrayInputStream(png.toByteArray())));
+        r = references.findById(r.getId()).orElseThrow();
+        assertNotNull(r.getFaceFileId());
         r.setImageStatus(ScriptReference.ImageStatus.PENDING);
         r = references.save(r);
         for (int i = 0; i < 60; i++) {
@@ -304,6 +312,9 @@ class VeoFallbackTest {
         assertEquals(ScriptReference.ImageStatus.REVIEW, done.getImageStatus(), done.getImageError());
         assertNotNull(done.getPendingFileId());
         assertTrue(CALLS.contains("A:ogiZ0b+captcha"), CALLS.toString());
+        assertTrue(CALLS.contains("A:maseQ+captcha"), "ảnh mặt phải được tải lên Flow: " + CALLS);
+        assertTrue(ScriptImageRunner.withNote("a woman", ScriptImageRunner.FACE_NOTE, false).endsWith(ScriptImageRunner.FACE_NOTE));
+        assertEquals("OUTFIT VARIANT of X", ScriptImageRunner.withNote("OUTFIT VARIANT of X", ScriptImageRunner.OUTFIT_NOTE, true));
         assertEquals("flow-banana-2.1", fileLibrary.get(done.getPendingFileId()).getModel());
     }
 

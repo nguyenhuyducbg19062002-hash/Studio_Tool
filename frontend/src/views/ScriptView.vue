@@ -102,6 +102,8 @@ const providerRaw = computed(() => settings.provider === 'BOTSD' || settings.pro
 // ---------- tính năng theo nguồn video (theo tài liệu từng API) ----------
 /** Có API key BytePlus: cần cho tạo ảnh AI (Seedream), AI viết prompt, phân tích chặn – dù chọn nguồn video nào. */
 const hasBytePlusKey = computed(() => !!appSettings.settings?.apiKeySet)
+/** Tạo ảnh tham chiếu được: dự án Veo dùng Google Flow (không cần key BytePlus), Seedance cần key BytePlus. */
+const canMakeImages = computed(() => project.value?.engine === 'VEO' || hasBytePlusKey.value)
 const NEED_KEY = 'Cần API key BytePlus (Cài đặt) – tạo ảnh AI / AI viết prompt luôn chạy bằng BytePlus'
 /** Nguồn đã lưu của dự án (tab Clip / Ảnh tham chiếu); form cấu hình dùng settings.provider. */
 const prov = computed(() => project.value?.provider || 'BYTEPLUS')
@@ -717,6 +719,31 @@ async function uploadRef(code, file) {
   await act('ref' + code, () => api.post(`/script-projects/${currentId.value}/references/${encodeURIComponent(code)}/upload`, fd))
   await refs.run()
 }
+/** Ảnh mặt tham chiếu cho ảnh chính của nhân vật (như Vidora): tạo AI ảnh chính dùng khuôn mặt này. */
+async function uploadFace(r, file) {
+  const fd = new FormData()
+  fd.append('file', file)
+  await act('face' + r.code, async () => {
+    refs.data.value = await api.post(`/script-projects/${currentId.value}/references/${encodeURIComponent(r.code)}/face`, fd)
+  })
+  const owner = r.identityCode || r.code
+  ElMessage.success(`Đã gắn ảnh mặt cho ${owner}. Bấm “${r.file ? 'Tạo lại AI' : 'Tạo AI'}” ở ${owner} để tạo theo mặt này` + (variantsOf(owner).length ? ', duyệt ảnh, rồi bấm “Đồng bộ trang phục”.' : '.'))
+}
+async function clearFace(r) {
+  await act('face' + r.code, async () => {
+    refs.data.value = await api.delete(`/script-projects/${currentId.value}/references/${encodeURIComponent(r.code)}/face`)
+  })
+}
+/** Các trang phục lấy mặt từ ảnh chính code. */
+const variantsOf = (code) => (refs.data.value || []).filter((x) => x.identityCode === code).map((x) => x.code)
+/** Tạo lại các trang phục theo mặt hiện tại của ảnh chính. */
+async function syncOutfits(r) {
+  const codes = variantsOf(r.code)
+  if (!codes.length) return
+  await ElMessageBox.confirm(`Tạo lại ${codes.length} trang phục (${codes.join(', ')}) theo mặt hiện tại của ${r.code}? Ảnh mới vào mục chờ duyệt, ảnh đang dùng giữ nguyên tới khi bạn duyệt.`,
+    'Đồng bộ trang phục', { confirmButtonText: 'Tạo lại', cancelButtonText: 'Huỷ' })
+  await generateRefs(codes, true)
+}
 async function setRef(code, fileId) {
   await act('ref' + code, () => api.put(`/script-projects/${currentId.value}/references/${encodeURIComponent(code)}`, { fileId }))
   await refs.run()
@@ -978,7 +1005,7 @@ function downloadZip(what) {
               Chỉ chạy clip đã chọn{{ project.selectedPending ? ` · còn ${project.selectedPending}` : '' }}
             </el-tag>
             <div class="ml-auto flex flex-wrap gap-2">
-              <el-button v-if="project.status !== 'RUNNING' && project.refsMissing && hasBytePlusKey" type="primary" :loading="busy === 'all'" @click="runAll">
+              <el-button v-if="project.status !== 'RUNNING' && project.refsMissing && canMakeImages" type="primary" :loading="busy === 'all'" @click="runAll">
 
                 <el-icon><MagicStick /></el-icon>&nbsp;Tạo ảnh thiếu + chạy video
               </el-button>
@@ -1490,7 +1517,7 @@ function downloadZip(what) {
               <el-badge v-if="project.imagesReview" :value="project.imagesReview" class="ml-1" type="primary" title="Chờ duyệt" />
             </template>
             <div class="mb-4 flex flex-wrap items-center gap-3">
-              <el-button type="primary" :disabled="!hasBytePlusKey || !project.refsMissing || project.imagesPending > 0" :title="hasBytePlusKey ? '' : NEED_KEY" :loading="busy === 'gen'" @click="generateRefs()">
+              <el-button type="primary" :disabled="!canMakeImages || !project.refsMissing || project.imagesPending > 0" :title="canMakeImages ? '' : NEED_KEY" :loading="busy === 'gen'" @click="generateRefs()">
                 <el-icon><MagicStick /></el-icon>&nbsp;Tạo bằng AI các ảnh còn thiếu ({{ project.refsMissing }})
               </el-button>
               <el-button v-if="aiTargets.length || busy === 'aiAll'" type="primary" plain :disabled="!hasBytePlusKey" :title="hasBytePlusKey ? '' : NEED_KEY" :loading="busy === 'aiAll'" @click="aiWriteAll">
@@ -1594,11 +1621,20 @@ function downloadZip(what) {
                     <div v-if="r.file && r.file.projectId !== project.id" class="rounded-md bg-rose-50 px-2 py-1 text-[11px] text-rose-700 dark:bg-rose-500/10 dark:text-rose-300">
                       ⚠ Ảnh này {{ r.file.projectId ? 'thuộc dự án khác' : 'không thuộc dự án nào' }} – bấm “Thư viện” / “Tải lên” chọn lại ảnh cho dự án này.
                     </div>
-                    <div v-if="r.identityCode" class="text-[11px] text-indigo-600 dark:text-indigo-400">Giữ khuôn mặt theo {{ r.identityCode }}</div>
+                    <div v-if="r.identityCode" class="text-[11px] text-indigo-600 dark:text-indigo-400">👤 Mặt theo ảnh chính {{ r.identityCode }}</div>
+                    <div v-else-if="r.faceFile" class="flex items-center gap-2 rounded-md bg-amber-50 px-2 py-1 text-[11px] text-amber-800 dark:bg-amber-500/10 dark:text-amber-300">
+                      <a :href="r.faceFile.url" target="_blank" title="Ảnh mặt tham chiếu"><img :src="r.faceFile.url" class="h-9 w-9 rounded object-cover ring-1 ring-amber-200" alt=""></a>
+                      <span class="flex-1">🙂 Ảnh mặt tham chiếu<template v-if="variantsOf(r.code).length"> · {{ variantsOf(r.code).length }} trang phục lấy mặt từ ảnh này</template></span>
+                      <el-upload :show-file-list="false" accept="image/png,image/jpeg,image/webp" :auto-upload="false" :on-change="(f) => uploadFace(r, f.raw)">
+                        <a class="cursor-pointer underline">Đổi</a>
+                      </el-upload>
+                      <a class="cursor-pointer underline" @click="clearFace(r)">Bỏ mặt</a>
+                    </div>
+                    <div v-else-if="variantsOf(r.code).length" class="text-[11px] text-slate-500">👤 Ảnh chính của {{ variantsOf(r.code).length }} trang phục: {{ variantsOf(r.code).join(', ') }}</div>
                     <div v-if="r.imageError" class="line-clamp-2 text-[11px]" :class="r.imageStatus === 'FAILED' ? 'text-rose-600' : 'text-slate-500'" :title="r.imageError">{{ r.imageError }}</div>
                     <div v-if="r.imageStatus === 'REVIEW'" class="flex flex-wrap gap-1 rounded-lg bg-indigo-50 p-2 dark:bg-indigo-500/10">
                       <el-button size="small" type="success" :loading="busy === 'approve' + r.code" @click="approveRef(r)"><el-icon><Select /></el-icon>&nbsp;Duyệt</el-button>
-                      <el-button size="small" type="primary" plain :disabled="!hasBytePlusKey" :title="hasBytePlusKey ? '' : NEED_KEY" :loading="busy === 'gen' + r.code" @click="generateRefs([r.code], true)"><el-icon><RefreshRight /></el-icon>&nbsp;Tạo lại</el-button>
+                      <el-button size="small" type="primary" plain :disabled="!canMakeImages" :title="canMakeImages ? '' : NEED_KEY" :loading="busy === 'gen' + r.code" @click="generateRefs([r.code], true)"><el-icon><RefreshRight /></el-icon>&nbsp;Tạo lại</el-button>
                       <el-button size="small" text type="danger" :loading="busy === 'reject' + r.code" @click="rejectRef(r)">Bỏ ảnh mới</el-button>
                     </div>
                     <div class="flex flex-wrap gap-1 pt-2">
@@ -1606,10 +1642,16 @@ function downloadZip(what) {
                         <el-button size="small" :loading="busy === 'ref' + r.code"><el-icon><Upload /></el-icon>&nbsp;Tải lên</el-button>
                       </el-upload>
                       <el-button size="small" @click="pickerFor = r.code"><el-icon><Files /></el-icon>&nbsp;Thư viện</el-button>
-                      <el-button v-if="r.imageStatus !== 'REVIEW'" size="small" type="primary" plain :disabled="!hasBytePlusKey || r.imageStatus === 'PENDING' || r.imageStatus === 'GENERATING'" :title="hasBytePlusKey ? '' : NEED_KEY" :loading="busy === 'gen' + r.code" @click="generateRefs([r.code], true)">
+                      <el-button v-if="r.imageStatus !== 'REVIEW'" size="small" type="primary" plain :disabled="!canMakeImages || r.imageStatus === 'PENDING' || r.imageStatus === 'GENERATING'" :title="canMakeImages ? '' : NEED_KEY" :loading="busy === 'gen' + r.code" @click="generateRefs([r.code], true)">
                         <el-icon><MagicStick /></el-icon>&nbsp;{{ r.file ? 'Tạo lại AI' : 'Tạo AI' }}
                       </el-button>
                       <el-button size="small" text @click="openPrompt(r)">Prompt</el-button>
+                      <el-upload v-if="r.kind === 'CHARACTER' && !r.identityCode && !r.faceFile" :show-file-list="false" accept="image/png,image/jpeg,image/webp"
+                        :auto-upload="false" :on-change="(f) => uploadFace(r, f.raw)">
+                        <el-button size="small" text :loading="busy === 'face' + r.code" title="Chọn ảnh khuôn mặt bạn thích làm tham chiếu khi tạo ảnh chính của nhân vật">🙂 Ảnh mặt</el-button>
+                      </el-upload>
+                      <el-button v-if="variantsOf(r.code).length && r.file" size="small" text :disabled="!canMakeImages" @click="syncOutfits(r)"
+                        title="Tạo lại các trang phục theo mặt hiện tại của ảnh này">↻ Đồng bộ trang phục ({{ variantsOf(r.code).length }})</el-button>
                       <el-button v-if="r.file" size="small" text type="danger" @click="setRef(r.code, null)">Bỏ</el-button>
                     </div>
                   </div>
@@ -1631,7 +1673,7 @@ function downloadZip(what) {
         <el-button class="float-left" :disabled="!hasBytePlusKey" :title="hasBytePlusKey ? '' : NEED_KEY" :loading="busy === 'aiDraft'" @click="aiDraft"><el-icon><EditPen /></el-icon>&nbsp;AI viết lại (Language)</el-button>
         <el-button @click="promptFor = null">Huỷ</el-button>
         <el-button :loading="busy === 'prompt'" :disabled="!promptDraft.trim()" @click="savePrompt(false)">Lưu</el-button>
-        <el-button type="primary" :loading="busy === 'prompt'" :disabled="!promptDraft.trim() || !hasBytePlusKey" :title="hasBytePlusKey ? '' : NEED_KEY" @click="savePrompt(true)">Lưu &amp; tạo ảnh</el-button>
+        <el-button type="primary" :loading="busy === 'prompt'" :disabled="!promptDraft.trim() || !canMakeImages" :title="canMakeImages ? '' : NEED_KEY" @click="savePrompt(true)">Lưu &amp; tạo ảnh</el-button>
       </template>
     </el-dialog>
 
