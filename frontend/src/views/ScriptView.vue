@@ -175,7 +175,17 @@ const durationRule = computed(() => {
  * Giới hạn của nguồn + model ĐANG CHỌN trong form cấu hình (chưa cần Lưu): số ảnh tối đa, thời lượng nhận được, độ dài prompt.
  * Danh sách clip bên dưới dùng giới hạn này nên đổi model là cảnh báo từng clip tính lại ngay.
  */
+/** Giới hạn model Veo (theo Google Flow): Veo Lite / 0 credit tối đa 3 ảnh, 8 giây; Omni 1.2 tối đa 10 ảnh, 4–15 giây. */
+const VEO_SPECS = {
+  veo_3_lite: { name: 'Veo 3 Lite', maxImages: 3, durations: [8] },
+  veo_3_1_t2v_lite_low_priority: { name: 'Veo 0 credit', maxImages: 3, durations: [8] },
+  'omi-1.2': { name: 'Omni 1.2', maxImages: 10, durations: [4, 6, 8, 10, 15] }
+}
 function specOf(provider, id) {
+  if (provider === 'VEO') {
+    const v = VEO_SPECS[id] || VEO_SPECS.veo_3_lite
+    return { label: 'Veo · ' + v.name, maxImages: v.maxImages, durations: v.durations, promptMax: null, veo: true }
+  }
   if (provider === 'BOTSD') {
     return { label: 'BOTSD · ' + botsdModelName(id), maxImages: BOTSD_MAX_IMAGES[id] || 30, durations: BOTSD_SECONDS[id] || [5, 10, 15],
       promptMax: id === 'sd25' || id === 'sd25hd' ? 15000 : 20000 }
@@ -191,12 +201,17 @@ function specOf(provider, id) {
   return { label: 'BytePlus · ' + (m?.name || id), maxImages: m?.maxRefImages || null, durations: null, min: m?.minDuration ?? null,
     max: m?.maxDuration ?? null, promptMax: null }
 }
-const modelIdOf = (o) => (o.provider === 'BOTSD' ? o.botsdModel : o.provider === 'API888' ? o.api888Model : o.model)
-const draftSpec = computed(() => specOf(settings.provider, modelIdOf(settings)))
+const modelIdOf = (o) => (o.engine === 'VEO' ? o.veoModel || 'veo_3_lite'
+  : o.provider === 'BOTSD' ? o.botsdModel : o.provider === 'API888' ? o.api888Model : o.model)
+/** Nguồn để đối chiếu giới hạn clip: Veo nếu dự án chạy Veo, không thì nguồn Seedance. */
+const sourceOf = (o) => (o.engine === 'VEO' ? 'VEO' : o.provider || 'BYTEPLUS')
+const draftSpec = computed(() => specOf(sourceOf(settings), modelIdOf(settings)))
+/** Clip vượt giới hạn Veo thì đi đâu: Seedance (dự phòng bật) hay báo lỗi. */
+const veoOverflowNote = computed(() => (settings.veoFallback ? ' → sẽ chạy bằng Seedance (dự phòng)' : ' → Veo sẽ báo lỗi (dự phòng đang tắt)'))
 /** Form cấu hình đang khác nguồn / model đã lưu của dự án. */
 const specUnsaved = computed(() => {
   const p = project.value
-  return !!p && ((p.provider || 'BYTEPLUS') !== settings.provider || modelIdOf(p) !== modelIdOf(settings))
+  return !!p && (sourceOf(p) !== sourceOf(settings) || modelIdOf(p) !== modelIdOf(settings))
 })
 const projMaxImages = computed(() => draftSpec.value.maxImages)
 const projPromptMax = computed(() => draftSpec.value.promptMax)
@@ -1227,8 +1242,8 @@ function downloadZip(what) {
                 :class="draftFit.ok === draftFit.total ? 'bg-emerald-50 text-emerald-700 ring-emerald-200 dark:bg-emerald-500/10 dark:text-emerald-300 dark:ring-emerald-500/30' : 'bg-amber-50 text-amber-800 ring-amber-200 dark:bg-amber-500/10 dark:text-amber-300 dark:ring-amber-500/30'">
                 <b>Theo {{ draftSpec.label }}</b><template v-if="specUnsaved"> (đang xem thử – bấm <b>Lưu cấu hình</b> để áp dụng)</template>:
                 vừa {{ draftFit.ok }}/{{ draftFit.total }} clip chưa xong<template v-if="draftFit.ok === draftFit.total"> ✓</template>
-                <span v-if="draftFit.cut.length" class="ml-2" :title="codesHint(draftFit.cut)">· {{ draftFit.cut.length }} clip dài hơn mức tối đa sẽ bị cắt</span>
-                <span v-if="draftFit.images.length" class="ml-2" :title="codesHint(draftFit.images)">· {{ draftFit.images.length }} clip quá {{ draftSpec.maxImages }} ảnh</span>
+                <span v-if="draftFit.cut.length" class="ml-2" :title="codesHint(draftFit.cut)">· {{ draftFit.cut.length }} clip dài hơn {{ maxSeconds(draftSpec) }}s sẽ bị cắt về {{ maxSeconds(draftSpec) }}s</span>
+                <span v-if="draftFit.images.length" class="ml-2" :title="codesHint(draftFit.images)">· {{ draftFit.images.length }} clip quá {{ draftSpec.maxImages }} ảnh<template v-if="draftSpec.veo">{{ veoOverflowNote }}</template></span>
                 <span v-if="draftFit.prompt.length" class="ml-2" :title="codesHint(draftFit.prompt)">· {{ draftFit.prompt.length }} prompt quá {{ draftSpec.promptMax.toLocaleString() }} ký tự</span>
               </div>
               <p v-if="settings.provider === 'BOTSD'" class="hint mb-4">
@@ -1386,8 +1401,8 @@ function downloadZip(what) {
                 :class="draftFit.ok === draftFit.total ? 'bg-emerald-50 text-emerald-700 ring-emerald-200 dark:bg-emerald-500/10 dark:text-emerald-300 dark:ring-emerald-500/30' : 'bg-amber-50 text-amber-800 ring-amber-200 dark:bg-amber-500/10 dark:text-amber-300 dark:ring-amber-500/30'">
                 <b>Theo {{ draftSpec.label }}</b><template v-if="specUnsaved"> (đang xem thử – bấm <b>Lưu cấu hình</b> để áp dụng)</template>:
                 vừa {{ draftFit.ok }}/{{ draftFit.total }} clip chưa xong<template v-if="draftFit.ok === draftFit.total"> ✓</template>
-                <span v-if="draftFit.cut.length" class="ml-2" :title="codesHint(draftFit.cut)">· {{ draftFit.cut.length }} clip dài hơn mức tối đa sẽ bị cắt</span>
-                <span v-if="draftFit.images.length" class="ml-2" :title="codesHint(draftFit.images)">· {{ draftFit.images.length }} clip quá {{ draftSpec.maxImages }} ảnh</span>
+                <span v-if="draftFit.cut.length" class="ml-2" :title="codesHint(draftFit.cut)">· {{ draftFit.cut.length }} clip dài hơn {{ maxSeconds(draftSpec) }}s sẽ bị cắt về {{ maxSeconds(draftSpec) }}s</span>
+                <span v-if="draftFit.images.length" class="ml-2" :title="codesHint(draftFit.images)">· {{ draftFit.images.length }} clip quá {{ draftSpec.maxImages }} ảnh<template v-if="draftSpec.veo">{{ veoOverflowNote }}</template></span>
                 <span v-if="draftFit.prompt.length" class="ml-2" :title="codesHint(draftFit.prompt)">· {{ draftFit.prompt.length }} prompt quá {{ draftSpec.promptMax.toLocaleString() }} ký tự</span>
               </div>
             <div class="mb-3 flex flex-wrap items-center gap-3">
@@ -1480,10 +1495,10 @@ function downloadZip(what) {
                     </div>
                   </template>
                 </el-table-column>
-                <el-table-column label="STT" width="64" align="right">
+                <el-table-column label="STT" width="56" align="right">
                   <template #default="{ row }"><span class="font-mono text-slate-500" title="Số thứ tự trong danh sách kịch bản – gõ số vào ô tìm để nhảy tới">{{ row.seq }}</span></template>
                 </el-table-column>
-                <el-table-column label="Mã" width="120">
+                <el-table-column label="Mã" width="96">
                   <template #default="{ row }"><span class="whitespace-nowrap font-mono font-semibold">{{ row.code }}</span></template>
                 </el-table-column>
                 <el-table-column label="Cảnh" min-width="220">
@@ -1515,7 +1530,7 @@ function downloadZip(what) {
                       >{{ i + 1 }}·{{ c }}</span>
                     </div>
                     <div v-if="projMaxImages && row.refCodes.length > projMaxImages" class="mt-1 text-[11px] font-medium text-rose-600">
-                      {{ row.refCodes.length }} ảnh > tối đa {{ projMaxImages }} của {{ draftSpec.label }} – đổi model hoặc bớt ảnh
+                      {{ row.refCodes.length }} ảnh > tối đa {{ projMaxImages }} của {{ draftSpec.label }}<template v-if="draftSpec.veo">{{ veoOverflowNote }}<template v-if="row.refCodes.length <= 10 && settings.veoModel !== 'omi-1.2'"> · Omni 1.2 nhận 10 ảnh</template></template><template v-else> – đổi model hoặc bớt ảnh</template>
                     </div>
                   </template>
                 </el-table-column>
@@ -1539,10 +1554,10 @@ function downloadZip(what) {
                     <span class="text-xs" :class="row.status === 'FAILED' ? 'text-rose-600' : 'text-slate-500'">{{ row.error }}</span>
                   </template>
                 </el-table-column>
-                <el-table-column label="" width="200" align="right" fixed="right">
+                <el-table-column label="Thao tác" width="270" align="right" fixed="right">
                   <template #default="{ row }">
-                    <!-- nút xuống dòng thay vì bị cắt; cột ghim bên phải nên luôn thấy Chi tiết kể cả khi bảng cuộn ngang -->
-                    <div class="flex flex-wrap justify-end gap-x-1 gap-y-0.5 [&_.el-button]:!ml-0" @click.stop>
+                    <!-- các nút luôn chung một dòng; cột ghim bên phải nên luôn thấy Chi tiết kể cả khi bảng cuộn ngang -->
+                    <div class="flex flex-nowrap items-center justify-end gap-1 whitespace-nowrap [&_.el-button]:!ml-0 [&_.el-button]:!px-1.5" @click.stop>
                       <el-button v-if="row.file" size="small" text type="primary" tag="a" :href="row.file.url" target="_blank"><el-icon><VideoCamera /></el-icon></el-button>
                       <el-button v-if="row.status === 'GENERATING' || row.status === 'PENDING'" size="small" text :loading="busy === 'clip' + row.id"
                         :title="row.status === 'GENERATING' && taskSource(row.taskId) !== 'BytePlus' ? 'Nguồn này không có lệnh huỷ – chỉ ngừng theo dõi' : ''" @click="cancelClip(row)">
