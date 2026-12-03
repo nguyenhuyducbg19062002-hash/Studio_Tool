@@ -1501,7 +1501,7 @@ function downloadZip(what) {
                 <el-table-column label="Mã" width="96">
                   <template #default="{ row }"><span class="whitespace-nowrap font-mono font-semibold">{{ row.code }}</span></template>
                 </el-table-column>
-                <el-table-column label="Cảnh" min-width="220">
+                <el-table-column label="Cảnh" min-width="230">
                   <template #default="{ row }">
                     <div v-if="row.sceneTitle" class="text-sm">{{ row.sceneTitle }}</div>
                     <!-- Tóm tắt: cột "Tóm tắt segment (tiếng Việt)" của Excel, không có thì câu tóm tắt trong prompt (bộ hero-name) -->
@@ -1518,7 +1518,7 @@ function downloadZip(what) {
                     </template>
                   </template>
                 </el-table-column>
-                <el-table-column label="Ảnh tham chiếu (theo thứ tự)" min-width="300">
+                <el-table-column label="Ảnh tham chiếu (theo thứ tự)" min-width="270">
                   <template #default="{ row }">
                     <div class="flex flex-wrap gap-1">
                       <span
@@ -1534,7 +1534,7 @@ function downloadZip(what) {
                     </div>
                   </template>
                 </el-table-column>
-                <el-table-column label="Trạng thái" width="150">
+                <el-table-column label="Trạng thái / tiến độ" min-width="200">
                   <template #default="{ row }">
                     <StatusBadge v-if="row.status === 'PENDING' && row.missingRefs.length" status="missing" label="Chờ ảnh" />
                     <StatusBadge v-else :status="CLIP_STATUS[row.status].status" :label="CLIP_STATUS[row.status].label" />
@@ -1544,24 +1544,21 @@ function downloadZip(what) {
                     </div>
                     <div v-if="row.runSelected && (row.status === 'PENDING' || row.status === 'GENERATING')" class="mt-1 text-[11px] font-medium text-indigo-500">● trong lượt chạy riêng</div>
                     <el-icon v-if="rowWarnings(row).length" class="ml-1 text-indigo-500" :title="rowWarnings(row).join('\n')"><WarningFilled /></el-icon>
+                    <!-- tiến độ / lỗi ngay dưới trạng thái (gọn bảng, không cần cuộn ngang để xem lỗi) -->
+                    <div v-if="row.blockAnalysis?.category" class="mt-1 text-xs font-semibold text-rose-700 dark:text-rose-300">⚠ Vi phạm: {{ row.blockAnalysis.category }} – bấm Chi tiết</div>
+                    <div v-else-if="row.analyzing" class="mt-1 text-xs text-amber-600">AI đang phân tích vì sao bị chặn…</div>
+                    <div v-if="row.error" class="mt-1 line-clamp-2 text-xs" :class="row.status === 'FAILED' ? 'text-rose-600' : 'text-slate-500'" :title="row.error">{{ row.error }}</div>
                   </template>
                 </el-table-column>
-                <el-table-column label="Nền tảng" width="130">
+                <el-table-column label="Nền tảng" width="110">
                   <template #default="{ row }">
                     <ClipEngineTag :clip="row" :project="project" :veo-max-images="VEO_SPECS[project.veoModel]?.maxImages || VEO_SPECS.veo_3_lite.maxImages" />
                   </template>
                 </el-table-column>
-                <el-table-column label="Tiến độ / lỗi" min-width="220" show-overflow-tooltip>
+                <el-table-column label="Thao tác" width="185" align="left" header-align="left">
                   <template #default="{ row }">
-                    <div v-if="row.blockAnalysis?.category" class="mb-0.5 text-xs font-semibold text-rose-700 dark:text-rose-300">⚠ Vi phạm: {{ row.blockAnalysis.category }} – bấm Chi tiết</div>
-                    <div v-else-if="row.analyzing" class="mb-0.5 text-xs text-amber-600">AI đang phân tích vì sao bị chặn…</div>
-                    <span class="text-xs" :class="row.status === 'FAILED' ? 'text-rose-600' : 'text-slate-500'">{{ row.error }}</span>
-                  </template>
-                </el-table-column>
-                <el-table-column label="Thao tác" width="270" align="right" fixed="right">
-                  <template #default="{ row }">
-                    <!-- các nút luôn chung một dòng; cột ghim bên phải nên luôn thấy Chi tiết kể cả khi bảng cuộn ngang -->
-                    <div class="flex flex-nowrap items-center justify-end gap-1 whitespace-nowrap [&_.el-button]:!ml-0 [&_.el-button]:!px-1.5" @click.stop>
+                    <!-- các nút luôn chung một dòng -->
+                    <div class="flex flex-nowrap items-center justify-start gap-1 whitespace-nowrap [&_.el-button]:!ml-0 [&_.el-button]:!px-1" @click.stop>
                       <el-button v-if="row.file" size="small" text type="primary" tag="a" :href="row.file.url" target="_blank"><el-icon><VideoCamera /></el-icon></el-button>
                       <el-button v-if="row.status === 'GENERATING' || row.status === 'PENDING'" size="small" text :loading="busy === 'clip' + row.id"
                         :title="row.status === 'GENERATING' && taskSource(row.taskId) !== 'BytePlus' ? 'Nguồn này không có lệnh huỷ – chỉ ngừng theo dõi' : ''" @click="cancelClip(row)">
