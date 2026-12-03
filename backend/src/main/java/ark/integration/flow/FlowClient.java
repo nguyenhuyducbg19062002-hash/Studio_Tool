@@ -36,8 +36,27 @@ public class FlowClient {
     private final HttpClient http;
 
     public FlowClient(String baseUrl) {
+        this(baseUrl, null);
+    }
+
+    /** @param proxy "host:port" hoặc "host:port:user:pass"; null / trống = không dùng proxy */
+    public FlowClient(String baseUrl, String proxy) {
         this.baseUrl = (baseUrl == null || baseUrl.isBlank() ? DEFAULT_BASE_URL : baseUrl).replaceAll("/+$", "");
-        this.http = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(30)).followRedirects(HttpClient.Redirect.NEVER).build();
+        HttpClient.Builder b = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(30)).followRedirects(HttpClient.Redirect.NEVER);
+        String[] p = proxy == null ? new String[0] : proxy.trim().split(":");
+        if (p.length >= 2) {
+            b.proxy(java.net.ProxySelector.of(new java.net.InetSocketAddress(p[0].trim(), Integer.parseInt(p[1].trim()))));
+            if (p.length >= 4) {
+                String user = p[2], pass = p[3];
+                b.authenticator(new java.net.Authenticator() {
+                    @Override
+                    protected java.net.PasswordAuthentication getPasswordAuthentication() {
+                        return getRequestorType() == RequestorType.PROXY ? new java.net.PasswordAuthentication(user, pass.toCharArray()) : null;
+                    }
+                });
+            }
+        }
+        this.http = b.build();
     }
 
     public String baseUrl() {

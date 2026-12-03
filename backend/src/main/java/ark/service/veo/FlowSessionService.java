@@ -28,19 +28,30 @@ public class FlowSessionService {
     private final VeoAccountRepository accounts;
     private final VeoCookieStore cookies;
     private final VeoAccountService accountService;
-    private final FlowClient flow;
+    private final String flowBaseUrl;
+    private final VeoSettings settings;
+    private volatile FlowClient flow;
+    private volatile String flowProxy;
     private final Map<Long, FlowSession> cache = new ConcurrentHashMap<>();
     private final Map<Long, Object> locks = new ConcurrentHashMap<>();
 
     public FlowSessionService(VeoAccountRepository accounts, VeoCookieStore cookies, VeoAccountService accountService,
-                              @Value("${app.flow-base-url:" + FlowClient.DEFAULT_BASE_URL + "}") String flowBaseUrl) {
+                              @Value("${app.flow-base-url:" + FlowClient.DEFAULT_BASE_URL + "}") String flowBaseUrl, VeoSettings settings) {
         this.accounts = accounts;
         this.cookies = cookies;
         this.accountService = accountService;
-        this.flow = new FlowClient(flowBaseUrl);
+        this.flowBaseUrl = flowBaseUrl;
+        this.settings = settings;
     }
 
-    public FlowClient flow() {
+    /** Client gọi Flow theo proxy hiện tại (đổi proxy trong Cài đặt Veo → tạo client mới, bỏ phiên cũ). */
+    public synchronized FlowClient flow() {
+        String proxy = settings.proxyRaw();
+        if (flow == null || !proxy.equals(flowProxy)) {
+            if (flow != null) cache.clear();
+            flow = new FlowClient(flowBaseUrl, proxy.isBlank() ? null : proxy);
+            flowProxy = proxy;
+        }
         return flow;
     }
 
@@ -59,9 +70,9 @@ public class FlowSessionService {
             String cookie = cookies.get(accountId);
             if (cookie == null) throw new FlowException("401", 401, "Tài khoản " + a.getName() + " chưa có cookie – dán cookie ở trang Veo");
             try {
-                s = flow.openSession(cookie, a.getUserPrefix(), a.getProjectId());
+                s = flow().openSession(cookie, a.getUserPrefix(), a.getProjectId());
                 if (s.projectId() == null) {
-                    s.projectId(flow.createProject(s));
+                    s.projectId(flow().createProject(s));
                     log.info("Veo account {}: tạo project Flow {}", a.getName(), s.projectId());
                 }
             } catch (FlowException e) {
@@ -105,7 +116,7 @@ public class FlowSessionService {
         try {
             FlowSession s = session(accountId);
             String before = s.cookie();
-            int credits = flow.credits(s);
+            int credits = flow().credits(s);
             saveCookie(accountId, before, s);
             a = accountService.account(accountId);
             a.setStatus(VeoAccount.Status.ACTIVE);

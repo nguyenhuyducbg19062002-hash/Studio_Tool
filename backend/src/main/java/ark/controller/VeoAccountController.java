@@ -17,6 +17,7 @@ import org.springframework.web.bind.annotation.RestController;
 import ark.dto.VeoAccountDto;
 import ark.dto.VeoAccountRequest;
 import ark.service.veo.FlowSessionService;
+import ark.service.veo.VeoLoginService;
 import ark.service.veo.VeoAccountService;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
@@ -28,6 +29,7 @@ import lombok.RequiredArgsConstructor;
 public class VeoAccountController {
     private final VeoAccountService service;
     private final FlowSessionService sessions;
+    private final VeoLoginService login;
 
     @GetMapping
     public List<VeoAccountDto> list() {
@@ -64,6 +66,23 @@ public class VeoAccountController {
     public List<VeoAccountDto> checkAll() {
         for (VeoAccountDto a : service.list()) if (!a.disabled() && a.cookieSet()) sessions.check(a.id());
         return service.list();
+    }
+
+    /** Mở Chrome đăng nhập Google cho tài khoản; đăng nhập xong app tự lấy cookie và kiểm tra. */
+    @PostMapping("/{id}/login")
+    public Map<String, Object> login(@PathVariable Long id) {
+        return login.start(id);
+    }
+
+    @GetMapping("/{id}/login")
+    public Map<String, Object> loginStatus(@PathVariable Long id) {
+        return login.status(id);
+    }
+
+    @DeleteMapping("/{id}/login")
+    public Map<String, Object> loginCancel(@PathVariable Long id) {
+        login.cancel(id);
+        return login.status(id);
     }
 
     /** {path}: file accounts.json của Vidora hoặc thư mục Vidora Studio. */
