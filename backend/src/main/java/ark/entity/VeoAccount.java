@@ -66,6 +66,10 @@ public class VeoAccount {
     @Column(length = 500)
     private String note;
 
+    /** Email Google để app tự điền khi đăng nhập (mật khẩu / khoá 2FA lưu file riêng, không vào DB). */
+    @Column(length = 200)
+    private String email;
+
     /** Lỗi lần kiểm tra / chạy gần nhất. */
     @Column(length = 1000)
     private String lastError;

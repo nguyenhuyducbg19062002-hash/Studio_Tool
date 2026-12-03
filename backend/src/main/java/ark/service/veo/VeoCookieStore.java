@@ -50,6 +50,44 @@ public class VeoCookieStore {
 
     public void delete(Long accountId) throws IOException {
         Files.deleteIfExists(file(accountId));
+        Files.deleteIfExists(loginFile(accountId));
+    }
+
+    // ---------- mật khẩu Google + khoá 2FA (để tự điền khi đăng nhập) ----------
+
+    private Path loginFile(Long accountId) {
+        return dir.resolve(accountId + ".login");
+    }
+
+    /** {password, totp} – thiếu thì không có khoá. */
+    public java.util.Properties login(Long accountId) {
+        java.util.Properties p = new java.util.Properties();
+        Path f = loginFile(accountId);
+        if (Files.isRegularFile(f)) {
+            try (var r = Files.newBufferedReader(f, StandardCharsets.UTF_8)) {
+                p.load(r);
+            } catch (IOException ignored) {
+                // file hỏng → coi như chưa có
+            }
+        }
+        return p;
+    }
+
+    /** Ghi mật khẩu / khoá 2FA; null = giữ nguyên, chuỗi rỗng = xoá. */
+    public void putLogin(Long accountId, String password, String totp) throws IOException {
+        java.util.Properties p = login(accountId);
+        if (password != null) {
+            if (password.isEmpty()) p.remove("password");
+            else p.setProperty("password", password);
+        }
+        if (totp != null) {
+            if (totp.isBlank()) p.remove("totp");
+            else p.setProperty("totp", totp.replaceAll("\\s", ""));
+        }
+        Files.createDirectories(dir);
+        try (var w = Files.newBufferedWriter(loginFile(accountId), StandardCharsets.UTF_8)) {
+            p.store(w, "Studio Tool – dang nhap Google");
+        }
     }
 
     /**

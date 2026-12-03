@@ -21,4 +21,16 @@ public class VeoAccountRequest {
     private String note;
 
     private Boolean disabled;
+
+    @Size(max = 200, message = "Email tối đa 200 ký tự")
+    private String email;
+
+    /** Mật khẩu Google (để tự điền khi đăng nhập). null = giữ nguyên, "" = xoá. */
+    @Size(max = 200, message = "Mật khẩu quá dài")
+    private String password;
+
+    /** Khoá bí mật 2FA (base32, Google Authenticator). null = giữ nguyên, "" = xoá. */
+    @Size(max = 200, message = "Khoá 2FA quá dài")
+    @Pattern(regexp = "^$|[A-Za-z2-7=\\s-]+", message = "Khoá 2FA phải là chuỗi base32 (A–Z, 2–7)")
+    private String twoFactorSecret;
 }

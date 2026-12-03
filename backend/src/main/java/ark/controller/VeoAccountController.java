@@ -68,21 +68,28 @@ public class VeoAccountController {
         return service.list();
     }
 
-    /** Mở Chrome đăng nhập Google cho tài khoản; đăng nhập xong app tự lấy cookie và kiểm tra. */
+    /** Đăng nhập: mở Chrome (tự điền email / mật khẩu / 2FA nếu có), đăng nhập xong lưu cookie, kiểm tra rồi đóng Chrome. */
     @PostMapping("/{id}/login")
     public Map<String, Object> login(@PathVariable Long id) {
-        return login.start(id);
+        return login.login(id);
     }
 
-    @GetMapping("/{id}/login")
-    public Map<String, Object> loginStatus(@PathVariable Long id) {
+    /** Mở Chrome của tài khoản để dùng (không lấy cookie). */
+    @PostMapping("/{id}/chrome")
+    public Map<String, Object> openChrome(@PathVariable Long id) throws Exception {
+        return login.open(id);
+    }
+
+    /** Trạng thái Chrome của tài khoản (đang đăng nhập / đang mở). */
+    @GetMapping("/{id}/chrome")
+    public Map<String, Object> chromeStatus(@PathVariable Long id) {
         return login.status(id);
     }
 
-    @DeleteMapping("/{id}/login")
-    public Map<String, Object> loginCancel(@PathVariable Long id) {
-        login.cancel(id);
-        return login.status(id);
+    /** Đóng Chrome của tài khoản (huỷ đăng nhập). */
+    @DeleteMapping("/{id}/chrome")
+    public Map<String, Object> closeChrome(@PathVariable Long id) {
+        return login.close(id);
     }
 
     /** {path}: file accounts.json của Vidora hoặc thư mục Vidora Studio. */

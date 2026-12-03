@@ -38,27 +38,31 @@ async function load() {
 }
 onMounted(load)
 
-// ---------- đăng nhập Chrome ----------
+// ---------- Chrome của tài khoản: Đăng nhập (lưu cookie) / Mở Chrome (dùng) ----------
 const logins = ref({})
 let loginTimer = null
 async function pollLogins() {
   const ids = Object.keys(logins.value).filter((id) => logins.value[id]?.active)
-  if (!ids.length) return
   for (const id of ids) {
-    const st = await api.get(`/veo-accounts/${id}/login`, { silent: true }).catch(() => null)
+    const st = await api.get(`/veo-accounts/${id}/chrome`, { silent: true }).catch(() => null)
     if (st) logins.value = { ...logins.value, [id]: st }
     if (st && !st.active) await load()
   }
 }
-onMounted(() => (loginTimer = setInterval(pollLogins, 2500)))
+onMounted(() => (loginTimer = setInterval(pollLogins, 2000)))
 onUnmounted(() => clearInterval(loginTimer))
 async function login(row) {
   const st = await api.post(`/veo-accounts/${row.id}/login`)
   logins.value = { ...logins.value, [row.id]: st }
-  ElMessage.info('Đã mở Chrome – đăng nhập tài khoản Google ' + row.name + ' trong cửa sổ đó')
+  ElMessage.info(row.email && row.passwordSet ? 'Đã mở Chrome – app đang tự đăng nhập ' + row.email
+    : 'Đã mở Chrome – đăng nhập Google ' + row.name + ' trong cửa sổ đó, xong app tự lưu cookie')
 }
-async function cancelLogin(row) {
-  const st = await api.delete(`/veo-accounts/${row.id}/login`)
+async function openChrome(row) {
+  const st = await api.post(`/veo-accounts/${row.id}/chrome`)
+  logins.value = { ...logins.value, [row.id]: st }
+}
+async function closeChrome(row) {
+  const st = await api.delete(`/veo-accounts/${row.id}/chrome`)
   logins.value = { ...logins.value, [row.id]: st }
 }
 async function unbench(row) {
@@ -69,19 +73,19 @@ async function unbench(row) {
 // ---------- thêm / sửa ----------
 const dialog = ref(false)
 const editing = ref(null)
-const form = reactive({ name: '', type: 'PRO', cookie: '', note: '' })
+const form = reactive({ name: '', type: 'PRO', cookie: '', note: '', email: '', password: '', twoFactorSecret: '' })
 const fieldErrors = ref({})
 
 function openAdd() {
   editing.value = null
-  Object.assign(form, { name: '', type: 'PRO', cookie: '', note: '' })
+  Object.assign(form, { name: '', type: 'PRO', cookie: '', note: '', email: '', password: '', twoFactorSecret: '' })
   fieldErrors.value = {}
   dialog.value = true
 }
 
 function openEdit(row) {
   editing.value = row
-  Object.assign(form, { name: row.name, type: row.type, cookie: '', note: row.note || '' })
+  Object.assign(form, { name: row.name, type: row.type, cookie: '', note: row.note || '', email: row.email || '', password: '', twoFactorSecret: '' })
   fieldErrors.value = {}
   dialog.value = true
 }
@@ -90,7 +94,9 @@ async function submit() {
   busy.value = 'save'
   fieldErrors.value = {}
   try {
-    const body = { name: form.name, type: form.type, note: form.note, cookie: form.cookie || null }
+    const body = { name: form.name, type: form.type, note: form.note, cookie: form.cookie || null, email: form.email,
+      // trống khi sửa = giữ mật khẩu / khoá 2FA cũ
+      password: form.password || (editing.value ? null : ''), twoFactorSecret: form.twoFactorSecret || (editing.value ? null : '') }
     if (editing.value) await api.put(`/veo-accounts/${editing.value.id}`, body)
     else await api.post('/veo-accounts', body)
     ElMessage.success(editing.value ? 'Đã lưu tài khoản' : 'Đã thêm tài khoản')
@@ -204,6 +210,7 @@ async function doImport() {
       <el-table-column label="Cookie" width="110">
         <template #default="{ row }">
           <span :class="row.cookieSet ? 'text-emerald-600' : 'text-rose-600'" class="text-xs font-medium">{{ row.cookieSet ? 'Đã có' : 'Chưa có' }}</span>
+          <div v-if="row.email" class="hint truncate" :title="row.email">{{ row.email }}<template v-if="row.passwordSet"> · MK</template><template v-if="row.totpSet"> · 2FA</template></div>
         </template>
       </el-table-column>
       <el-table-column label="Credit" width="90" align="right">
@@ -217,8 +224,13 @@ async function doImport() {
       </el-table-column>
       <el-table-column width="380" align="right">
         <template #default="{ row }">
-          <el-button v-if="!logins[row.id]?.active" size="small" text type="success" @click="login(row)">Đăng nhập Chrome</el-button>
-          <el-button v-else size="small" text type="warning" @click="cancelLogin(row)">Huỷ đăng nhập</el-button>
+          <template v-if="logins[row.id]?.active">
+            <el-button size="small" text type="warning" @click="closeChrome(row)">{{ logins[row.id].mode === 'login' ? 'Huỷ đăng nhập' : 'Đóng Chrome' }}</el-button>
+          </template>
+          <template v-else>
+            <el-button size="small" text type="success" @click="login(row)">Đăng nhập</el-button>
+            <el-button size="small" text @click="openChrome(row)">Mở Chrome</el-button>
+          </template>
           <el-button size="small" text type="primary" :disabled="!row.cookieSet" :loading="checking.has(row.id)" @click="check(row)">Kiểm tra</el-button>
           <el-button size="small" text @click="openEdit(row)">Sửa / cookie</el-button>
           <el-button size="small" text @click="toggle(row)">{{ row.disabled ? 'Bật' : 'Tắt' }}</el-button>
@@ -244,11 +256,32 @@ async function doImport() {
             </el-select>
           </div>
         </div>
+        <div class="rounded-lg bg-slate-50 p-3 dark:bg-zinc-900/50">
+          <div class="mb-2 text-sm font-medium">Tự đăng nhập (tuỳ chọn)</div>
+          <div class="grid gap-3 sm:grid-cols-2">
+            <div class="sm:col-span-2">
+              <label class="field-label">Email Google</label>
+              <el-input v-model="form.email" placeholder="vd ten@gmail.com" maxlength="200" />
+            </div>
+            <div>
+              <label class="field-label">Mật khẩu</label>
+              <el-input v-model="form.password" type="password" show-password maxlength="200"
+                :placeholder="editing?.passwordSet ? 'Đã lưu – để trống để giữ' : 'Mật khẩu Google'" />
+            </div>
+            <div>
+              <label class="field-label">Khoá 2FA (Authenticator)</label>
+              <el-input v-model="form.twoFactorSecret" maxlength="200"
+                :placeholder="editing?.totpSet ? 'Đã lưu – để trống để giữ' : 'Chuỗi base32, vd JBSW Y3DP …'" />
+              <p v-if="fieldErrors.twoFactorSecret" class="mt-1 text-xs text-rose-600">{{ fieldErrors.twoFactorSecret }}</p>
+            </div>
+          </div>
+          <p class="hint mt-2">Bấm <b>Đăng nhập</b>: app mở Chrome, tự điền email / mật khẩu / mã 2FA, xong lưu cookie rồi đóng Chrome. Không nhập thì tự đăng nhập tay trong Chrome. Mật khẩu / khoá 2FA chỉ lưu trên máy này (không vào database).</p>
+        </div>
         <div>
           <label class="field-label">Cookie labs.google</label>
           <el-input v-model="form.cookie" type="textarea" :rows="4"
             :placeholder="editing ? (editing.cookieSet ? 'Đã có cookie – để trống để giữ, dán cookie mới để thay' : 'Dán cookie') : 'Dán chuỗi Cookie (tên=giá trị; tên=giá trị…)'" />
-          <p class="hint mt-1">Không cần dán nếu dùng nút <b>Đăng nhập Chrome</b> (app tự lấy cookie). Dán tay: lấy trong Chrome đã đăng nhập flow.google.com (DevTools › Network › request bất kỳ › Cookie).</p>
+          <p class="hint mt-1">Không cần dán nếu dùng nút <b>Đăng nhập</b> (app tự lấy cookie). Dán tay: lấy trong Chrome đã đăng nhập flow.google.com (DevTools › Network › request bất kỳ › Cookie).</p>
           <p v-if="fieldErrors.cookie" class="mt-1 text-xs text-rose-600">{{ fieldErrors.cookie }}</p>
         </div>
         <div>

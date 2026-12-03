@@ -54,8 +54,10 @@ public class VeoAccountService {
         a.setNote(blankToNull(req.getNote()));
         a.setDisabled(Boolean.TRUE.equals(req.getDisabled()) ? true : null);
         String cookie = req.getCookie() == null || req.getCookie().isBlank() ? null : VeoCookieStore.normalize(req.getCookie());
+        a.setEmail(blankToNull(req.getEmail()));
         a = accounts.save(a);
         if (cookie != null) cookies.put(a.getId(), cookie);
+        if (req.getPassword() != null || req.getTwoFactorSecret() != null) cookies.putLogin(a.getId(), req.getPassword(), req.getTwoFactorSecret());
         return toDto(a);
     }
 
@@ -73,6 +75,8 @@ public class VeoAccountService {
         if (req.getType() != null) a.setType(VeoAccount.Type.valueOf(req.getType()));
         if (req.getNote() != null) a.setNote(blankToNull(req.getNote()));
         if (req.getDisabled() != null) a.setDisabled(req.getDisabled() ? true : null);
+        if (req.getEmail() != null) a.setEmail(blankToNull(req.getEmail()));
+        if (req.getPassword() != null || req.getTwoFactorSecret() != null) cookies.putLogin(id, req.getPassword(), req.getTwoFactorSecret());
         if (req.getCookie() != null && !req.getCookie().isBlank()) {
             cookies.put(id, VeoCookieStore.normalize(req.getCookie()));
             // cookie mới → phải kiểm tra lại (bước 2)
@@ -135,7 +139,12 @@ public class VeoAccountService {
             }
             a.setType(type);
             if ("expired".equalsIgnoreCase(Json.str(v, "status"))) a.setStatus(VeoAccount.Status.EXPIRED);
+            if (Json.str(v, "email") != null && !Json.str(v, "email").isBlank()) a.setEmail(Json.str(v, "email").trim());
             a = accounts.save(a);
+            String pw = Json.str(v, "password"), tf = Json.str(v, "twoFactorSecret");
+            if ((pw != null && !pw.isBlank()) || (tf != null && !tf.isBlank())) {
+                cookies.putLogin(a.getId(), pw == null || pw.isBlank() ? null : pw, tf == null || tf.isBlank() ? null : tf);
+            }
             if (cookie != null && !cookie.isBlank()) {
                 try {
                     cookies.put(a.getId(), VeoCookieStore.normalize(cookie));
@@ -168,7 +177,8 @@ public class VeoAccountService {
 
     public VeoAccountDto toDto(VeoAccount a) {
         return VeoAccountDto.builder().id(a.getId()).name(a.getName()).type(a.getType()).status(a.getStatus())
-                .disabled(a.isDisabled()).cookieSet(cookies.has(a.getId())).projectId(a.getProjectId()).credits(a.getCredits())
+                .disabled(a.isDisabled()).cookieSet(cookies.has(a.getId())).email(a.getEmail())
+                .passwordSet(cookies.login(a.getId()).containsKey("password")).totpSet(cookies.login(a.getId()).containsKey("totp")).projectId(a.getProjectId()).credits(a.getCredits())
                 .note(a.getNote()).lastError(a.getLastError()).lastCheckedAt(a.getLastCheckedAt()).createdAt(a.getCreatedAt())
                 .build();
     }
