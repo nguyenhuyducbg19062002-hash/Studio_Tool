@@ -39,12 +39,12 @@ Có test mẫu sẵn của Vidora để dùng lại cho Java: `flowMediaFixtures
 - Frontend: trang Veo có tab **Tài khoản** (bảng, thêm, dán cookie, xoá).
 - Xong khi: thêm / dán cookie / xoá được trên giao diện, có test.
 
-### Bước 2 – Phiên Flow + kiểm tra tài khoản
+### Bước 2 – Phiên Flow + kiểm tra tài khoản 🟡 (code xong 03/12/2026 – chờ thử bằng tài khoản thật)
 - Từ cookie: lấy session (`at`, `bl`, `f.sid`, `userPrefix`), tạo / nhớ project Flow, xem credit và loại tài khoản.
 - Nút **Kiểm tra** từng tài khoản / tất cả: báo còn đăng nhập, credit, Pro / Ultra.
 - Xong khi: **thử bằng tài khoản Google thật của bạn** thấy đúng credit như trên Flow.
 
-### Bước 3 – Lớp gọi RPC Flow + phân loại lỗi
+### Bước 3 – Lớp gọi RPC Flow + phân loại lỗi 🟡 (FlowClient + FlowErrors xong cùng bước 2; đối chiếu thêm khi làm bước 6)
 - `FlowRpcClient`: dựng request `batchexecute`, đọc phản hồi nhiều khung, lấy mã lỗi Google.
 - Phân loại lỗi (tài khoản / nội dung / tạm thời / captcha) + câu giải thích tiếng Việt như Vidora.
 - Xong khi: test bằng các file mẫu của Vidora cho kết quả giống Vidora.

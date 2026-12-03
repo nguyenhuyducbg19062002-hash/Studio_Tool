@@ -82,6 +82,32 @@ async function remove(row) {
   await load()
 }
 
+// ---------- kiểm tra trên Google Flow ----------
+const checking = ref(new Set())
+async function check(row) {
+  checking.value = new Set([...checking.value, row.id])
+  try {
+    const d = await api.post(`/veo-accounts/${row.id}/check`, null, { timeout: 180000 })
+    if (d.status === 'ACTIVE') ElMessage.success(`${d.name}: đăng nhập OK, còn ${d.credits ?? '?'} credit`)
+    else ElMessage.warning(`${d.name}: ${d.lastError || 'chưa dùng được'}`)
+    await load()
+  } finally {
+    const s = new Set(checking.value)
+    s.delete(row.id)
+    checking.value = s
+  }
+}
+async function checkAll() {
+  busy.value = 'checkAll'
+  try {
+    rows.value = await api.post('/veo-accounts/check-all', null, { timeout: 600000 })
+    const ok = rows.value.filter((r) => r.status === 'ACTIVE' && !r.disabled).length
+    ElMessage.info(`Đã kiểm tra: ${ok} tài khoản dùng được`)
+  } finally {
+    busy.value = ''
+  }
+}
+
 // ---------- nhập từ Vidora ----------
 const importDialog = ref(false)
 const importPath = ref('D:\\Dev\\VidoraStudio\\VidoraStudio')
@@ -103,9 +129,10 @@ async function doImport() {
     <div class="mb-4 flex flex-wrap items-center justify-between gap-3">
       <p class="hint max-w-3xl">
         Tài khoản Google Flow (Pro / Ultra) dùng tạo video Veo. Cookie lưu riêng trên máy này, không hiện lại trên giao diện.
-        Kiểm tra đăng nhập / credit sẽ có ở bước 2 của kế hoạch.
+        Bấm <b>Kiểm tra</b> để app đăng nhập Google Flow bằng cookie, đọc credit và tạo project Flow cho tài khoản.
       </p>
       <div class="flex gap-2">
+        <el-button :loading="busy === 'checkAll'" :disabled="!rows.length" @click="checkAll">Kiểm tra tất cả</el-button>
         <el-button @click="importDialog = true">Nhập từ Vidora</el-button>
         <el-button type="primary" @click="openAdd"><el-icon><Plus /></el-icon>&nbsp;Thêm tài khoản</el-button>
       </div>
@@ -150,8 +177,9 @@ async function doImport() {
           <div v-if="row.lastError" class="text-xs text-rose-600">{{ row.lastError }}</div>
         </template>
       </el-table-column>
-      <el-table-column width="230" align="right">
+      <el-table-column width="300" align="right">
         <template #default="{ row }">
+          <el-button size="small" text type="primary" :disabled="!row.cookieSet" :loading="checking.has(row.id)" @click="check(row)">Kiểm tra</el-button>
           <el-button size="small" text @click="openEdit(row)">Sửa / cookie</el-button>
           <el-button size="small" text @click="toggle(row)">{{ row.disabled ? 'Bật' : 'Tắt' }}</el-button>
           <el-button size="small" text type="danger" @click="remove(row)">Xoá</el-button>

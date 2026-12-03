@@ -1,0 +1,142 @@
+package ark.service.veo;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import java.io.IOException;
+import java.io.OutputStream;
+import java.net.InetSocketAddress;
+import java.nio.charset.StandardCharsets;
+import java.util.List;
+import java.util.concurrent.CopyOnWriteArrayList;
+
+import org.junit.jupiter.api.AfterAll;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
+
+import com.sun.net.httpserver.HttpExchange;
+import com.sun.net.httpserver.HttpServer;
+
+import ark.dto.VeoAccountDto;
+import ark.dto.VeoAccountRequest;
+import ark.entity.VeoAccount;
+import ark.repository.VeoAccountRepository;
+
+/**
+ * Kiểm tra tài khoản trên một "Google Flow" giả: cookie GOOD mở được phiên (tạo project, đọc credit, Google làm mới cookie);
+ * cookie BAD bị chuyển sang trang đăng nhập → EXPIRED.
+ */
+@SpringBootTest(properties = {
+        "spring.datasource.url=jdbc:h2:mem:flow-session;DB_CLOSE_DELAY=-1",
+        "spring.jpa.hibernate.ddl-auto=create-drop",
+        "app.veo-dir=${java.io.tmpdir}/studio-tool-test-flow"
+})
+class FlowSessionServiceTest {
+    static final HttpServer FLOW;
+    static final List<String> RPCS = new CopyOnWriteArrayList<>();
+    static final List<String> BODIES = new CopyOnWriteArrayList<>();
+
+    static {
+        try {
+            FLOW = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+        } catch (IOException e) {
+            throw new IllegalStateException(e);
+        }
+        FLOW.createContext("/", x -> {
+            String cookie = x.getRequestHeaders().getFirst("Cookie");
+            String path = x.getRequestURI().getPath();
+            if (path.endsWith("/data/batchexecute")) {
+                String rpc = x.getRequestURI().getQuery().replaceAll(".*rpcids=([A-Za-z0-9]+).*", "$1");
+                RPCS.add(rpc);
+                BODIES.add(new String(x.getRequestBody().readAllBytes(), StandardCharsets.UTF_8));
+                String payload = rpc.equals("jHPbke") ? "[\\\"11111111-2222-3333-4444-555555555555\\\"]" : "[730]";
+                String line = "[[\"wrb.fr\",\"" + rpc + "\",\"" + payload + "\",null,null,null,\"generic\"]]";
+                send(x, 200, ")]}'\n\n" + line.length() + "\n" + line + "\n");
+                return;
+            }
+            if (cookie == null || !cookie.contains("SID=GOOD")) {
+                x.getResponseHeaders().add("Location", "https://accounts.google.com/ServiceLogin?continue=flow");
+                send(x, 302, "");
+                return;
+            }
+            x.getResponseHeaders().add("Set-Cookie", "NID=fresh; Path=/; HttpOnly");
+            send(x, 200, "<script>WIZ_global_data = {\"SNlM0e\":\"AT-TOKEN\",\"FdrFJe\":\"-123\",\"cfb2h\":\"boq_labs-ai-sandbox-frontend_20261201.00_p0\"};</script>");
+        });
+        FLOW.start();
+    }
+
+    static void send(HttpExchange x, int status, String body) throws IOException {
+        byte[] b = body.getBytes(StandardCharsets.UTF_8);
+        x.sendResponseHeaders(status, b.length == 0 ? -1 : b.length);
+        if (b.length > 0) try (OutputStream o = x.getResponseBody()) {
+            o.write(b);
+        }
+        x.close();
+    }
+
+    @DynamicPropertySource
+    static void flowUrl(DynamicPropertyRegistry r) {
+        r.add("app.flow-base-url", () -> "http://127.0.0.1:" + FLOW.getAddress().getPort());
+    }
+
+    @AfterAll
+    static void stop() {
+        FLOW.stop(0);
+    }
+
+    @Autowired VeoAccountService accounts;
+    @Autowired FlowSessionService sessions;
+    @Autowired VeoAccountRepository repo;
+    @Autowired VeoCookieStore cookies;
+
+    @BeforeEach
+    void clean() throws Exception {
+        for (VeoAccount a : repo.findAll()) {
+            cookies.delete(a.getId());
+            sessions.forget(a.getId());
+        }
+        repo.deleteAll();
+        RPCS.clear();
+        BODIES.clear();
+    }
+
+    private VeoAccountDto add(String name, String cookie) throws Exception {
+        VeoAccountRequest r = new VeoAccountRequest();
+        r.setName(name);
+        r.setType("PRO");
+        r.setCookie(cookie);
+        return accounts.create(r);
+    }
+
+    @Test
+    void goodCookieOpensSessionCreatesProjectAndReadsCredits() throws Exception {
+        VeoAccountDto a = add("good", "SID=GOOD; HSID=1");
+        VeoAccountDto checked = sessions.check(a.id());
+        assertEquals(VeoAccount.Status.ACTIVE, checked.status());
+        assertEquals(730, checked.credits());
+        assertEquals("11111111-2222-3333-4444-555555555555", checked.projectId());
+        assertNull(checked.lastError());
+        assertEquals(List.of("jHPbke", "nzlxg"), RPCS);
+        assertTrue(BODIES.get(1).contains("at=AT-TOKEN"), BODIES.get(1));
+        assertEquals("SID=GOOD; HSID=1; NID=fresh", cookies.get(a.id())); // cookie Google làm mới được lưu
+
+        // kiểm tra lần hai: đã có project → không tạo project mới
+        RPCS.clear();
+        sessions.check(a.id());
+        assertEquals(List.of("nzlxg"), RPCS);
+    }
+
+    @Test
+    void expiredCookieMarksAccountExpired() throws Exception {
+        VeoAccountDto a = add("old", "SID=BAD");
+        VeoAccountDto checked = sessions.check(a.id());
+        assertEquals(VeoAccount.Status.EXPIRED, checked.status());
+        assertTrue(checked.lastError().startsWith("Cookie hết hạn"), checked.lastError());
+        assertTrue(RPCS.isEmpty());
+    }
+}
