@@ -34,6 +34,7 @@ import lombok.RequiredArgsConstructor;
 @RequiredArgsConstructor
 public class FileController {
     private final FileLibraryService fileLibraryService;
+    private final ark.service.ThumbnailService thumbnails;
 
     @GetMapping
     public PageResponse<GeneratedFileDto> list(@RequestParam(required = false) MediaKind kind,
@@ -81,6 +82,16 @@ public class FileController {
         if (!Files.isRegularFile(p)) return ResponseEntity.notFound().build();
         MediaType type = MediaTypeFactory.getMediaType(f.getName()).orElse(MediaType.APPLICATION_OCTET_STREAM);
         return ResponseEntity.ok().contentType(type).body(new FileSystemResource(p));
+    }
+
+    /** Ảnh thu nhỏ (rộng w px, mặc định 480) cho lưới ảnh – trình duyệt giữ 7 ngày. Không phải ảnh thì trả ảnh gốc. */
+    @GetMapping("/{id}/thumb")
+    public ResponseEntity<Resource> thumb(@PathVariable Long id, @RequestParam(defaultValue = "480") int w) throws Exception {
+        Path p = thumbnails.thumb(id, w);
+        if (p == null) return content(id);
+        return ResponseEntity.ok().contentType(MediaType.IMAGE_JPEG)
+                .cacheControl(org.springframework.http.CacheControl.maxAge(java.time.Duration.ofDays(7)).cachePrivate())
+                .body(new FileSystemResource(p));
     }
 
     @DeleteMapping("/{id}")

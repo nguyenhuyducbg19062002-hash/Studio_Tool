@@ -66,7 +66,7 @@ function confirm() {
           :class="selected.has(f.id) ? 'ring-indigo-500' : 'ring-transparent'"
           @click="toggle(f)"
         >
-          <img v-if="f.kind === 'IMAGE'" :src="f.url" loading="lazy" class="aspect-square w-full object-cover" />
+          <img v-if="f.kind === 'IMAGE'" :src="f.thumbUrl || f.url" loading="lazy" decoding="async" class="aspect-square w-full object-cover" />
           <video v-else-if="f.kind === 'VIDEO'" :src="f.url" preload="metadata" muted class="aspect-square w-full object-cover" />
           <div v-else class="grid aspect-square place-items-center"><el-icon :size="32"><Headset /></el-icon></div>
           <div class="truncate px-2 py-1.5 text-[11px]">{{ f.name }}</div>

@@ -20,7 +20,7 @@ function resize() {
   canvas.value.width = w * dpr
   canvas.value.height = h * dpr
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
-  const n = Math.round(Math.min(160, (w * h) / 9000))
+  const n = Math.round(Math.min(90, (w * h) / 14000))
   flakes = Array.from({ length: n }, () => flake(true))
 }
 
@@ -47,16 +47,20 @@ function draw() {
   }
 }
 
-function step() {
+let last = 0
+/** 30 khung hình / giây (đủ mượt cho tuyết, nhẹ máy hơn 60). */
+function step(t) {
+  raf = requestAnimationFrame(step)
+  if (t - last < 33) return
+  last = t
   for (let i = 0; i < flakes.length; i++) {
     const f = flakes[i]
-    f.sway += f.swaySpeed
-    f.y += f.vy
-    f.x += Math.sin(f.sway) * 0.45
+    f.sway += f.swaySpeed * 2
+    f.y += f.vy * 2
+    f.x += Math.sin(f.sway) * 0.9
     if (f.y > h + 8 || f.x < -10 || f.x > w + 10) flakes[i] = flake(false)
   }
   draw()
-  raf = requestAnimationFrame(step)
 }
 
 function onVisibility() {

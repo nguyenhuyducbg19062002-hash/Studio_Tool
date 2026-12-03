@@ -12,7 +12,9 @@ public record GeneratedFileDto(Long id, String name, String path, MediaKind kind
                                Instant createdAt, String model, String prompt, String taskId,
                                String assetId, String assetStatus, String assetError, boolean sourceUrlValid,
                                /** Dự án sở hữu (null = không thuộc dự án nào). */
-                               Long projectId) {
+                               Long projectId,
+                               /** Ảnh thu nhỏ cho lưới ảnh (null nếu không phải ảnh). */
+                               String thumbUrl) {
     public static GeneratedFileDto from(GeneratedFile f, Long size) {
         return GeneratedFileDto.builder()
                 .id(f.getId())
@@ -30,6 +32,8 @@ public record GeneratedFileDto(Long id, String name, String path, MediaKind kind
                 .assetError(f.getAssetError())
                 .sourceUrlValid(f.isSourceUrlValid())
                 .projectId(f.getProjectId())
+                .thumbUrl(f.getKind() == MediaKind.IMAGE ? "/api/v1/files/" + f.getId() + "/thumb?t="
+                        + (f.getCreatedAt() == null ? 0 : f.getCreatedAt().toEpochMilli()) : null)
                 .build();
     }
 }

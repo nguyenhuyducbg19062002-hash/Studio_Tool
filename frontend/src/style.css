@@ -72,14 +72,12 @@ html.christmas {
   --el-color-primary-dark-2: #047857;
 }
 .christmas aside {
-  background: rgb(255 252 247 / 0.88) !important;
+  background: rgb(255 252 247 / 0.96) !important;
   border-color: rgb(16 185 129 / 0.25) !important;
-  backdrop-filter: blur(12px);
 }
 /* Khung nội dung: màu kem sáng, viền xanh lá nhạt */
 .christmas .card {
   background: rgb(255 253 249 / 0.97);
-  backdrop-filter: blur(8px);
   box-shadow: 0 0 0 1px rgb(110 231 183 / 0.55), 0 12px 32px rgb(60 0 8 / 0.28);
 }
 .christmas .el-table,

@@ -61,7 +61,7 @@ async function remove(f) {
       <div class="relative aspect-[4/3] bg-zinc-900">
         <el-image
           v-if="f.kind === 'IMAGE'"
-          :src="f.url"
+          :src="f.thumbUrl || f.url"
           fit="contain"
           class="h-full w-full"
           :preview-src-list="imageUrls"

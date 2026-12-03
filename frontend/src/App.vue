@@ -39,7 +39,7 @@ onMounted(() => {
   <div class="flex h-full">
     <ChristmasSnow v-if="ui.christmas" />
     <!-- Sidebar -->
-    <aside class="flex w-60 shrink-0 flex-col border-r border-slate-200/70 bg-white/80 backdrop-blur dark:border-zinc-800 dark:bg-zinc-950/60">
+    <aside class="flex w-60 shrink-0 flex-col border-r border-slate-200/70 bg-white/95 dark:border-zinc-800 dark:bg-zinc-950/60">
       <div class="flex items-center gap-3 px-5 py-5">
         <div
           class="relative grid h-9 w-9 place-items-center rounded-xl text-white shadow-md"

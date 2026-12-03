@@ -464,21 +464,38 @@ const progress = computed(() => {
 // ---------- tải dữ liệu + tự làm mới ----------
 
 let timer = null
-async function refresh(all = true) {
+/** Lần tải nặng gần nhất (danh sách cảnh + thông số clip – ít khi đổi). */
+let heavyAt = 0
+/**
+ * Tải lại dữ liệu. all = true (sau thao tác của người dùng): tải hết. Tự làm mới định kỳ (light): chỉ dự án + trang clip
+ * đang xem (+ ảnh khi đang ở tab ảnh / đang tạo ảnh); cảnh + thông số clip 60 giây mới tải lại một lần.
+ */
+async function refresh(all = true, light = false) {
   await projects.run()
   if (!currentId.value && projects.data.value?.length) currentId.value = projects.data.value[0].id
   if (currentId.value && !project.value) currentId.value = projects.data.value?.[0]?.id || null
   const imgs = project.value?.imagesPending > 0
   if (currentId.value && all) {
-    await Promise.all([clips.run(), scenes.run(), specs.run(), tab.value === 'refs' || imgs ? refs.run() : Promise.resolve()])
+    const heavy = !light || Date.now() - heavyAt > 60000
+    if (heavy) heavyAt = Date.now()
+    await Promise.all([
+      tab.value === 'clips' || !light ? clips.run() : Promise.resolve(),
+      heavy ? scenes.run() : Promise.resolve(),
+      heavy ? specs.run() : Promise.resolve(),
+      tab.value === 'refs' || (imgs && !light) ? refs.run() : Promise.resolve()
+    ])
   }
 }
 async function tick() {
   clearTimeout(timer)
-  await refresh()
+  // cửa sổ app đang ẩn / thu nhỏ: không hỏi server, hỏi lại khi hiện ra
+  if (document.visibilityState !== 'hidden') await refresh(true, true)
   const live = project.value?.status === 'RUNNING' || project.value?.counts?.GENERATING > 0 || project.value?.imagesPending > 0
   timer = setTimeout(tick, live ? 4000 : 15000)
 }
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'visible' && timer) tick()
+})
 onActivated(() => {
   models.ensure()
   if (!appSettings.settings) appSettings.load()
@@ -504,7 +521,7 @@ watch(currentId, () => {
 watch(project, (p, old) => {
   if (p && (!old || old.id !== p.id)) Object.assign(settings, pick(p))
 })
-watch(tab, (t) => t === 'refs' && currentId.value && refs.run())
+watch(tab, (t) => currentId.value && (t === 'refs' ? refs.run() : t === 'clips' ? clips.run() : null))
 watch(filter, () => {
   query.page = 1
   clips.run()
@@ -1674,16 +1691,16 @@ function downloadZip(what) {
                   <div class="relative aspect-video bg-slate-100 dark:bg-zinc-800">
                     <el-image
                       v-if="r.pendingFile"
-                      :src="r.pendingFile.url"
+                      :src="r.pendingFile.thumbUrl || r.pendingFile.url"
                       :preview-src-list="r.file ? [r.pendingFile.url, r.file.url] : [r.pendingFile.url]"
                       preview-teleported
                       fit="cover"
                       class="h-full w-full"
                     />
-                    <img v-else-if="r.file" :src="r.file.url" loading="lazy" class="h-full w-full object-cover" />
+                    <img v-else-if="r.file" :src="r.file.thumbUrl || r.file.url" loading="lazy" decoding="async" class="h-full w-full object-cover" />
                     <div v-else class="grid h-full place-items-center text-sm text-rose-500"><span><el-icon><Picture /></el-icon> Chưa có ảnh</span></div>
                     <div v-if="r.pendingFile && r.file" class="absolute bottom-2 right-2 overflow-hidden rounded-md ring-2 ring-white/90 dark:ring-zinc-900/90" title="Ảnh hiện tại (sẽ chuyển vào _cu/ khi duyệt ảnh mới)">
-                      <img :src="r.file.url" loading="lazy" class="h-12 w-20 object-cover" />
+                      <img :src="r.file.thumbUrl || r.file.url" loading="lazy" decoding="async" class="h-12 w-20 object-cover" />
                       <span class="absolute inset-x-0 bottom-0 bg-black/55 text-center text-[10px] text-white">ảnh cũ</span>
                     </div>
                     <span class="absolute left-2 top-2 rounded-full bg-white/90 px-2 py-0.5 text-[11px] font-medium text-slate-600 dark:bg-zinc-900/90 dark:text-zinc-300">{{ KIND[r.kind] }} · {{ r.usedBy }} clip</span>
@@ -1702,7 +1719,7 @@ function downloadZip(what) {
                     </div>
                     <div v-if="r.identityCode" class="text-[11px] text-indigo-600 dark:text-indigo-400">👤 Mặt theo ảnh chính {{ r.identityCode }}</div>
                     <div v-else-if="r.faceFile" class="flex items-center gap-2 rounded-md bg-amber-50 px-2 py-1 text-[11px] text-amber-800 dark:bg-amber-500/10 dark:text-amber-300">
-                      <a :href="r.faceFile.url" target="_blank" title="Ảnh mặt tham chiếu"><img :src="r.faceFile.url" class="h-9 w-9 rounded object-cover ring-1 ring-amber-200" alt=""></a>
+                      <a :href="r.faceFile.url" target="_blank" title="Ảnh mặt tham chiếu"><img :src="r.faceFile.thumbUrl || r.faceFile.url" loading="lazy" class="h-9 w-9 rounded object-cover ring-1 ring-amber-200" alt=""></a>
                       <span class="flex-1">🙂 Ảnh mặt tham chiếu<template v-if="variantsOf(r.code).length"> · {{ variantsOf(r.code).length }} trang phục lấy mặt từ ảnh này</template></span>
                       <el-upload :show-file-list="false" accept="image/png,image/jpeg,image/webp" :auto-upload="false" :on-change="(f) => uploadFace(r, f.raw)">
                         <a class="cursor-pointer underline">Đổi</a>
