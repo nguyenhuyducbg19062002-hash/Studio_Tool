@@ -20,6 +20,6 @@ public record ScriptProjectDto(Long id, String name, String sourceFile, String f
                                String provider, String botsdModel, String botsdResolution, String botsdRealPerson,
                                String api888Model,
                                /** Nền tảng SEEDANCE / VEO, model + tài khoản Veo, tự chuyển sang Seedance khi Veo lỗi. */
-                               String engine, String veoModel, String veoAccounts, boolean veoFallback, int fallbackClips,
+                               String engine, String veoModel, String veoAccounts, boolean veoFallback, int fallbackClips, String veoImageModel,
                                /** Dự án theo thư mục: đường dẫn + file Excel đang dùng (null = dự án nhập Excel kiểu cũ). */
                                String rootDir, String sceneFile, String refFile, String voiceFile, java.time.Instant lastOpenedAt) {}

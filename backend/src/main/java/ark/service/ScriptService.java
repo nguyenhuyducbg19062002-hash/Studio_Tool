@@ -138,6 +138,7 @@ public class ScriptService {
             p.setVeoAccounts(a.isEmpty() ? null : a);
         }
         if (req.getVeoFallback() != null) p.setVeoFallback(req.getVeoFallback());
+        if (req.getVeoImageModel() != null) p.setVeoImageModel(req.getVeoImageModel());
         // Seedance là nguồn chính, hoặc nguồn dự phòng khi Veo lỗi → kiểm tra ràng buộc của nguồn Seedance
         if (!p.isVeo() || p.isVeoFallback()) {
             if (p.isBotsd()) checkBotsd(p);
@@ -614,8 +615,14 @@ public class ScriptService {
      */
     @Transactional
     public List<ScriptReferenceDto> generateReferences(Long id, List<String> codes, boolean overwrite) {
-        if (config.apiKey().isEmpty()) throw new IllegalStateException("Chưa có API key – nhập trong trang Cài đặt trước");
-        project(id);
+        ScriptProject proj = project(id);
+        if (proj.isVeo()) { // dự án Veo: ảnh tạo bằng Banana trên Google Flow
+            if (veoPool.candidates(proj.getVeoAccounts(), ark.service.veo.VeoModels.model(ark.service.veo.VeoModels.DEFAULT_MODEL)).isEmpty()) {
+                throw new IllegalStateException("Dự án Veo tạo ảnh tham chiếu bằng Google Flow – chưa có tài khoản Google dùng được (trang Veo)");
+            }
+        } else if (config.apiKey().isEmpty()) {
+            throw new IllegalStateException("Chưa có API key – nhập trong trang Cài đặt trước");
+        }
         Set<String> used = clips.findByProjectIdOrderBySeq(id).stream().flatMap(c -> c.refList().stream()).collect(Collectors.toSet());
         Set<String> wanted = codes == null || codes.isEmpty() ? null : Set.copyOf(codes);
         int n = 0;
@@ -864,6 +871,7 @@ public class ScriptService {
                 .botsdRealPerson(p.getBotsdRealPerson()).api888Model(p.getApi888Model())
                 .engine(p.getEngine()).veoModel(p.getVeoModel()).veoAccounts(p.getVeoAccounts()).veoFallback(p.isVeoFallback())
                 .fallbackClips((int) all.stream().filter(c -> "SEEDANCE".equals(c.getEngine())).count())
+                .veoImageModel(p.getVeoImageModel())
                 .rootDir(p.getRootDir()).sceneFile(p.getSceneFile()).refFile(p.getRefFile()).voiceFile(p.getVoiceFile())
                 .lastOpenedAt(p.getLastOpenedAt())
                 .selectedPending((int) all.stream().filter(c -> c.isRunSelected() && (c.getStatus() == ScriptClip.Status.PENDING

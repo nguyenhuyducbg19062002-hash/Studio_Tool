@@ -66,6 +66,9 @@ public class ScriptProjectUpdateRequest {
     @Size(max = 1000, message = "Danh sách tài khoản Veo quá dài")
     private String veoAccounts;
 
+    @Pattern(regexp = "banana-2\\.1|banana-pro|banana-2-lite", message = "Model ảnh Google Flow không hợp lệ")
+    private String veoImageModel;
+
     /** Veo lỗi thì tự chuyển clip sang Seedance. */
     private Boolean veoFallback;
 

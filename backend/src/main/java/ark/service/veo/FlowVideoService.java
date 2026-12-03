@@ -22,6 +22,7 @@ import org.springframework.stereotype.Service;
 
 import ark.entity.VeoUpload;
 import ark.integration.byteplus.Json;
+import ark.integration.flow.FlowErrors;
 import ark.integration.flow.FlowException;
 import ark.integration.flow.FlowImages;
 import ark.integration.flow.FlowSession;
@@ -118,6 +119,36 @@ public class FlowVideoService {
             Thread.sleep(POLL_MS);
         }
         throw new FlowException("FLOW_BUSY_TIMEOUT", 0, "Quá " + MAX_WAIT_MS / 60_000 + " phút mà video chưa xong");
+    }
+
+    /**
+     * Tạo một ảnh Banana trên Flow (ảnh tham chiếu cho dự án Veo). refs = ảnh tham chiếu trên máy (vd ảnh gốc khuôn mặt).
+     *
+     * @return link ảnh (flow-content.google/image/…)
+     */
+    public String generateImage(Long accountId, String prompt, String modelId, String ratio, List<Path> refs, Consumer<String> say)
+            throws Exception {
+        List<String> ids = new ArrayList<>();
+        for (Path p : refs) {
+            say.accept("Tải ảnh tham chiếu lên Flow…");
+            ids.add(uploadImage(accountId, p));
+        }
+        var model = ark.integration.flow.FlowImageRequests.model(modelId);
+        String project = sessions.session(accountId).projectId();
+        long seed = System.currentTimeMillis() % 1_000_000_000L;
+        String u1 = UUID.randomUUID().toString().toUpperCase(Locale.ROOT), u2 = UUID.randomUUID().toString().toUpperCase(Locale.ROOT);
+        String batch = UUID.randomUUID().toString().toUpperCase(Locale.ROOT);
+        say.accept("Tạo ảnh bằng " + model.name() + " trên Google Flow…");
+        Object res = submit(accountId, ark.integration.flow.FlowImageRequests.RPC_IMAGE, FlowCaptchaService.ACTION_IMAGE,
+                token -> Json.write(ark.integration.flow.FlowImageRequests.image(prompt, model, "medium",
+                        ark.integration.flow.FlowImageRequests.aspect(ratio), ids, seed, u1, u2, project, token, batch)));
+        String url = ark.integration.flow.FlowImageRequests.imageUrl(res);
+        if (url == null) {
+            String code = FlowErrors.publicCode(String.valueOf(res));
+            throw new FlowException(code != null ? code : "NO_IMAGE", 0, "Google Flow không trả về ảnh (bị từ chối hoặc phản hồi trống)"
+                    + (code != null ? ": " + code : ""));
+        }
+        return url;
     }
 
     /** Tải ảnh lên project Flow của tài khoản; cùng nội dung ảnh thì dùng lại mediaId cũ. */

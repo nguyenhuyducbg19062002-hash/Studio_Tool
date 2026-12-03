@@ -65,6 +65,7 @@ public class ScriptImageRunner {
     private final ScriptReferenceRepository references;
     private final FileLibraryService fileLibrary;
     private final ScriptRunner videoRunner;
+    private final ark.service.veo.VeoImageMaker veoImages;
 
     private final ExecutorService pool = Executors.newCachedThreadPool(); // giới hạn bằng "song song" của dự án
     /** refId → projectId đang tạo trong tiến trình này. */
@@ -142,6 +143,10 @@ public class ScriptImageRunner {
             if (r.getImagePrompt() == null || r.getImagePrompt().isBlank()) {
                 throw new IllegalArgumentException("Chưa có prompt ảnh cho mã " + r.getCode());
             }
+            if (project.isVeo()) { // dự án Veo: ảnh tham chiếu tạo bằng Banana trên Google Flow
+                makeWithFlow(r, project, say);
+                return;
+            }
             ImageGenerator.Params p = new ImageGenerator.Params();
             p.model = model(project);
             p.prompt = r.getImagePrompt();
@@ -195,6 +200,47 @@ public class ScriptImageRunner {
             active.remove(refId);
             lastLog.remove(refId);
         }
+    }
+
+    /** Tạo ảnh tham chiếu bằng Google Flow (Banana) cho dự án Veo rồi đưa vào mục chờ duyệt như ảnh Seedream. */
+    private void makeWithFlow(ScriptReference r, ScriptProject project, Consumer<String> say) throws Exception {
+        Long refId = r.getId();
+        List<Path> refs = new ArrayList<>();
+        if (r.getIdentityCode() != null) {
+            Path face = identityFile(r.getProjectId(), r.getIdentityCode());
+            if (face != null) refs.add(face);
+            else say.accept("Ảnh gốc " + r.getIdentityCode() + " chưa có – tạo không kèm tham chiếu khuôn mặt");
+        }
+        Path target = unique(pendingDir(project), r.getCode() + "_" + java.time.LocalDateTime.now().format(STAMP), "jpg");
+        veoImages.make(project, r.getImagePrompt(), refs, target, say);
+        GeneratedFile f = fileLibrary.recordFor(project.getId(), new SavedOutput(target, null),
+                ark.service.veo.VeoImageMaker.modelLabel(project), r.getImagePrompt(), null);
+        Long oldPending = r.getPendingFileId();
+        update(refId, x -> {
+            x.setPendingFileId(f.getId());
+            x.setImageStatus(ImageStatus.REVIEW);
+            x.setImageError(null);
+        });
+        if (oldPending != null && !oldPending.equals(f.getId())) deleteFileQuietly(oldPending);
+        say.accept("Đã tạo ảnh " + target.getFileName() + " – chờ duyệt");
+        if (project.isAutoApproveImages()) {
+            try {
+                approve(refId);
+            } catch (Exception ex) {
+                String why = GlobalExceptionHandler.describe(ex);
+                update(refId, x -> {
+                    if (x.getImageError() == null) x.setImageError("Tự duyệt lỗi – bấm Duyệt lại: " + why);
+                });
+            }
+        }
+    }
+
+    /** File ảnh của mã gốc trên máy (cho Flow – cần file, không dùng URL). */
+    private Path identityFile(Long projectId, String code) {
+        ScriptReference base = references.findByProjectIdAndCode(projectId, code).orElse(null);
+        if (base == null || base.getFileId() == null) return null;
+        Path path = fileLibrary.pathOf(fileLibrary.get(base.getFileId())).toAbsolutePath();
+        return Files.isRegularFile(path) ? path : null;
     }
 
     // ---------- duyệt ảnh ----------
@@ -376,6 +422,17 @@ public class ScriptImageRunner {
         if (e instanceof InterruptedException) {
             Thread.currentThread().interrupt();
             update(refId, x -> x.setImageStatus(ImageStatus.PENDING));
+            return;
+        }
+        if (e instanceof ark.service.veo.VeoGaveUp) { // hết tài khoản Google
+            fail(refId, msg);
+            return;
+        }
+        if (e instanceof ark.integration.flow.FlowException fe) {
+            ark.integration.flow.FlowErrors.Explanation x = ark.integration.flow.FlowErrors.explain(fe);
+            String why = "Google Flow: " + x.title() + (x.hint().isEmpty() ? "" : " – " + x.hint()) + " (" + fe.getMessage() + ")";
+            if (fe.retryable()) retryOrFail(refId, max, why);
+            else fail(refId, why);
             return;
         }
         if (e instanceof ArkException ae) {

@@ -57,7 +57,7 @@ const redoDone = ref(false)
 const importing = ref(false)
 const importResult = ref(null)
 const busy = ref('')
-const settings = reactive({ model: '', resolution: '', ratio: '16:9', generateAudio: true, maxParallel: 3, maxAttempts: 3, imageModel: '', imageSize: '', promptModel: '', autoApproveImages: false, refSaveMode: 'PROJECT', refSaveDir: '', provider: 'BYTEPLUS', botsdModel: 'sd25', botsdResolution: 'original', botsdRealPerson: 'OFF', api888Model: 'seedance2.0-933-c5-fast', engine: 'SEEDANCE', veoModel: 'veo_3_lite', veoAccounts: [], veoFallback: true })
+const settings = reactive({ model: '', resolution: '', ratio: '16:9', generateAudio: true, maxParallel: 3, maxAttempts: 3, imageModel: '', imageSize: '', promptModel: '', autoApproveImages: false, refSaveMode: 'PROJECT', refSaveDir: '', provider: 'BYTEPLUS', botsdModel: 'sd25', botsdResolution: 'original', botsdRealPerson: 'OFF', api888Model: 'seedance2.0-933-c5-fast', engine: 'SEEDANCE', veoModel: 'veo_3_lite', veoAccounts: [], veoFallback: true, veoImageModel: 'banana-2.1' })
 const settingsErrors = ref({})
 /** Veo + dự phòng Seedance: phần cài đặt Seedance dự phòng thu gọn, bấm mới mở. */
 const fallbackOpen = ref(false)
@@ -110,6 +110,12 @@ const PROVIDER_LABEL = { BYTEPLUS: 'BytePlus', BOTSD: 'BOTSD', API888: '888API' 
 /** Nơi task của clip đã được gửi (theo tiền tố mã task). */
 const taskSource = (t) => (!t ? null : t.startsWith('veo:') ? 'Veo' : t.startsWith('botsd:') ? 'BOTSD' : t.startsWith('888:') ? '888API' : 'BytePlus')
 
+/** Model ảnh Banana trên Google Flow (dự án Veo). */
+const FLOW_IMAGE_MODELS = [
+  { id: 'banana-2.1', name: 'Banana 2.1', note: 'mới nhất' },
+  { id: 'banana-pro', name: 'Banana Pro', note: 'chất lượng cao' },
+  { id: 'banana-2-lite', name: 'Banana 2 Lite', note: 'nhanh' }
+]
 const ALL_RATIOS = ['16:9', '9:16', '1:1', '4:3', '3:4', '21:9']
 const BOTSD_SECONDS = { sd20: [5, 10, 15], sd25: [5, 10, 15, 30], sd25hd: [5, 10, 15, 30], muse: [5, 10] }
 const BOTSD_MAX_IMAGES = { sd20: 30, sd25: 30, sd25hd: 30, muse: 1 }
@@ -473,7 +479,8 @@ function pick(p) {
     provider: p.provider || 'BYTEPLUS', botsdModel: p.botsdModel || 'sd25', botsdResolution: p.botsdResolution || 'original',
     botsdRealPerson: p.botsdRealPerson || 'OFF', api888Model: p.api888Model || 'seedance2.0-933-c5-fast',
     engine: p.engine || 'SEEDANCE', veoModel: p.veoModel || 'veo_3_lite',
-    veoAccounts: p.veoAccounts ? p.veoAccounts.split(',').map((s) => s.trim()).filter(Boolean) : [], veoFallback: p.veoFallback !== false
+    veoAccounts: p.veoAccounts ? p.veoAccounts.split(',').map((s) => s.trim()).filter(Boolean) : [], veoFallback: p.veoFallback !== false,
+    veoImageModel: p.veoImageModel || 'banana-2.1'
   }
 }
 watch(
@@ -1207,18 +1214,32 @@ function downloadZip(what) {
                 </div>
               </div>
               <div class="mt-4 grid gap-4 sm:grid-cols-3 lg:grid-cols-6">
-                <div class="sm:col-span-2">
-                  <label class="field-label">Model tạo ảnh tham chiếu</label>
-                  <el-select v-model="settings.imageModel" class="w-full">
-                    <el-option v-for="m in models.image" :key="m.id" :label="m.name" :value="m.id" />
-                  </el-select>
-                </div>
-                <div>
-                  <label class="field-label">Kích thước ảnh</label>
-                  <el-select v-model="settings.imageSize" class="w-full">
-                    <el-option v-for="x in imageModel?.sizes || []" :key="x" :label="x" :value="x" />
-                  </el-select>
-                </div>
+                <!-- Ảnh tham chiếu: dự án Veo tạo bằng Google Flow (Banana, tài khoản Google); Seedance bằng Seedream (API key BytePlus) -->
+                <template v-if="settings.engine === 'VEO'">
+                  <div class="sm:col-span-2">
+                    <label class="field-label">Tạo ảnh tham chiếu – Google Flow</label>
+                    <el-select v-model="settings.veoImageModel" class="w-full">
+                      <el-option v-for="m in FLOW_IMAGE_MODELS" :key="m.id" :label="m.name" :value="m.id">
+                        <span>{{ m.name }}</span><span class="hint ml-2">{{ m.note }}</span>
+                      </el-option>
+                    </el-select>
+                  </div>
+                  <p class="hint self-end pb-1.5 sm:col-span-4">Dùng tài khoản Google của dự án (trang Veo), tỉ lệ ảnh theo tỉ lệ video – không cần API key BytePlus.</p>
+                </template>
+                <template v-else>
+                  <div class="sm:col-span-2">
+                    <label class="field-label">Tạo ảnh tham chiếu – Seedream (BytePlus)</label>
+                    <el-select v-model="settings.imageModel" class="w-full">
+                      <el-option v-for="m in models.image" :key="m.id" :label="m.name" :value="m.id" />
+                    </el-select>
+                  </div>
+                  <div>
+                    <label class="field-label">Kích thước ảnh</label>
+                    <el-select v-model="settings.imageSize" class="w-full">
+                      <el-option v-for="x in imageModel?.sizes || []" :key="x" :label="x" :value="x" />
+                    </el-select>
+                  </div>
+                </template>
               </div>
               <div class="mt-4 grid gap-4 sm:grid-cols-3 lg:grid-cols-6">
                 <div class="sm:col-span-2">

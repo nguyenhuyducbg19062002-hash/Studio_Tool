@@ -36,6 +36,23 @@ class FlowVideoRequestsTest {
     }
 
     @Test
+    void bananaImagePayloadsMatchCapturedRequests() throws Exception {
+        Map<?, ?> f = fixture("flowModelFixtures.json");
+        // BELUGA2/3/4 = Banana 2.1 với mức suy nghĩ thấp / vừa / cao (prompt cat / dog / snake), ảnh dọc (2), seed 123
+        String[][] cases = {{"BELUGA2", "banana-2.1", "low", "cat"}, {"BELUGA3", "banana-2.1", "medium", "dog"},
+                {"BELUGA4", "banana-2.1", "high", "snake"}, {"GEM_PIX_2", "banana-pro", null, "cat"}, {"HARBOR_SEAL", "banana-2-lite", null, "dog"}};
+        for (String[] c : cases) {
+            Object built = FlowImageRequests.image(c[3], FlowImageRequests.model(c[1]), c[2], 2, List.of(), 123, "request", "workflow",
+                    "project", "captcha", "batch");
+            assertEquals(Json.write(f.get(c[0])), Json.write(built), c[0]);
+        }
+        assertEquals(1, FlowImageRequests.aspect("1:1"));
+        assertEquals(3, FlowImageRequests.aspect("16:9"));
+        assertEquals("https://flow-content.google/image/ab-12?x=1",
+                FlowImageRequests.imageUrl(Json.parse("[[\"https://flow-content.google/image/ab-12?x\u003d1\"]]")));
+    }
+
+    @Test
     void modelKeys() {
         assertEquals("veo_3_1_r2v_lite", FlowVideoRequests.modelKey("veo_3_lite", true, 8));
         assertEquals("veo_3_1_t2v_lite", FlowVideoRequests.modelKey("veo_3_lite", false, 8));

@@ -89,6 +89,7 @@ class VeoFallbackTest {
                 case "maseQ" -> "[[\\\"img-media-1\\\"]]";
                 case "YhhmEf", "MZZa6b" -> null;
                 case "as29s" -> "[[\\\"https://flow-content.google/video/vid-1?sig\\\\u003dx\\\"]]";
+                case "ogiZ0b" -> "[null,[[\\\"https://flow-content.google/image/0123abcd-1111-2222-3333-444455556666\\\"]]]";
                 default -> "[]";
             };
             if (payload == null) {
@@ -274,6 +275,36 @@ class VeoFallbackTest {
     void noUsableAccountFallsBack() throws Exception {
         ScriptClip c = runOne(true, null, x -> "SEEDANCE".equals(x.getEngine()));
         assertTrue(c.getFallbackReason().startsWith("Chưa có tài khoản Google Flow"), c.getFallbackReason());
+    }
+
+    @Test
+    void veoProjectMakesReferenceImagesWithFlow() throws Exception {
+        account("acc-A", "PRO", "SID=A");
+        ScriptProject p = new ScriptProject();
+        p.setName("Veo ảnh");
+        p.setFolder("veo-img-" + System.nanoTime());
+        p.setModel("dreamina-seedance-2-0-260128");
+        p.setResolution("720p");
+        p.setRatio("9:16");
+        p.setEngine("VEO");
+        p = projects.save(p);
+        ScriptReference r = new ScriptReference();
+        r.setProjectId(p.getId());
+        r.setCode("CHAR-9");
+        r.setKind(ScriptReference.Kind.CHARACTER);
+        r.setImagePrompt("portrait of a young woman, studio light");
+        r.setImageStatus(ScriptReference.ImageStatus.PENDING);
+        r = references.save(r);
+        for (int i = 0; i < 60; i++) {
+            ScriptReference now = references.findById(r.getId()).orElseThrow();
+            if (now.getImageStatus() == ScriptReference.ImageStatus.REVIEW || now.getImageStatus() == ScriptReference.ImageStatus.FAILED) break;
+            Thread.sleep(500);
+        }
+        ScriptReference done = references.findById(r.getId()).orElseThrow();
+        assertEquals(ScriptReference.ImageStatus.REVIEW, done.getImageStatus(), done.getImageError());
+        assertNotNull(done.getPendingFileId());
+        assertTrue(CALLS.contains("A:ogiZ0b+captcha"), CALLS.toString());
+        assertEquals("flow-banana-2.1", fileLibrary.get(done.getPendingFileId()).getModel());
     }
 
     @Test

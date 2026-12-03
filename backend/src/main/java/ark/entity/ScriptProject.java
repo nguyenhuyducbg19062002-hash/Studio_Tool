@@ -202,6 +202,14 @@ public class ScriptProject {
     @Column(length = 1000)
     private String veoAccounts;
 
+    /** Model ảnh Banana trên Google Flow tạo ảnh tham chiếu cho dự án Veo: banana-2.1, banana-pro, banana-2-lite. null = banana-2.1. */
+    @Column(length = 30)
+    private String veoImageModel;
+
+    public String getVeoImageModel() {
+        return veoImageModel == null || veoImageModel.isBlank() ? ark.integration.flow.FlowImageRequests.DEFAULT_MODEL : veoImageModel;
+    }
+
     /** Veo không làm được clip → tự chuyển clip đó sang Seedance (nguồn = provider). null = bật. */
     private Boolean veoFallback;
 

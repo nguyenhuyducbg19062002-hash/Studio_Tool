@@ -86,6 +86,7 @@ public final class ProjectArkDir {
         s.put("veoModel", p.getVeoModel());
         s.put("veoAccounts", p.getVeoAccounts());
         s.put("veoFallback", p.isVeoFallback());
+        s.put("veoImageModel", p.getVeoImageModel());
         s.put("imageModel", p.getImageModel());
         s.put("imageSize", p.getImageSize());
         s.put("promptModel", p.getPromptModel());
@@ -113,6 +114,7 @@ public final class ProjectArkDir {
         r.setVeoModel(str(m.get("veoModel")));
         r.setVeoAccounts(str(m.get("veoAccounts")));
         r.setVeoFallback(bool(m.get("veoFallback")));
+        r.setVeoImageModel(str(m.get("veoImageModel")));
         r.setImageModel(str(m.get("imageModel")));
         r.setImageSize(str(m.get("imageSize")));
         r.setPromptModel(str(m.get("promptModel")));
