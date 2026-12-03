@@ -227,7 +227,7 @@ async function doImport() {
       </el-table-column>
     </el-table>
 
-    <el-dialog v-model="dialog" :title="editing ? 'Sửa tài khoản ' + editing.name : 'Thêm tài khoản Google Flow'" width="560px">
+    <el-dialog v-model="dialog" append-to-body :title="editing ? 'Sửa tài khoản ' + editing.name : 'Thêm tài khoản Google Flow'" width="560px">
       <div class="space-y-4">
         <div class="grid gap-4 sm:grid-cols-3">
           <div class="sm:col-span-2">
@@ -262,7 +262,7 @@ async function doImport() {
       </template>
     </el-dialog>
 
-    <el-dialog v-model="importDialog" title="Nhập tài khoản từ Vidora Studio" width="560px" @closed="importResult = null">
+    <el-dialog v-model="importDialog" append-to-body title="Nhập tài khoản từ Vidora Studio" width="560px" @closed="importResult = null">
       <label class="field-label">Thư mục Vidora Studio hoặc file accounts.json</label>
       <el-input v-model="importPath" placeholder="vd D:\Dev\VidoraStudio\VidoraStudio" />
       <p class="hint mt-1">App đọc data\default_user\accounts.json: tên, loại Pro / Ultra, cookie. Tài khoản trùng tên được cập nhật cookie / loại.</p>

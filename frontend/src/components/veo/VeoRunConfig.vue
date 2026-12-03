@@ -59,13 +59,10 @@ const accountOptions = computed(() => veo.accountsFor(s.veoModel))
         Veo: ảnh tham chiếu gửi thẳng từ máy (app tự tải lên đúng tài khoản nhận clip), video 720p.
         {{ model ? model.name + ': ' + model.note + '.' : '' }}
         App tự chia clip cho các tài khoản rảnh; tài khoản hết phiên / hết credit / hết lượt ngày bị loại tạm và clip chuyển sang tài khoản khác.
-        <template v-if="s.veoFallback">Clip Veo không làm được (nội dung bị chặn, hết lượt thử, hết tài khoản, quá số ảnh…) được chạy lại bằng Seedance – cấu hình Seedance bên dưới dùng cho các clip đó.</template>
+        <template v-if="s.veoFallback">Clip Veo không làm được (nội dung bị chặn, hết lượt thử, hết tài khoản, quá số ảnh…) được chạy lại bằng Seedance – cấu hình ở mục “Seedance dự phòng” bên dưới dùng cho các clip đó.</template>
         <template v-else>Tắt chuyển Seedance: clip Veo lỗi sẽ báo lỗi; lỗi tài khoản thì dự án tạm dừng.</template>
         Bấm “Làm lại” một clip đã chuyển thì clip thử Veo lại từ đầu.
       </p>
     </template>
-  </div>
-  <div v-if="s.engine === 'SEEDANCE' || s.veoFallback" class="mb-2 text-xs font-semibold uppercase tracking-wide text-slate-500">
-    {{ s.engine === 'VEO' ? 'Seedance dự phòng (khi Veo lỗi)' : 'Seedance' }}
   </div>
 </template>

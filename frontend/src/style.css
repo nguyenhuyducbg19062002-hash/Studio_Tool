@@ -101,9 +101,10 @@ html.christmas {
   color: #fff;
   text-shadow: 0 1px 6px rgb(60 0 8 / 0.5);
 }
-/* Chữ ghi chú / tổng số nằm thẳng trên nền đỏ (ngoài khung) → trắng */
-.christmas .hint:not(.card *),
-.christmas .el-pagination__total:not(.card *) {
+/* Chữ ghi chú / tổng số nằm thẳng trên nền đỏ (ngoài khung) → trắng. Hộp thoại / menu thả xuống (gắn vào body,
+   nền trắng) giữ màu thường. */
+.christmas .hint:not(.card *):not(.el-overlay *):not(.el-popper *):not(.el-message-box *),
+.christmas .el-pagination__total:not(.card *):not(.el-overlay *) {
   color: rgb(255 241 242 / 0.9);
   text-shadow: 0 1px 4px rgb(60 0 8 / 0.5);
 }

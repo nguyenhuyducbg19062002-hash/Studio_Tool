@@ -59,6 +59,10 @@ const importResult = ref(null)
 const busy = ref('')
 const settings = reactive({ model: '', resolution: '', ratio: '16:9', generateAudio: true, maxParallel: 3, maxAttempts: 3, imageModel: '', imageSize: '', promptModel: '', autoApproveImages: false, refSaveMode: 'PROJECT', refSaveDir: '', provider: 'BYTEPLUS', botsdModel: 'sd25', botsdResolution: 'original', botsdRealPerson: 'OFF', api888Model: 'seedance2.0-933-c5-fast', engine: 'SEEDANCE', veoModel: 'veo_3_lite', veoAccounts: [], veoFallback: true })
 const settingsErrors = ref({})
+/** Veo + dự phòng Seedance: phần cài đặt Seedance dự phòng thu gọn, bấm mới mở. */
+const fallbackOpen = ref(false)
+/** Hiện phần cài đặt Seedance: dự án chạy Seedance, hoặc chạy Veo có dự phòng và đang mở phần dự phòng. */
+const showSeedance = computed(() => settings.engine !== 'VEO' || (settings.veoFallback && fallbackOpen.value))
 const redo = reactive({ codes: '', note: '' })
 const expanded = ref([])
 const drafts = reactive({})
@@ -110,6 +114,8 @@ const ALL_RATIOS = ['16:9', '9:16', '1:1', '4:3', '3:4', '21:9']
 const BOTSD_SECONDS = { sd20: [5, 10, 15], sd25: [5, 10, 15, 30], sd25hd: [5, 10, 15, 30], muse: [5, 10] }
 const BOTSD_MAX_IMAGES = { sd20: 30, sd25: 30, sd25hd: 30, muse: 1 }
 const ratioOptions = computed(() => {
+  // Veo chỉ có khung ngang / dọc
+  if (settings.engine === 'VEO') return ['16:9', '9:16']
   if (settings.provider === 'BOTSD') return settings.botsdModel === 'muse' ? ['16:9', '9:16'] : ALL_RATIOS
   if (settings.provider === 'API888') return api888Model.value?.ratios || ALL_RATIOS
   return [...ALL_RATIOS, 'adaptive']
@@ -1067,9 +1073,21 @@ function downloadZip(what) {
               <template #title>
                 <span class="text-sm font-medium">Cấu hình chạy</span>
                 <VeoProjectSummary :project="project" />
-                <span class="hint ml-3"><template v-if="project.provider === 'BOTSD'"><b class="text-emerald-600 dark:text-emerald-400">BOTSD</b> · {{ botsdModelName(project.botsdModel) }} · {{ project.botsdResolution }}</template><template v-else-if="project.provider === 'API888'"><b class="text-amber-600 dark:text-amber-400">888API</b> · {{ project.api888Model }}</template><template v-else>BytePlus · {{ settingsModel?.name || project.model }} · {{ project.resolution }}</template> · {{ project.ratio }} · song song {{ project.maxParallel }} · thử lại {{ project.maxAttempts }} lần</span>
+                <span class="hint ml-3"><template v-if="project.engine === 'VEO'"></template><template v-else-if="project.provider === 'BOTSD'"><b class="text-emerald-600 dark:text-emerald-400">BOTSD</b> · {{ botsdModelName(project.botsdModel) }} · {{ project.botsdResolution }} · </template><template v-else-if="project.provider === 'API888'"><b class="text-amber-600 dark:text-amber-400">888API</b> · {{ project.api888Model }} · </template><template v-else>BytePlus · {{ settingsModel?.name || project.model }} · {{ project.resolution }} · </template>{{ project.ratio }} · song song {{ project.maxParallel }} · thử lại {{ project.maxAttempts }} lần</span>
               </template>
               <VeoRunConfig :settings="settings" />
+              <!-- Veo + dự phòng: phần Seedance dự phòng thu gọn -->
+              <button v-if="settings.engine === 'VEO' && settings.veoFallback" type="button"
+                class="mb-4 flex w-full items-center justify-between rounded-xl bg-slate-50 px-4 py-3 text-left text-sm ring-1 ring-inset ring-slate-200 hover:bg-slate-100 dark:bg-zinc-900/50 dark:ring-zinc-700"
+                @click="fallbackOpen = !fallbackOpen">
+                <span>
+                  <b>Seedance dự phòng</b> (chạy các clip Veo không làm được):
+                  {{ PROVIDER_LABEL[settings.provider] }} ·
+                  {{ settings.provider === 'BOTSD' ? botsdModelName(settings.botsdModel) : settings.provider === 'API888' ? settings.api888Model : settingsModel?.name || settings.model }}
+                </span>
+                <span class="text-xs text-slate-500">{{ fallbackOpen ? 'Thu gọn ▴' : 'Sửa ▾' }}</span>
+              </button>
+              <div v-if="showSeedance" :class="settings.engine === 'VEO' ? 'mb-4 rounded-xl p-4 ring-1 ring-inset ring-slate-200 dark:ring-zinc-700' : ''">
               <div class="mb-4 grid gap-4 sm:grid-cols-3 lg:grid-cols-6">
                 <div class="sm:col-span-2">
                   <label class="field-label">Loại tài khoản Seedance</label>
@@ -1149,8 +1167,8 @@ function downloadZip(what) {
                 Thời lượng clip làm tròn lên 5 / 10 / 15 / 30s. BOTSD không có lệnh huỷ – dừng clip chỉ ngừng theo dõi, Point đã trừ.
                 Không dùng “Tạo âm thanh” và model / độ phân giải BytePlus bên dưới.
               </p>
-              <div class="grid gap-4 sm:grid-cols-3 lg:grid-cols-6">
-                <div v-if="!providerRaw" class="sm:col-span-2">
+              <div v-if="!providerRaw" class="grid gap-4 sm:grid-cols-3 lg:grid-cols-6">
+                <div class="sm:col-span-2">
                   <label class="field-label">Model</label>
                   <el-select v-model="settings.model" class="w-full">
                     <el-option v-for="m in omniModels" :key="m.id" :label="m.name" :value="m.id">
@@ -1158,13 +1176,20 @@ function downloadZip(what) {
                     </el-option>
                   </el-select>
                 </div>
-                <div v-if="!providerRaw">
-
+                <div>
                   <label class="field-label">Độ phân giải</label>
                   <el-select v-model="settings.resolution" class="w-full">
                     <el-option v-for="r in settingsModel?.resolutions || []" :key="r" :label="r" :value="r" />
                   </el-select>
                 </div>
+                <div class="flex items-end pb-1.5 sm:col-span-3">
+                  <el-checkbox v-if="settings.provider === 'BYTEPLUS'" v-model="settings.generateAudio">Tạo âm thanh (thoại trong prompt)</el-checkbox>
+                </div>
+              </div>
+              </div>
+              <!-- Chung cho Veo và Seedance -->
+              <div class="mb-2 mt-5 border-t border-slate-100 pt-4 text-xs font-semibold uppercase tracking-wide text-slate-500 dark:border-zinc-800">Chung cho Veo và Seedance</div>
+              <div class="grid gap-4 sm:grid-cols-3 lg:grid-cols-6">
                 <div>
                   <label class="field-label">Tỉ lệ</label>
                   <el-select v-model="settings.ratio" class="w-full">
@@ -1211,12 +1236,12 @@ function downloadZip(what) {
                 </div>
               </div>
               <div class="mt-4 flex flex-wrap items-center gap-4">
-                <el-checkbox v-if="settings.provider === 'BYTEPLUS'" v-model="settings.generateAudio">Tạo âm thanh (thoại trong prompt)</el-checkbox>
                 <el-checkbox v-model="settings.autoApproveImages">Tự duyệt ảnh AI (bỏ qua bước chờ duyệt)</el-checkbox>
                 <el-button type="primary" plain :loading="busy === 'settings'" @click="saveSettings">Lưu cấu hình</el-button>
                 <span class="hint">
                   Mỗi clip dùng thời lượng ghi trong kịch bản (cột DÀI).
-                  <template v-if="settings.provider === 'BOTSD'">BOTSD giới hạn số task chạy cùng lúc theo tài khoản (vượt thì app tự chờ 30s); app gửi lần lượt từng task.</template>
+                  <template v-if="settings.engine === 'VEO'">Veo: “Chạy song song” là số clip của dự án gửi cùng lúc; số clip mỗi tài khoản Google đặt ở trang Veo.</template>
+                  <template v-else-if="settings.provider === 'BOTSD'">BOTSD giới hạn số task chạy cùng lúc theo tài khoản (vượt thì app tự chờ 30s); app gửi lần lượt từng task.</template>
                   <template v-else-if="settings.provider === 'API888'">888API: nên để song song 3; gặp 429 app chờ đúng thời gian máy chủ yêu cầu.</template>
                   <template v-else>Song song nhiều quá dễ bị BytePlus trả 429 – app sẽ tự chờ rồi gửi lại.</template>
                 </span>
