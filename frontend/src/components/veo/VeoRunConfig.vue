@@ -13,6 +13,12 @@ const s = props.settings
 watch(() => s.engine, (e) => e === 'VEO' && veo.load(), { immediate: true })
 const model = computed(() => veo.models.value.find((m) => m.id === s.veoModel))
 const accountOptions = computed(() => veo.accountsFor(s.veoModel))
+/** Model ảnh Banana trên Google Flow. */
+const IMAGE_MODELS = [
+  { id: 'banana-2.1', name: 'Banana 2.1', note: 'mới nhất' },
+  { id: 'banana-pro', name: 'Banana Pro', note: 'chất lượng cao' },
+  { id: 'banana-2-lite', name: 'Banana 2 Lite', note: 'nhanh' }
+]
 </script>
 
 <template>
@@ -46,6 +52,17 @@ const accountOptions = computed(() => veo.accountsFor(s.veoModel))
       </template>
     </div>
     <template v-if="s.engine === 'VEO'">
+      <div class="mt-4 grid gap-4 sm:grid-cols-3 lg:grid-cols-6">
+        <div class="sm:col-span-2">
+          <label class="field-label">Tạo ảnh tham chiếu – Google Flow</label>
+          <el-select v-model="s.veoImageModel" class="w-full">
+            <el-option v-for="m in IMAGE_MODELS" :key="m.id" :label="m.name" :value="m.id">
+              <span>{{ m.name }}</span><span class="hint ml-2">{{ m.note }}</span>
+            </el-option>
+          </el-select>
+        </div>
+        <p class="hint self-end pb-1.5 sm:col-span-4">Ảnh tham chiếu của dự án Veo tạo bằng Banana trên Google Flow (tài khoản Google ở trên, tỉ lệ ảnh theo tỉ lệ video) – không dùng BytePlus.</p>
+      </div>
       <div class="mt-3 flex flex-wrap items-center gap-3">
         <el-checkbox v-model="s.veoFallback">Veo lỗi không làm được video thì tự chuyển clip đó sang Seedance (nguồn chọn bên dưới)</el-checkbox>
         <span class="hint">

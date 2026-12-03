@@ -139,6 +139,15 @@ public class ScriptService {
         }
         if (req.getVeoFallback() != null) p.setVeoFallback(req.getVeoFallback());
         if (req.getVeoImageModel() != null) p.setVeoImageModel(req.getVeoImageModel());
+        if (req.getRefFolder() != null) p.setRefFolder(req.getRefFolder().isBlank() ? null : req.getRefFolder().trim());
+        if (req.getVideoFolder() != null) p.setVideoFolder(req.getVideoFolder().isBlank() ? null : req.getVideoFolder().trim());
+        if (p.isFolderProject()) {
+            for (String f : new String[] {p.getRefFolder(), p.getVideoFolder()}) {
+                if (f != null && !Files.isDirectory(Path.of(p.getRootDir()).resolve(f))) {
+                    throw new IllegalArgumentException("Không có thư mục \"" + f + "\" trong dự án");
+                }
+            }
+        }
         // Seedance là nguồn chính, hoặc nguồn dự phòng khi Veo lỗi → kiểm tra ràng buộc của nguồn Seedance
         if (!p.isVeo() || p.isVeoFallback()) {
             if (p.isBotsd()) checkBotsd(p);
@@ -911,6 +920,9 @@ public class ScriptService {
                 .veoImageModel(p.getVeoImageModel())
                 .rootDir(p.getRootDir()).sceneFile(p.getSceneFile()).refFile(p.getRefFile()).voiceFile(p.getVoiceFile())
                 .lastOpenedAt(p.getLastOpenedAt())
+                .refFolder(p.getRefFolder()).videoFolder(p.getVideoFolder())
+                .refDirPath(p.isFolderProject() ? ProjectFolderService.refDirOf(p).toString() : null)
+                .videoDirPath(p.isFolderProject() ? ProjectFolderService.videoDirOf(p).toString() : null)
                 .selectedPending((int) all.stream().filter(c -> c.isRunSelected() && (c.getStatus() == ScriptClip.Status.PENDING
                         || c.getStatus() == ScriptClip.Status.GENERATING)).count())
                 .build();

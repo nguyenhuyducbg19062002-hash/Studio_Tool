@@ -30,6 +30,14 @@ const projectRefDir = computed(() => {
   const sep = root?.includes('/') && !root.includes('\\') ? '/' : '\\'
   return root && project.value ? [root, 'assets', project.value.folder].join(sep) : ['output', 'assets', '<dự án>'].join(sep)
 })
+/** Thư mục con của dự án theo thư mục (cho ô chọn thư mục ảnh tham chiếu / lưu video). */
+/** Giá trị “Tự nhận” trong ô chọn thư mục (gửi lên backend là chuỗi rỗng). */
+const AUTO = '__auto__'
+const subFolders = ref([])
+const folderName = (path) => (path ? path.split(/[\\/]/).filter(Boolean).pop() : '')
+/** Thư mục app tự nhận khi để “Tự nhận” (theo đường dẫn đang dùng nếu chưa chọn). */
+const autoRefFolder = computed(() => (project.value && !project.value.refFolder ? folderName(project.value.refDirPath) : ''))
+const autoVideoFolder = computed(() => (project.value && !project.value.videoFolder ? folderName(project.value.videoDirPath) : ''))
 const projects = useAsync(() => api.get('/script-projects', { silent: true }), { initial: [] })
 const currentId = ref(null)
 const project = computed(() => (projects.data.value || []).find((p) => p.id === currentId.value) || null)
@@ -57,7 +65,7 @@ const redoDone = ref(false)
 const importing = ref(false)
 const importResult = ref(null)
 const busy = ref('')
-const settings = reactive({ model: '', resolution: '', ratio: '16:9', generateAudio: true, maxParallel: 3, maxAttempts: 3, imageModel: '', imageSize: '', promptModel: '', autoApproveImages: false, refSaveMode: 'PROJECT', refSaveDir: '', provider: 'BYTEPLUS', botsdModel: 'sd25', botsdResolution: 'original', botsdRealPerson: 'OFF', api888Model: 'seedance2.0-933-c5-fast', engine: 'SEEDANCE', veoModel: 'veo_3_lite', veoAccounts: [], veoFallback: true, veoImageModel: 'banana-2.1' })
+const settings = reactive({ model: '', resolution: '', ratio: '16:9', generateAudio: true, maxParallel: 3, maxAttempts: 3, imageModel: '', imageSize: '', promptModel: '', autoApproveImages: false, refSaveMode: 'PROJECT', refSaveDir: '', provider: 'BYTEPLUS', botsdModel: 'sd25', botsdResolution: 'original', botsdRealPerson: 'OFF', api888Model: 'seedance2.0-933-c5-fast', engine: 'SEEDANCE', veoModel: 'veo_3_lite', veoAccounts: [], veoFallback: true, veoImageModel: 'banana-2.1', refFolder: '__auto__', videoFolder: '__auto__' })
 const settingsErrors = ref({})
 /** Veo + dự phòng Seedance: phần cài đặt Seedance dự phòng thu gọn, bấm mới mở. */
 const fallbackOpen = ref(false)
@@ -495,7 +503,7 @@ function pick(p) {
     botsdRealPerson: p.botsdRealPerson || 'OFF', api888Model: p.api888Model || 'seedance2.0-933-c5-fast',
     engine: p.engine || 'SEEDANCE', veoModel: p.veoModel || 'veo_3_lite',
     veoAccounts: p.veoAccounts ? p.veoAccounts.split(',').map((s) => s.trim()).filter(Boolean) : [], veoFallback: p.veoFallback !== false,
-    veoImageModel: p.veoImageModel || 'banana-2.1'
+    veoImageModel: p.veoImageModel || 'banana-2.1', refFolder: p.refFolder || AUTO, videoFolder: p.videoFolder || AUTO
   }
 }
 watch(
@@ -614,11 +622,23 @@ async function runScenes() {
   sceneSel.value = []
 }
 
+async function loadSubFolders() {
+  subFolders.value = project.value?.rootDir ? await api.get(`/script-projects/${currentId.value}/subfolders`, { silent: true }).catch(() => []) : []
+}
+watch(() => project.value?.id, loadSubFolders)
 async function saveSettings() {
+  const folderChanged = (settings.refFolder === AUTO ? null : settings.refFolder) !== (project.value?.refFolder || null)
+    || (settings.videoFolder === AUTO ? null : settings.videoFolder) !== (project.value?.videoFolder || null)
   settingsErrors.value = {}
   try {
-    await act('settings', () => api.put(`/script-projects/${currentId.value}`, { ...settings, veoAccounts: settings.veoAccounts.join(',') }))
-    ElMessage.success('Đã lưu cấu hình – áp dụng cho các clip gửi tiếp theo')
+    await act('settings', () => api.put(`/script-projects/${currentId.value}`, { ...settings, veoAccounts: settings.veoAccounts.join(','),
+      refFolder: settings.refFolder === AUTO ? '' : settings.refFolder, videoFolder: settings.videoFolder === AUTO ? '' : settings.videoFolder }))
+    ElMessage.success(folderChanged ? 'Đã lưu – app đã gán lại ảnh tham chiếu / video theo thư mục mới' : 'Đã lưu cấu hình – áp dụng cho các clip gửi tiếp theo')
+    if (folderChanged) {
+      refs.run()
+      clips.run()
+      loadFolderScan()
+    }
   } catch (e) {
     settingsErrors.value = e.fields || {}
   }
@@ -1235,6 +1255,21 @@ function downloadZip(what) {
                   <el-checkbox v-if="settings.provider === 'BYTEPLUS'" v-model="settings.generateAudio">Tạo âm thanh (thoại trong prompt)</el-checkbox>
                 </div>
               </div>
+              <!-- Ảnh tham chiếu của dự án Seedance: Seedream (API key BytePlus) -->
+              <div v-if="settings.engine !== 'VEO'" class="mt-4 grid gap-4 sm:grid-cols-3 lg:grid-cols-6">
+                <div class="sm:col-span-2">
+                  <label class="field-label">Tạo ảnh tham chiếu – Seedream (BytePlus)</label>
+                  <el-select v-model="settings.imageModel" class="w-full">
+                    <el-option v-for="m in models.image" :key="m.id" :label="m.name" :value="m.id" />
+                  </el-select>
+                </div>
+                <div>
+                  <label class="field-label">Kích thước ảnh</label>
+                  <el-select v-model="settings.imageSize" class="w-full">
+                    <el-option v-for="x in imageModel?.sizes || []" :key="x" :label="x" :value="x" />
+                  </el-select>
+                </div>
+              </div>
               </div>
               <!-- Chung cho Veo và Seedance -->
               <div class="mb-2 mt-5 border-t border-slate-100 pt-4 text-xs font-semibold uppercase tracking-wide text-slate-500 dark:border-zinc-800">Chung cho Veo và Seedance</div>
@@ -1256,32 +1291,6 @@ function downloadZip(what) {
                 </div>
               </div>
               <div class="mt-4 grid gap-4 sm:grid-cols-3 lg:grid-cols-6">
-                <!-- Ảnh tham chiếu: dự án Veo tạo bằng Google Flow (Banana, tài khoản Google); Seedance bằng Seedream (API key BytePlus) -->
-                <template v-if="settings.engine === 'VEO'">
-                  <div class="sm:col-span-2">
-                    <label class="field-label">Tạo ảnh tham chiếu – Google Flow</label>
-                    <el-select v-model="settings.veoImageModel" class="w-full">
-                      <el-option v-for="m in FLOW_IMAGE_MODELS" :key="m.id" :label="m.name" :value="m.id">
-                        <span>{{ m.name }}</span><span class="hint ml-2">{{ m.note }}</span>
-                      </el-option>
-                    </el-select>
-                  </div>
-                  <p class="hint self-end pb-1.5 sm:col-span-4">Dùng tài khoản Google của dự án (trang Veo), tỉ lệ ảnh theo tỉ lệ video – không cần API key BytePlus.</p>
-                </template>
-                <template v-else>
-                  <div class="sm:col-span-2">
-                    <label class="field-label">Tạo ảnh tham chiếu – Seedream (BytePlus)</label>
-                    <el-select v-model="settings.imageModel" class="w-full">
-                      <el-option v-for="m in models.image" :key="m.id" :label="m.name" :value="m.id" />
-                    </el-select>
-                  </div>
-                  <div>
-                    <label class="field-label">Kích thước ảnh</label>
-                    <el-select v-model="settings.imageSize" class="w-full">
-                      <el-option v-for="x in imageModel?.sizes || []" :key="x" :label="x" :value="x" />
-                    </el-select>
-                  </div>
-                </template>
                 <div class="sm:col-span-2">
                   <label class="field-label">Viết prompt ảnh bằng AI – BytePlus</label>
                   <el-select v-model="settings.promptModel" class="w-full">
@@ -1289,15 +1298,35 @@ function downloadZip(what) {
                   </el-select>
                   <p class="hint mt-1">Chỉ viết lại chữ prompt (nút “Viết prompt ảnh bằng AI”), không tạo ảnh.</p>
                 </div>
+                <!-- Dự án theo thư mục: lấy ảnh tham chiếu / lưu video ở thư mục nào trong dự án -->
+                <template v-if="project.rootDir">
+                  <div class="sm:col-span-2">
+                    <label class="field-label">Thư mục ảnh tham chiếu</label>
+                    <el-select v-model="settings.refFolder" class="w-full">
+                      <el-option :value="AUTO" :label="'Tự nhận' + (autoRefFolder ? ' (' + autoRefFolder + ')' : '')" />
+                      <el-option v-for="f in subFolders" :key="f" :label="f" :value="f" />
+                    </el-select>
+                    <p class="hint mt-1" :title="project.refDirPath">Đang dùng: <code>&lt;dự án&gt;\{{ folderName(project.refDirPath) }}</code></p>
+                  </div>
+                  <div class="sm:col-span-2">
+                    <label class="field-label">Thư mục lưu video</label>
+                    <el-select v-model="settings.videoFolder" class="w-full">
+                      <el-option :value="AUTO" :label="'Tự nhận' + (autoVideoFolder ? ' (' + autoVideoFolder + ')' : '')" />
+                      <el-option v-for="f in subFolders" :key="f" :label="f" :value="f" />
+                    </el-select>
+                    <p class="hint mt-1" :title="project.videoDirPath">Đang dùng: <code>&lt;dự án&gt;\{{ folderName(project.videoDirPath) }}</code> · tự nhận ưu tiên <b>phim</b>, rồi <b>Videos</b></p>
+                  </div>
+                </template>
               </div>
               <div class="mt-4 grid gap-4 sm:grid-cols-3 lg:grid-cols-6">
                 <div class="sm:col-span-2">
                   <label class="field-label">Lưu ảnh đã duyệt</label>
                   <el-select v-model="settings.refSaveMode" class="w-full">
-                    <el-option value="PROJECT" label="Tự tạo – cùng thư mục lưu với video" />
+                    <el-option value="PROJECT" :label="project.rootDir ? 'Thư mục ảnh tham chiếu của dự án' : 'Tự tạo – cùng thư mục lưu với video'" />
                     <el-option value="FOLDER" label="Tự tạo + chép vào thư mục riêng của tôi" />
                   </el-select>
-                  <p class="hint mt-1 break-all">Ảnh duyệt lưu ở <code>{{ projectRefDir }}</code> (đổi “Thư mục lưu” ở trang Cài đặt – video cũng lưu ở đó).</p>
+                  <p v-if="project.rootDir" class="hint mt-1" :title="project.refDirPath">Ảnh duyệt lưu vào thư mục ảnh tham chiếu của dự án: <code>&lt;dự án&gt;\{{ folderName(project.refDirPath) }}</code></p>
+                  <p v-else class="hint mt-1 break-all">Ảnh duyệt lưu ở <code>{{ projectRefDir }}</code> (đổi “Thư mục lưu” ở trang Cài đặt – video cũng lưu ở đó).</p>
                 </div>
                 <div v-if="settings.refSaveMode === 'FOLDER'" class="sm:col-span-3 lg:col-span-4">
                   <label class="field-label">Thư mục riêng (tự tạo NHAN VAT / BOI CANH / DAO CU bên trong)</label>

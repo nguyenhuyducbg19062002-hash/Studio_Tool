@@ -125,6 +125,14 @@ public class ScriptProject {
     @Column(length = 1000)
     private String rootDir;
 
+    /** Dự án theo thư mục: thư mục con lấy ảnh tham chiếu (tên, vd "Ảnh tham chiếu"). null = tự nhận. */
+    @Column(length = 200)
+    private String refFolder;
+
+    /** Dự án theo thư mục: thư mục con lưu video (tên, vd "phim", "Videos"). null = tự nhận (ưu tiên "phim", rồi "Video…"). */
+    @Column(length = 200)
+    private String videoFolder;
+
     /** File Excel đã chọn trong thư mục dự án (tên file, tương đối với rootDir): cảnh / ảnh tham chiếu / thoại. */
     @Column(length = 300)
     private String sceneFile;

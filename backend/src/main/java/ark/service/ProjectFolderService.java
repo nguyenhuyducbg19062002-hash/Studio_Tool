@@ -63,16 +63,56 @@ public class ProjectFolderService {
                 boolean pending = k.contains("cho duyet") || k.contains("pending");
                 if (kind.equals("pending") && pending) return p;
                 if (kind.equals("ref") && !pending && (k.contains("tham chieu") || k.contains("reference"))) return p;
-                if (kind.equals("video") && k.contains("video")) return p;
             }
         } catch (IOException e) {
             log.warn("Không đọc được thư mục {}: {}", root, e.getMessage());
         }
+        if (kind.equals("video")) {
+            Path v = autoVideoDir(root);
+            if (v != null) return v;
+        }
         return root.resolve(kind.equals("pending") ? DEFAULT_PENDING_DIR : kind.equals("ref") ? DEFAULT_REF_DIR : DEFAULT_VIDEO_DIR);
     }
 
+    /** Thư mục video có sẵn: ưu tiên "phim" (Phim, PHIM…), rồi thư mục tên có "video"; null nếu không có. */
+    static Path autoVideoDir(Path root) {
+        Path video = null;
+        try (Stream<Path> s = Files.list(root)) {
+            for (Path p : s.sorted().toList()) {
+                if (!Files.isDirectory(p) || p.getFileName().toString().startsWith(".")) continue;
+                String k = norm(p.getFileName().toString());
+                if (k.equals("phim") || k.startsWith("phim ")) return p;
+                if (video == null && k.contains("video")) video = p;
+            }
+        } catch (IOException e) {
+            log.warn("Không đọc được thư mục {}: {}", root, e.getMessage());
+        }
+        return video;
+    }
+
+    /** Thư mục con (cấp 1, không ẩn) của dự án – cho ô chọn thư mục ảnh tham chiếu / lưu video. */
+    public static List<String> subFolders(ScriptProject p) {
+        List<String> out = new ArrayList<>();
+        try (Stream<Path> s = Files.list(Path.of(p.getRootDir()))) {
+            for (Path x : s.sorted().toList()) {
+                String n = x.getFileName().toString();
+                if (Files.isDirectory(x) && !n.startsWith(".")) out.add(n);
+            }
+        } catch (IOException ignored) {
+            // thư mục dự án không còn
+        }
+        return out;
+    }
+
+    /** Thư mục con người dùng chọn, không chọn thì tự nhận theo tên. */
+    private static Path chosen(ScriptProject p, String name, String kind) {
+        Path root = Path.of(p.getRootDir());
+        if (name != null && !name.isBlank()) return root.resolve(name);
+        return subDir(root, kind);
+    }
+
     public static Path refDirOf(ScriptProject p) {
-        return subDir(Path.of(p.getRootDir()), "ref");
+        return chosen(p, p.getRefFolder(), "ref");
     }
 
     public static Path pendingDirOf(ScriptProject p) {
@@ -80,7 +120,7 @@ public class ProjectFolderService {
     }
 
     public static Path videoDirOf(ScriptProject p) {
-        return subDir(Path.of(p.getRootDir()), "video");
+        return chosen(p, p.getVideoFolder(), "video");
     }
 
     // ---------- đồng bộ ảnh / video có sẵn trong thư mục ----------
@@ -263,6 +303,16 @@ public class ProjectFolderService {
             }
         } catch (IOException e) {
             throw new IllegalArgumentException("Không đọc được thư mục " + root + ": " + e.getMessage());
+        }
+        // thư mục người dùng chọn trong dự án / "phim" được ưu tiên hơn thư mục tự nhận theo tên
+        try {
+            if (existing != null && existing.getRefFolder() != null && Files.isDirectory(root.resolve(existing.getRefFolder()))) {
+                refDir = images(root.resolve(existing.getRefFolder()));
+            }
+            Path vchoice = existing != null && existing.getVideoFolder() != null ? root.resolve(existing.getVideoFolder()) : autoVideoDir(root);
+            if (vchoice != null && Files.isDirectory(vchoice)) videoDir = videos(vchoice);
+        } catch (IOException e) {
+            log.warn("Không đọc được thư mục ảnh / video đã chọn trong {}: {}", root, e.getMessage());
         }
 
         List<String> scenes = names(excels, FileKind.SCENES);

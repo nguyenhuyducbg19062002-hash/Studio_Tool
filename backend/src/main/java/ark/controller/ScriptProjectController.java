@@ -133,7 +133,23 @@ public class ScriptProjectController {
 
     @PutMapping("/script-projects/{id}")
     public ScriptProjectDto update(@PathVariable Long id, @Valid @RequestBody ScriptProjectUpdateRequest req) {
-        return service.update(id, req);
+        var before = service.project(id);
+        String ref = before.getRefFolder(), vid = before.getVideoFolder();
+        ScriptProjectDto d = service.update(id, req);
+        var after = service.project(id);
+        // đổi thư mục ảnh tham chiếu / video → gán lại ảnh / video có sẵn trong thư mục mới
+        if (after.isFolderProject() && (!java.util.Objects.equals(ref, after.getRefFolder()) || !java.util.Objects.equals(vid, after.getVideoFolder()))) {
+            folders.sync(after);
+            d = service.get(id);
+        }
+        return d;
+    }
+
+    /** Thư mục con của dự án theo thư mục (cho ô chọn thư mục ảnh tham chiếu / lưu video). */
+    @GetMapping("/script-projects/{id}/subfolders")
+    public List<String> subFolders(@PathVariable Long id) {
+        var p = service.project(id);
+        return p.isFolderProject() ? ark.service.ProjectFolderService.subFolders(p) : List.of();
     }
 
     @DeleteMapping("/script-projects/{id}")
