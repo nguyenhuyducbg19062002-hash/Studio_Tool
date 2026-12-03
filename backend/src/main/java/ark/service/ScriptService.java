@@ -94,6 +94,7 @@ public class ScriptService {
     private final ScriptBlockAnalyzer blockAnalyzer;
     private final BotsdService botsd;
     private final Api888Service api888;
+    private final VeoEngineService veoEngine;
 
     // ---------- dự án ----------
 
@@ -130,8 +131,18 @@ public class ScriptService {
         if (req.getBotsdResolution() != null) p.setBotsdResolution(req.getBotsdResolution());
         if (req.getBotsdRealPerson() != null) p.setBotsdRealPerson(req.getBotsdRealPerson());
         if (req.getApi888Model() != null) p.setApi888Model(req.getApi888Model().trim());
-        if (p.isBotsd()) checkBotsd(p);
-        if (p.isApi888()) checkApi888(p);
+        if (req.getEngine() != null) p.setEngine(req.getEngine());
+        if (req.getVeoModel() != null) p.setVeoModel(req.getVeoModel());
+        if (req.getVeoAccounts() != null) {
+            String a = req.getVeoAccounts().trim();
+            p.setVeoAccounts(a.isEmpty() ? null : a);
+        }
+        if (req.getVeoFallback() != null) p.setVeoFallback(req.getVeoFallback());
+        // Seedance là nguồn chính, hoặc nguồn dự phòng khi Veo lỗi → kiểm tra ràng buộc của nguồn Seedance
+        if (!p.isVeo() || p.isVeoFallback()) {
+            if (p.isBotsd()) checkBotsd(p);
+            if (p.isApi888()) checkApi888(p);
+        }
         if (req.getMaxAttempts() != null) p.setMaxAttempts(req.getMaxAttempts());
         if (req.getAutoApproveImages() != null) p.setAutoApproveImages(req.getAutoApproveImages());
         if (req.getRefSaveDir() != null) {
@@ -215,6 +226,36 @@ public class ScriptService {
 
     /** Nguồn video của dự án đã sẵn sàng: BytePlus cần API key, BOTSD cần tài khoản đã đăng nhập. */
     private void checkCanRun(ScriptProject p) {
+        if (p.isVeo()) {
+            checkVeo(p);
+            if (!p.isVeoFallback()) return;
+            // Có Seedance dự phòng: nguồn Seedance chưa sẵn sàng thì vẫn chạy Veo, clip lỗi sẽ chờ ở hàng đợi Seedance
+            try {
+                checkSeedance(p);
+            } catch (RuntimeException e) {
+                log.info("Dự án {}: Seedance dự phòng chưa sẵn sàng ({}) – vẫn chạy Veo", p.getId(), e.getMessage());
+            }
+            return;
+        }
+        checkSeedance(p);
+    }
+
+    /** Engine Veo bật được và có tài khoản dùng được cho model của dự án. */
+    private void checkVeo(ScriptProject p) {
+        try {
+            veoEngine.ensureRunning();
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw new IllegalStateException("Bị ngắt khi bật engine Veo");
+        }
+        VeoEngineService.VeoModel m = VeoEngineService.model(p.getVeoModel());
+        if (veoEngine.accountsFor(p.getVeoAccounts(), m).isEmpty()) {
+            throw new IllegalStateException("Chưa có tài khoản Google Flow " + (m.ultraOnly() ? "Ultra " : "Pro / Ultra ")
+                    + "dùng được cho " + m.name() + " – vào trang Veo thêm / đăng nhập tài khoản, hoặc chọn tài khoản trong Cấu hình chạy");
+        }
+    }
+
+    private void checkSeedance(ScriptProject p) {
         if (p.isBotsd()) {
             if (!botsd.configured()) throw new IllegalStateException("Chưa đăng nhập BOTSD – vào Cài đặt › BOTSD đăng nhập trước khi chạy");
             checkBotsd(p);
@@ -503,6 +544,8 @@ public class ScriptService {
         c.setFinishedAt(null);
         c.setRunPriority(priority);
         c.setBlockAnalysis(null);
+        c.setEngine(null); // làm lại → thử lại nền tảng của dự án (Veo) từ đầu
+        c.setFallbackReason(null);
     }
 
     /** Model ngôn ngữ phân tích vì sao clip bị kiểm duyệt chặn (tiếng Việt: loại vi phạm, đoạn nghi vấn, prompt đã sửa). */
@@ -825,6 +868,8 @@ public class ScriptService {
                 .onlySelected(p.isOnlySelected())
                 .provider(p.getProvider()).botsdModel(p.getBotsdModel()).botsdResolution(p.getBotsdResolution())
                 .botsdRealPerson(p.getBotsdRealPerson()).api888Model(p.getApi888Model())
+                .engine(p.getEngine()).veoModel(p.getVeoModel()).veoAccounts(p.getVeoAccounts()).veoFallback(p.isVeoFallback())
+                .fallbackClips((int) all.stream().filter(c -> "SEEDANCE".equals(c.getEngine())).count())
                 .rootDir(p.getRootDir()).sceneFile(p.getSceneFile()).refFile(p.getRefFile()).voiceFile(p.getVoiceFile())
                 .lastOpenedAt(p.getLastOpenedAt())
                 .selectedPending((int) all.stream().filter(c -> c.isRunSelected() && (c.getStatus() == ScriptClip.Status.PENDING
@@ -842,7 +887,8 @@ public class ScriptService {
                 .attempt(c.getAttempt()).taskId(c.getTaskId()).error(err).file(fileDto(c.getFileId()))
                 .startedAt(c.getStartedAt()).finishedAt(c.getFinishedAt())
                 .blockAnalysis(parseAnalysis(c.getBlockAnalysis())).analyzing(blockAnalyzer.isAnalyzing(c.getId()))
-                .runSelected(c.isRunSelected()).build();
+                .runSelected(c.isRunSelected())
+                .engine(runner.engineOf(c)).fallbackReason(c.getFallbackReason()).build();
     }
 
     private static Object parseAnalysis(String json) {

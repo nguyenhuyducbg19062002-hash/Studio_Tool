@@ -27,8 +27,8 @@ DÙNG
 GỠ CÀI ĐẶT
   Thoát app (khay > Thoát), rồi vào Cài đặt Windows > Ứng dụng > Ark Studio > Gỡ cài đặt
   (tự xoá thư mục app và 2 icon "Ark Studio" trên Desktop / Start Menu).
-  Dữ liệu + key nằm ở %USERPROFILE%\.byteplus-ark (xoá nếu muốn bỏ hẳn).
+  Dữ liệu + key nằm ở %USERPROFILE%\.studio-tool (xoá nếu muốn bỏ hẳn).
 
 BÁO LỖI
-  Gửi kèm file log: %USERPROFILE%\.byteplus-ark\logs\ark-studio.log
+  Gửi kèm file log: %USERPROFILE%\.studio-tool\logs\ark-studio.log
   (dán đường dẫn này vào thanh địa chỉ của File Explorer để mở).

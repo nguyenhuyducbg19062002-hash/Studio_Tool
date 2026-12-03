@@ -54,7 +54,7 @@ const redoDone = ref(false)
 const importing = ref(false)
 const importResult = ref(null)
 const busy = ref('')
-const settings = reactive({ model: '', resolution: '', ratio: '16:9', generateAudio: true, maxParallel: 3, maxAttempts: 3, imageModel: '', imageSize: '', promptModel: '', autoApproveImages: false, refSaveMode: 'PROJECT', refSaveDir: '', provider: 'BYTEPLUS', botsdModel: 'sd25', botsdResolution: 'original', botsdRealPerson: 'OFF', api888Model: 'seedance2.0-933-c5-fast' })
+const settings = reactive({ model: '', resolution: '', ratio: '16:9', generateAudio: true, maxParallel: 3, maxAttempts: 3, imageModel: '', imageSize: '', promptModel: '', autoApproveImages: false, refSaveMode: 'PROJECT', refSaveDir: '', provider: 'BYTEPLUS', botsdModel: 'sd25', botsdResolution: 'original', botsdRealPerson: 'OFF', api888Model: 'seedance2.0-933-c5-fast', engine: 'SEEDANCE', veoModel: 'veo_3_lite', veoAccounts: [], veoFallback: true })
 const settingsErrors = ref({})
 const redo = reactive({ codes: '', note: '' })
 const expanded = ref([])
@@ -101,7 +101,28 @@ const prov = computed(() => project.value?.provider || 'BYTEPLUS')
 const isBytePlus = computed(() => prov.value === 'BYTEPLUS')
 const PROVIDER_LABEL = { BYTEPLUS: 'BytePlus', BOTSD: 'BOTSD', API888: '888API' }
 /** Nơi task của clip đã được gửi (theo tiền tố mã task). */
-const taskSource = (t) => (!t ? null : t.startsWith('botsd:') ? 'BOTSD' : t.startsWith('888:') ? '888API' : 'BytePlus')
+const taskSource = (t) => (!t ? null : t.startsWith('veo:') ? 'Veo' : t.startsWith('botsd:') ? 'BOTSD' : t.startsWith('888:') ? '888API' : 'BytePlus')
+
+// ---------- Veo (engine Vidora) ----------
+const veoModels = ref([])
+const veoAccountList = ref([])
+const veoStatus = ref(null)
+async function loadVeo() {
+  try {
+    const [st, ms] = await Promise.all([api.get('/veo/status', { silent: true }), veoModels.value.length ? null : api.get('/veo/models', { silent: true })])
+    veoStatus.value = st
+    if (ms) veoModels.value = ms
+    veoAccountList.value = st?.running ? await api.get('/veo/accounts', { silent: true }) : []
+  } catch {
+    veoStatus.value = null
+  }
+}
+watch(() => settings.engine, (e) => e === 'VEO' && loadVeo(), { immediate: true })
+const veoModel = computed(() => veoModels.value.find((m) => m.id === settings.veoModel))
+/** Tài khoản chọn được cho model Veo đang chọn (0 credit chỉ Ultra). */
+const veoAccountOptions = computed(() => veoAccountList.value.filter((a) => (a.type === 'pro' || a.type === 'ultra') && (!veoModel.value?.ultraOnly || a.type === 'ultra')))
+/** Clip của dự án đang chạy Veo hay Seedance (sau khi chuyển). */
+const clipEngine = (row) => row.engine || (project.value?.engine === 'VEO' ? 'VEO' : 'SEEDANCE')
 const ALL_RATIOS = ['16:9', '9:16', '1:1', '4:3', '3:4', '21:9']
 const BOTSD_SECONDS = { sd20: [5, 10, 15], sd25: [5, 10, 15, 30], sd25hd: [5, 10, 15, 30], muse: [5, 10] }
 const BOTSD_MAX_IMAGES = { sd20: 30, sd25: 30, sd25hd: 30, muse: 1 }
@@ -461,7 +482,9 @@ function pick(p) {
     maxAttempts: p.maxAttempts, imageModel: p.imageModel, imageSize: p.imageSize, promptModel: p.promptModel, autoApproveImages: p.autoApproveImages,
     refSaveMode: p.refSaveMode || 'PROJECT', refSaveDir: p.refSaveDir || '',
     provider: p.provider || 'BYTEPLUS', botsdModel: p.botsdModel || 'sd25', botsdResolution: p.botsdResolution || 'original',
-    botsdRealPerson: p.botsdRealPerson || 'OFF', api888Model: p.api888Model || 'seedance2.0-933-c5-fast'
+    botsdRealPerson: p.botsdRealPerson || 'OFF', api888Model: p.api888Model || 'seedance2.0-933-c5-fast',
+    engine: p.engine || 'SEEDANCE', veoModel: p.veoModel || 'veo_3_lite',
+    veoAccounts: p.veoAccounts ? p.veoAccounts.split(',').map((s) => s.trim()).filter(Boolean) : [], veoFallback: p.veoFallback !== false
   }
 }
 watch(
@@ -583,7 +606,7 @@ async function runScenes() {
 async function saveSettings() {
   settingsErrors.value = {}
   try {
-    await act('settings', () => api.put(`/script-projects/${currentId.value}`, settings))
+    await act('settings', () => api.put(`/script-projects/${currentId.value}`, { ...settings, veoAccounts: settings.veoAccounts.join(',') }))
     ElMessage.success('Đã lưu cấu hình – áp dụng cho các clip gửi tiếp theo')
   } catch (e) {
     settingsErrors.value = e.fields || {}
@@ -1060,11 +1083,66 @@ function downloadZip(what) {
             <el-collapse-item name="cfg">
               <template #title>
                 <span class="text-sm font-medium">Cấu hình chạy</span>
+                <span v-if="project.engine === 'VEO'" class="hint ml-3"><b class="text-sky-600 dark:text-sky-400">Veo</b> · {{ veoModels.find((m) => m.id === project.veoModel)?.name || project.veoModel }} · {{ project.veoAccounts ? project.veoAccounts.split(',').length + ' tài khoản' : 'mọi tài khoản' }}<template v-if="project.veoFallback"> · lỗi → Seedance</template><template v-if="project.fallbackClips"> ({{ project.fallbackClips }} clip đã chuyển)</template> ·</span>
                 <span class="hint ml-3"><template v-if="project.provider === 'BOTSD'"><b class="text-emerald-600 dark:text-emerald-400">BOTSD</b> · {{ botsdModelName(project.botsdModel) }} · {{ project.botsdResolution }}</template><template v-else-if="project.provider === 'API888'"><b class="text-amber-600 dark:text-amber-400">888API</b> · {{ project.api888Model }}</template><template v-else>BytePlus · {{ settingsModel?.name || project.model }} · {{ project.resolution }}</template> · {{ project.ratio }} · song song {{ project.maxParallel }} · thử lại {{ project.maxAttempts }} lần</span>
               </template>
+              <div class="mb-4 rounded-xl bg-sky-50/70 p-4 ring-1 ring-inset ring-sky-100 dark:bg-sky-500/5 dark:ring-sky-500/20">
+                <div class="grid gap-4 sm:grid-cols-3 lg:grid-cols-6">
+                  <div class="sm:col-span-2">
+                    <label class="field-label">Nền tảng tạo video</label>
+                    <el-radio-group v-model="settings.engine">
+                      <el-radio-button value="VEO">Veo (Google Flow)</el-radio-button>
+                      <el-radio-button value="SEEDANCE">Seedance</el-radio-button>
+                    </el-radio-group>
+                  </div>
+                  <template v-if="settings.engine === 'VEO'">
+                    <div class="sm:col-span-2">
+                      <label class="field-label">Model Veo</label>
+                      <el-select v-model="settings.veoModel" class="w-full">
+                        <el-option v-for="m in veoModels" :key="m.id" :label="m.name" :value="m.id">
+                          <span>{{ m.name }}</span><span class="hint ml-2">{{ m.note }}</span>
+                        </el-option>
+                      </el-select>
+                    </div>
+                    <div class="sm:col-span-2">
+                      <label class="field-label">Tài khoản Google Flow</label>
+                      <el-select v-model="settings.veoAccounts" class="w-full" multiple collapse-tags collapse-tags-tooltip clearable
+                        :placeholder="veoStatus?.running ? 'Mọi tài khoản Pro / Ultra' : 'Engine Veo chưa chạy'">
+                        <el-option v-for="a in veoAccountOptions" :key="a.name" :label="a.name" :value="a.name">
+                          <span>{{ a.name }}</span><span class="hint ml-2">{{ a.type }}<template v-if="a.status === 'expired'"> · hết phiên</template></span>
+                        </el-option>
+                      </el-select>
+                    </div>
+                  </template>
+                </div>
+                <template v-if="settings.engine === 'VEO'">
+                  <div class="mt-3 flex flex-wrap items-center gap-3">
+                    <el-checkbox v-model="settings.veoFallback">Veo lỗi không làm được video thì tự chuyển clip đó sang Seedance (nguồn chọn bên dưới)</el-checkbox>
+                    <span class="hint">
+                      Engine Veo:
+                      <b v-if="veoStatus?.running" class="text-emerald-600">đang chạy</b>
+                      <b v-else class="text-amber-600">{{ veoStatus?.state || 'chưa rõ' }}</b>
+                      · {{ veoAccountList.length }} tài khoản ·
+                      <router-link to="/veo" class="text-sky-600 underline">quản lý tài khoản / proxy</router-link>
+                      · <a class="cursor-pointer text-sky-600 underline" @click="loadVeo">tải lại</a>
+                    </span>
+                  </div>
+                  <p class="hint mt-2">
+                    Veo: ảnh tham chiếu gửi thẳng từ máy (engine tự tải lên đúng tài khoản nhận clip), video 720p.
+                    {{ veoModel ? veoModel.name + ': ' + veoModel.note + '.' : '' }}
+                    Engine tự chia clip cho các tài khoản rảnh và bỏ qua tài khoản lỗi đăng nhập / hết credit.
+                    <template v-if="settings.veoFallback">Clip Veo không làm được (nội dung bị chặn, hết lượt thử, hết tài khoản, quá số ảnh…) được chạy lại bằng Seedance – cấu hình Seedance bên dưới dùng cho các clip đó.</template>
+                    <template v-else>Tắt chuyển Seedance: clip Veo lỗi sẽ báo lỗi; lỗi tài khoản thì dự án tạm dừng.</template>
+                    Bấm “Làm lại” một clip đã chuyển thì clip thử Veo lại từ đầu.
+                  </p>
+                </template>
+              </div>
+              <div v-if="settings.engine === 'SEEDANCE' || settings.veoFallback" class="mb-2 text-xs font-semibold uppercase tracking-wide text-slate-500">
+                {{ settings.engine === 'VEO' ? 'Seedance dự phòng (khi Veo lỗi)' : 'Seedance' }}
+              </div>
               <div class="mb-4 grid gap-4 sm:grid-cols-3 lg:grid-cols-6">
                 <div class="sm:col-span-2">
-                  <label class="field-label">Nguồn tạo video</label>
+                  <label class="field-label">Loại tài khoản Seedance</label>
                   <el-radio-group v-model="settings.provider">
                     <el-radio-button value="BYTEPLUS">BytePlus</el-radio-button>
                     <el-radio-button value="BOTSD">BOTSD</el-radio-button>
@@ -1391,6 +1469,10 @@ function downloadZip(what) {
                   <template #default="{ row }">
                     <StatusBadge v-if="row.status === 'PENDING' && row.missingRefs.length" status="missing" label="Chờ ảnh" />
                     <StatusBadge v-else :status="CLIP_STATUS[row.status].status" :label="CLIP_STATUS[row.status].label" />
+                    <div v-if="project.engine === 'VEO'" class="mt-1 text-[11px] font-medium"
+                      :class="clipEngine(row) === 'VEO' ? 'text-sky-600' : 'text-violet-600'" :title="row.fallbackReason || ''">
+                      {{ clipEngine(row) === 'VEO' ? 'Veo' : 'Seedance' + (row.fallbackReason ? ' (Veo lỗi)' : '') }}
+                    </div>
                     <div v-if="row.attempt" class="mt-1 text-[11px] text-slate-400">lần thử {{ row.attempt }}</div>
                     <div v-if="row.taskId && taskSource(row.taskId) !== PROVIDER_LABEL[prov]" class="mt-1 text-[11px] text-amber-600" title="Clip này đã gửi ở nguồn khác với nguồn hiện tại của dự án – app theo dõi tiếp ở đúng nguồn đã gửi">
                       gửi qua {{ taskSource(row.taskId) }}

@@ -115,7 +115,7 @@ public class ScriptProject {
 
     /** Nguồn gửi ảnh thẳng từ máy (không cần Virtual Portrait / không bị chặn mặt người kiểu BytePlus). */
     public boolean sendsRawImages() {
-        return isBotsd() || isApi888();
+        return isBotsd() || isApi888() || isVeo(); // Veo: engine tự tải file ảnh lên Google Flow
     }
 
     /**
@@ -174,6 +174,39 @@ public class ScriptProject {
 
     public String getBotsdRealPerson() {
         return botsdRealPerson == null ? "OFF" : botsdRealPerson;
+    }
+
+    // ---------- Veo (engine Vidora) ----------
+
+    /** Nền tảng tạo video của dự án: SEEDANCE (mặc định, nguồn theo provider) hoặc VEO (Google Flow qua engine Vidora). */
+    @Column(length = 10)
+    private String engine;
+
+    public String getEngine() {
+        return engine == null ? "SEEDANCE" : engine;
+    }
+
+    public boolean isVeo() {
+        return "VEO".equals(engine);
+    }
+
+    /** Model Veo: veo_3_lite, veo_3_1_t2v_lite_low_priority, omi-1.2. null = veo_3_lite. */
+    @Column(length = 60)
+    private String veoModel;
+
+    public String getVeoModel() {
+        return veoModel == null || veoModel.isBlank() ? ark.service.VeoEngineService.DEFAULT_MODEL : veoModel;
+    }
+
+    /** Tài khoản Google Flow dùng cho dự án (tên, ngăn bằng dấu phẩy). null / trống = mọi tài khoản Pro / Ultra. */
+    @Column(length = 1000)
+    private String veoAccounts;
+
+    /** Veo không làm được clip → tự chuyển clip đó sang Seedance (nguồn = provider). null = bật. */
+    private Boolean veoFallback;
+
+    public boolean isVeoFallback() {
+        return !Boolean.FALSE.equals(veoFallback);
     }
 
     /** Số clip gửi song song tối đa. */

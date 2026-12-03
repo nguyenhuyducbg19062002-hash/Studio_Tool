@@ -56,6 +56,19 @@ public class ScriptProjectUpdateRequest {
     @Pattern(regexp = "OFF|BASIC|DEEP", message = "Chế độ người thật không hợp lệ")
     private String botsdRealPerson;
 
+    @Pattern(regexp = "SEEDANCE|VEO", message = "Nền tảng video không hợp lệ")
+    private String engine;
+
+    @Pattern(regexp = "veo_3_lite|veo_3_1_t2v_lite_low_priority|omi-1.2", message = "Model Veo không hợp lệ")
+    private String veoModel;
+
+    /** Tên tài khoản Google Flow, ngăn bằng dấu phẩy; chuỗi rỗng = mọi tài khoản Pro / Ultra. */
+    @Size(max = 1000, message = "Danh sách tài khoản Veo quá dài")
+    private String veoAccounts;
+
+    /** Veo lỗi thì tự chuyển clip sang Seedance. */
+    private Boolean veoFallback;
+
     @Min(value = 1, message = "Chạy song song tối thiểu 1")
     @Max(value = 50, message = "Chạy song song tối đa 50")
     private Integer maxParallel;

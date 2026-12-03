@@ -19,5 +19,5 @@ LẦN ĐẦU MỞ
   Bấm "Lưu cài đặt" rồi "Kiểm tra kết nối".
 
 BÁO LỖI
-  Gửi kèm file log: %USERPROFILE%\.byteplus-ark\logs\ark-studio.log
+  Gửi kèm file log: %USERPROFILE%\.studio-tool\logs\ark-studio.log
   (dán đường dẫn này vào thanh địa chỉ của File Explorer để mở).

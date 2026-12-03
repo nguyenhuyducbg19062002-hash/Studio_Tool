@@ -1,7 +1,7 @@
 #!/bin/bash
 # Đóng gói Ark Studio cho macOS (chạy trên máy Mac, hoặc GitHub Actions – xem .github/workflows/mac.yml):
 #   1. build giao diện  2. build backend jar  3. jlink Java thu gọn  4. jpackage → "Ark Studio.app" trong file .dmg
-#   5. (SMOKE=1) mở thử app trong .dmg, chờ cổng 18080 trả lời rồi tắt
+#   5. (SMOKE=1) mở thử app trong .dmg, chờ cổng 18090 trả lời rồi tắt
 # Dùng: packaging/mac/build-mac.sh <phiên bản, vd 1.13> <tên máy: arm64 | intel>
 set -euo pipefail
 VER="${1:?phiên bản, vd 1.13}"
@@ -54,16 +54,16 @@ if [ "${SMOKE:-0}" = "1" ]; then
   PID=$!
   ok=0
   for _ in $(seq 1 90); do
-    if curl -fs http://127.0.0.1:18080/api/v1/app/ping | grep -q ark-studio; then ok=1; break; fi
+    if curl -fs http://127.0.0.1:18090/api/v1/app/ping | grep -q ark-studio; then ok=1; break; fi
     sleep 2
   done
-  curl -fs http://127.0.0.1:18080/api/v1/app/ping || true; echo
-  curl -fs -o /dev/null -w 'Trang chủ: HTTP %{http_code}\n' http://127.0.0.1:18080/ || true
+  curl -fs http://127.0.0.1:18090/api/v1/app/ping || true; echo
+  curl -fs -o /dev/null -w 'Trang chủ: HTTP %{http_code}\n' http://127.0.0.1:18090/ || true
   kill "$PID" 2>/dev/null || true; sleep 3; kill -9 "$PID" 2>/dev/null || true
   hdiutil detach "$MNT" -force >/dev/null || true
   if [ $ok != 1 ]; then
-    echo "App không lên cổng 18080"; cat "$OUT/smoke.log" || true
-    cat "$HOME/.byteplus-ark/logs/"*.log 2>/dev/null | tail -80 || true
+    echo "App không lên cổng 18090"; cat "$OUT/smoke.log" || true
+    cat "$HOME/.studio-tool/logs/"*.log 2>/dev/null | tail -80 || true
     exit 1
   fi
   echo "Chạy thử OK"

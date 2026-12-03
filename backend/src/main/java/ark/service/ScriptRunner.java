@@ -68,6 +68,10 @@ public class ScriptRunner {
     private final ScriptBlockAnalyzer blockAnalyzer;
     private final BotsdService botsd;
     private final Api888Service api888;
+    private final VeoEngineService veoEngine;
+
+    /** taskId của clip chạy qua engine Veo có tiền tố này (jobId của engine). */
+    static final String VEO_PREFIX = "veo:";
 
     /** taskId của clip chạy qua 888API có tiền tố này. */
     static final String API888_PREFIX = "888:";
@@ -380,6 +384,10 @@ public class ScriptRunner {
             clip = clips.findById(clipId).orElseThrow();
             project = projects.findById(clip.getProjectId()).orElseThrow();
             // Task đã gửi thì theo dõi ở đúng nơi đã gửi; clip mới gửi theo nguồn của dự án
+            if (clip.getTaskId() != null ? clip.getTaskId().startsWith(VEO_PREFIX) : usesVeo(clip, project)) {
+                runVeo(clip, project, say);
+                return;
+            }
             if (clip.getTaskId() != null ? clip.getTaskId().startsWith(BOTSD_PREFIX) : project.isBotsd()) {
                 runBotsd(clip, project, say);
                 return;
@@ -439,6 +447,192 @@ public class ScriptRunner {
             cancelRequested.remove(clipId);
             lastLog.remove(clipId);
         }
+    }
+
+    // ---------- Veo (engine Vidora) ----------
+
+    /** Clip này chạy Veo: dự án chọn Veo và clip chưa bị chuyển sang Seedance. */
+    static boolean usesVeo(ScriptClip c, ScriptProject p) {
+        return p.isVeo() && !"SEEDANCE".equals(c.getEngine());
+    }
+
+    /** Nền tảng riêng của clip cho giao diện: SEEDANCE (đã chuyển), VEO (đang có job Veo), null = theo dự án. */
+    public String engineOf(ScriptClip c) {
+        if (c.getEngine() != null) return c.getEngine();
+        if (c.getTaskId() != null && c.getTaskId().startsWith(VEO_PREFIX)) return "VEO";
+        return null;
+    }
+
+    private static final long VEO_POLL_MS = 5_000;
+
+    /**
+     * Veo không làm được clip (engine không bật được, hết tài khoản, quá số ảnh…).
+     * Dự án bật dự phòng → clip chuyển sang Seedance; không thì tạm dừng (account) hoặc FAILED.
+     */
+    static final class VeoGaveUp extends Exception {
+        final boolean account;
+
+        VeoGaveUp(String m, boolean account, Throwable cause) {
+            super(m, cause);
+            this.account = account;
+        }
+    }
+
+    private void runVeo(ScriptClip clip, ScriptProject project, Consumer<String> say) throws Exception {
+        Long clipId = clip.getId();
+        VeoEngineService.VeoModel m = VeoEngineService.model(project.getVeoModel());
+        try {
+            say.accept("Kiểm tra engine Veo…");
+            veoEngine.ensureRunning();
+        } catch (IllegalStateException e) {
+            throw new VeoGaveUp("Engine Veo không chạy: " + e.getMessage(), true, e);
+        }
+        ark.integration.veo.VeoClient client = veoEngine.client();
+        String jobId;
+        if (clip.getTaskId() == null) {
+            Map<String, Object> data = veoPayload(clip, project, m);
+            List<String> accounts = veoEngine.accountsFor(project.getVeoAccounts(), m);
+            if (accounts.isEmpty()) {
+                throw new VeoGaveUp("Không còn tài khoản Google Flow " + (m.ultraOnly() ? "Ultra " : "") + "dùng được cho " + m.name(), true, null);
+            }
+            say.accept("Đang gửi clip lên Veo (" + m.name() + ", " + data.get("videoDuration") + "s, " + accounts.size() + " tài khoản)…");
+            try {
+                jobId = client.submit(data, accounts);
+            } catch (IOException e) {
+                throw new ark.integration.veo.VeoException(0, "ENGINE_UNREACHABLE", "Không gửi được clip tới engine Veo: "
+                        + GlobalExceptionHandler.describe(e), true, false);
+            }
+            String t = VEO_PREFIX + jobId;
+            updateClip(clipId, c -> c.setTaskId(t));
+        } else {
+            jobId = clip.getTaskId().substring(VEO_PREFIX.length());
+            say.accept("Theo dõi tiếp job Veo " + jobId);
+        }
+
+        Object result = null;
+        long nextPoll = 0;
+        int netErrors = 0;
+        while (result == null) {
+            if (cancelRequested.contains(clipId)) {
+                finish(clipId, ScriptClip.Status.CANCELLED, "Đã dừng theo dõi – engine Veo không huỷ riêng từng clip nên job " + jobId
+                        + " vẫn chạy trong engine (tốn credit nếu đã gửi lên Google)", true);
+                return;
+            }
+            if (System.currentTimeMillis() >= nextPoll) {
+                Map<String, Object> j;
+                try {
+                    j = client.job(jobId);
+                    netErrors = 0;
+                } catch (IOException e) {
+                    if (++netErrors > 12) {
+                        throw new ark.integration.veo.VeoException(0, "ENGINE_UNREACHABLE", "Mất kết nối engine Veo: "
+                                + GlobalExceptionHandler.describe(e), true, false);
+                    }
+                    say.accept("Không hỏi được engine Veo (" + netErrors + "), thử lại sau 10s…");
+                    nextPoll = System.currentTimeMillis() + 10_000;
+                    continue;
+                }
+                String status = Json.str(j, "status");
+                if ("done".equals(status)) {
+                    Object r = Json.path(j, "result");
+                    result = r == null ? Map.of() : r;
+                    break;
+                }
+                String acc = Json.str(j, "account");
+                say.accept("Veo: " + ("running".equals(status) ? "đang tạo" + (acc != null ? " (" + acc + ")" : "") : "đang xếp hàng"));
+                nextPoll = System.currentTimeMillis() + VEO_POLL_MS;
+            }
+            Thread.sleep(1000);
+        }
+        if (!Boolean.TRUE.equals(Json.path(result, "success"))) throw ark.integration.veo.VeoClient.failure(result);
+
+        Object media = Json.path(result, "media");
+        Object first = media instanceof List<?> l && !l.isEmpty() ? l.get(0) : media;
+        String url = Json.str(first, "downloadUrl");
+        if (url == null) url = Json.str(first, "url");
+        if (url == null) throw new ark.integration.veo.VeoException(0, "NO_VIDEO_URL", "Veo báo xong nhưng không có link video", true, false);
+        String account = Json.str(result, "account");
+        Path target = freeTarget(project, clip.getCode(), "mp4");
+        say.accept("Đang tải video Veo…");
+        for (int i = 1; ; i++) { // video đã tạo (đã tốn credit) → chỉ tải lại, không tạo lại
+            try {
+                client.download(url, account, target);
+                break;
+            } catch (IOException e) {
+                if (i >= 4) throw e;
+                say.accept("Tải video Veo lỗi (" + i + "/4), thử lại sau 5s…");
+                Thread.sleep(5000);
+            }
+        }
+        GeneratedFile f = fileLibrary.recordFor(project.getId(), new SavedOutput(target, null), "veo-" + m.id(), clip.getPrompt(),
+                VEO_PREFIX + jobId);
+        updateClip(clipId, c -> {
+            c.setStatus(ScriptClip.Status.SUCCEEDED);
+            c.setFileId(f.getId());
+            c.setError(null);
+            c.setFinishedAt(Instant.now());
+        });
+    }
+
+    /** data của POST /api/generation-jobs: ảnh tham chiếu là đường dẫn file trên máy, engine tự tải lên tài khoản nhận clip. */
+    private Map<String, Object> veoPayload(ScriptClip clip, ScriptProject project, VeoEngineService.VeoModel m) throws Exception {
+        List<String> codes = clip.refList();
+        if (codes.size() > m.maxImages()) {
+            throw new VeoGaveUp(m.name() + " chỉ nhận tối đa " + m.maxImages() + " ảnh, clip có " + codes.size() + " ảnh", false, null);
+        }
+        Map<String, ScriptReference> refs = references.findByProjectIdOrderByKindAscCodeAsc(project.getId()).stream()
+                .collect(Collectors.toMap(ScriptReference::getCode, r -> r, (a, b) -> a));
+        List<String> paths = new ArrayList<>();
+        for (String code : codes) {
+            ScriptReference r = refs.get(code);
+            if (r == null || r.getFileId() == null) throw new IllegalArgumentException("Chưa gán ảnh cho mã " + code);
+            GeneratedFile f = fileLibrary.get(r.getFileId());
+            Path path = fileLibrary.pathOf(f).toAbsolutePath();
+            if (!Files.isRegularFile(path)) throw new IllegalArgumentException("Ảnh của mã " + code + " (" + f.getName() + ") không còn trên máy");
+            if (imageMime(path.getFileName().toString()) == null) {
+                throw new VeoGaveUp("Ảnh " + f.getName() + " của mã " + code + ": Veo chỉ nhận file .jpg / .png / .webp", false, null);
+            }
+            paths.add(path.toString());
+        }
+        boolean textVideo = paths.isEmpty();
+        Map<String, Object> d = new java.util.LinkedHashMap<>();
+        d.put("prompt", clip.getPrompt());
+        d.put("aspectRatio", "9:16".equals(project.getRatio()) || "3:4".equals(project.getRatio()) ? "9:16" : "16:9");
+        d.put("videoModel", m.id());
+        d.put("videoDuration", VeoEngineService.seconds(m.id(), clip.getDuration(), textVideo));
+        d.put("mode", textVideo ? "text-to-video" : "image-to-video");
+        d.put("saveMode", "manual"); // app tự tải video về thư mục dự án
+        d.put("segment", clip.getCode());
+        if (m.ultraOnly()) d.put("relaxed", true);
+        if (!textVideo) d.put("referencePaths", paths);
+        return d;
+    }
+
+    /**
+     * Veo không làm được clip: dự án bật dự phòng → chuyển clip sang Seedance (chạy lại từ đầu bằng nguồn Seedance của dự án).
+     *
+     * @return false nếu không chuyển (dự án tắt dự phòng / clip đã ở Seedance) – xử lý như lỗi thường
+     */
+    private boolean fallbackToSeedance(Long clipId, ScriptProject project, String why) {
+        if (project == null || !project.isVeo() || !project.isVeoFallback()) return false;
+        ScriptClip c = clips.findById(clipId).orElse(null);
+        if (c == null || "SEEDANCE".equals(c.getEngine())) return false;
+        String src = switch (project.getProvider()) {
+            case "BOTSD" -> "BOTSD";
+            case "API888" -> "888API";
+            default -> "BytePlus";
+        };
+        log.info("Clip {} chuyển Veo → Seedance ({}): {}", c.getCode(), src, why);
+        updateClip(clipId, x -> {
+            x.setEngine("SEEDANCE");
+            x.setFallbackReason(why);
+            x.setTaskId(null);
+            x.setAttempt(0);
+            x.setStatus(ScriptClip.Status.PENDING);
+            x.setError("Veo không làm được → đã chuyển sang Seedance (" + src + "): " + why);
+            x.setRunPriority(Math.max(x.getRunPriority(), 1));
+        });
+        return true;
     }
 
     // ---------- BOTSD ----------
@@ -1011,6 +1205,20 @@ public class ScriptRunner {
             requeue(clipId, msg);
             return;
         }
+        if (e instanceof VeoGaveUp g) {
+            if (fallbackToSeedance(clipId, project, msg)) return;
+            if (g.account) {
+                requeue(clipId, msg);
+                pause(project, msg + " – sửa ở trang Veo (đăng nhập / cookie / credit), hoặc bật “Veo lỗi thì chuyển sang Seedance”, rồi bấm Chạy");
+            } else {
+                finish(clipId, ScriptClip.Status.FAILED, msg, true);
+            }
+            return;
+        }
+        if (e instanceof ark.integration.veo.VeoException ve) {
+            handleVeoError(clipId, project, ve);
+            return;
+        }
         if (e instanceof Api888RefUnreadable) {
             finish(clipId, ScriptClip.Status.FAILED, msg, true);
             return;
@@ -1142,6 +1350,30 @@ public class ScriptRunner {
         }
         // Lỗi mạng / IO khác: thử lại, giữ taskId để chỉ theo dõi tiếp
         transient_(clipId, project, msg, false);
+    }
+
+    /**
+     * Lỗi Veo: tạm thời (Flow bận, engine mất job) → thử lại Veo tới maxAttempts, hết lượt thì chuyển Seedance;
+     * lỗi tài khoản / nội dung / tham số → chuyển Seedance ngay (nếu bật), không thì tạm dừng (tài khoản) hoặc FAILED.
+     */
+    private void handleVeoError(Long clipId, ScriptProject project, ark.integration.veo.VeoException ve) {
+        String label = "Veo" + (ve.code().isEmpty() ? "" : " [" + ve.code() + "]") + ": " + ve.getMessage();
+        boolean transientErr = !ve.account() && (ve.retryable() || ve.status() == 404 || ve.status() >= 500);
+        if (transientErr) {
+            int max = project == null ? 3 : project.getMaxAttempts();
+            int attempt = clips.findById(clipId).map(ScriptClip::getAttempt).orElse(0) + 1;
+            if (attempt < max || !fallbackToSeedance(clipId, project, "hết " + max + " lần thử Veo – " + label)) {
+                transient_(clipId, project, label, true);
+            }
+            return;
+        }
+        if (fallbackToSeedance(clipId, project, label)) return;
+        if (ve.account()) {
+            requeue(clipId, label);
+            pause(project, label + " – sửa tài khoản ở trang Veo, hoặc bật “Veo lỗi thì chuyển sang Seedance”, rồi bấm Chạy");
+            return;
+        }
+        finish(clipId, ScriptClip.Status.FAILED, label, true);
     }
 
     private static final java.util.regex.Pattern MISSING_ASSET =

@@ -8,7 +8,7 @@ import StatusBadge from '../components/StatusBadge.vue'
 import BotsdCard from '../components/BotsdCard.vue'
 import Api888Card from '../components/Api888Card.vue'
 
-/** Key lưu ở backend (%USERPROFILE%\.byteplus-ark\config.properties); frontend chỉ thấy bản che. */
+/** Key lưu ở backend (%USERPROFILE%\.studio-tool\config.properties); frontend chỉ thấy bản che. */
 const store = useSettingsStore()
 const form = reactive({ apiKey: '', baseUrl: '', outputDir: '', accessKey: '', secretKey: '', projectName: '' })
 const fieldErrors = ref({})

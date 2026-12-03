@@ -16,4 +16,6 @@ public record ScriptClipDto(Long id, String code, int seq, String sceneTitle, St
                             /** Phân tích vì sao bị chặn (category, summary, issues, fixedPrompt) – null nếu chưa có. */
                             Object blockAnalysis, boolean analyzing,
                             /** Clip nằm trong lượt chạy "chỉ clip đã chọn". */
-                            boolean runSelected) {}
+                            boolean runSelected,
+                            /** Nền tảng đang dùng cho clip (VEO / SEEDANCE) và lý do đã chuyển từ Veo sang Seedance. */
+                            String engine, String fallbackReason) {}

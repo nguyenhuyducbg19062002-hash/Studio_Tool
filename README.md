@@ -1,4 +1,36 @@
-# BytePlus Ark Studio
+# Studio Tool
+
+Gộp **Ark Studio** (Seedance / Seedream qua BytePlus, BOTSD, 888API) và **Vidora Studio** (Veo / Omni qua Google Flow) vào một app.
+Khung app là Ark Studio (Spring Boot + Vue 3). Vidora chạy kèm như **engine Veo** (Node.js) trong thư mục `veo-engine\`.
+
+```
+backend\      Spring Boot – http://127.0.0.1:8090/api/v1 (bản desktop: 18090)
+frontend\     Vue 3 – http://localhost:5183 (proxy /api → 8090)
+veo-engine\   mã Vidora Studio 1.3.8 – backend tự bật: node server.js, cổng 3399
+```
+
+Dữ liệu riêng ở `%USERPROFILE%\.studio-tool\` (config, DB bản desktop, `veo\` = tài khoản Google / cookie / log của engine).
+Lần đầu chạy, app chép sẵn key BytePlus / BOTSD / 888API từ `%USERPROFILE%\.byteplus-ark\config.properties`.
+
+## Kịch bản hàng loạt: Veo hoặc Seedance
+
+Mỗi dự án chọn trong **Cấu hình chạy**:
+
+- **Nền tảng**: Veo (Google Flow) hoặc Seedance.
+- **Veo**: chọn model (Veo 3 Lite, Veo 0 credit cho Ultra, Omni 1.2) và các tài khoản Google Flow (để trống thì dùng mọi tài khoản Pro / Ultra).
+  Engine tự chia clip cho tài khoản rảnh và bỏ qua tài khoản lỗi.
+- **Loại tài khoản Seedance**: BytePlus, BOTSD hoặc 888API. Đây là nguồn chính khi chọn Seedance, hoặc nguồn dự phòng khi chọn Veo.
+- **Veo lỗi thì chuyển sang Seedance** (bật mặc định). Clip chuyển ngay khi Veo không làm được: nội dung bị chặn, hết tài khoản hoặc
+  credit, quá số ảnh, engine không bật được. Lỗi tạm thời (Flow bận) thì thử Veo đủ "Số lần thử" rồi mới chuyển.
+  Bảng clip ghi rõ clip nào chạy Veo, clip nào đã chuyển sang Seedance và lý do. Bấm "Làm lại" thì clip thử Veo lại từ đầu.
+
+Trang **Veo (Google Flow)**: bật / tắt engine, cấu hình (cổng, đường dẫn node.exe, thư mục engine) và nhúng giao diện Vidora
+để thêm tài khoản, đăng nhập Chrome / dán cookie, check credit, proxy / captcha. Engine cần Node.js 20+ và Google Chrome;
+lần đầu bật thì app tự chạy `npm install` trong `veo-engine\`.
+
+---
+
+## Phần Ark Studio (gốc)
 
 Web app tạo **ảnh (Seedream)** và **video (Seedance)** bằng API **BytePlus ModelArk**, có đẩy kết quả lên thư viện **Virtual Portrait** để dùng lại làm tham chiếu.
 Tách riêng **frontend Vue 3** và **backend Java (Spring Boot)**.

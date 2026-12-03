@@ -397,7 +397,7 @@ public class AssetLibraryService {
     /** Creates a group and makes it the default push target. */
     public Map<String, Object> createGroup(CreateAssetGroupRequest req) throws IOException, InterruptedException {
         String id = api().createGroup(req.getName().trim(),
-                req.getDescription() == null ? "Created by BytePlus Ark Studio" : req.getDescription());
+                req.getDescription() == null ? "Created by Studio Tool" : req.getDescription());
         settings.setAssetGroup(id);
         return Map.of("id", id);
     }

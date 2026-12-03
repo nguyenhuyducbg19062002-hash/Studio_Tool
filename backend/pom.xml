@@ -14,7 +14,7 @@
     <groupId>ark</groupId>
     <artifactId>byteplus-ark-backend</artifactId>
     <version>1.19</version>
-    <name>BytePlus Ark Studio – backend</name>
+    <name>Studio Tool – backend</name>
     <description>REST API gọi BytePlus ModelArk (Seedream / Seedance / Virtual Portrait)</description>
 
     <properties>

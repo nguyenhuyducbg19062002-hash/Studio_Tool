@@ -11,7 +11,7 @@ import java.util.Properties;
 import org.springframework.stereotype.Component;
 
 /**
- * Settings stored in %USERPROFILE%\.byteplus-ark\config.properties (outside the project,
+ * Settings stored in %USERPROFILE%\.studio-tool\config.properties (outside the project,
  * so the API key never ends up in source control). ARK_API_KEY env var is used as fallback.
  */
 @Component
@@ -22,7 +22,17 @@ public class Config {
     private final Properties props = new Properties();
 
     public Config() {
-        file = Path.of(System.getProperty("user.home"), ".byteplus-ark", "config.properties");
+        file = Path.of(System.getProperty("user.home"), ".studio-tool", "config.properties");
+        // Lần đầu chạy Studio Tool: lấy sẵn key BytePlus / BOTSD / 888API đã nhập ở Ark Studio (chép, không dùng chung file)
+        Path ark = Path.of(System.getProperty("user.home"), ".byteplus-ark", "config.properties");
+        if (!Files.exists(file) && Files.exists(ark)) {
+            try {
+                Files.createDirectories(file.getParent());
+                Files.copy(ark, file);
+            } catch (IOException e) {
+                System.err.println("Khong chep duoc cau hinh Ark Studio: " + e.getMessage());
+            }
+        }
         if (Files.exists(file)) {
             try (Reader r = Files.newBufferedReader(file, StandardCharsets.UTF_8)) {
                 props.load(r);
@@ -64,8 +74,8 @@ public class Config {
     public Path outputDir() {
         String d = props.getProperty("output_dir", "").trim();
         if (!d.isEmpty()) return Path.of(d);
-        // Bản app desktop: thư mục cài đặt không ghi được → mặc định Documents\BytePlus Ark Studio
-        if (Boolean.getBoolean("ark.desktop")) return Path.of(System.getProperty("user.home"), "Documents", "BytePlus Ark Studio");
+        // Bản app desktop: thư mục cài đặt không ghi được → mặc định Documents\Studio Tool
+        if (Boolean.getBoolean("ark.desktop")) return Path.of(System.getProperty("user.home"), "Documents", "Studio Tool");
         // Chạy từ thư mục backend\ → lưu vào <project>\output
         Path cwd = Path.of(System.getProperty("user.dir")).toAbsolutePath();
         Path base = cwd.getFileName() != null && cwd.getFileName().toString().equalsIgnoreCase("backend") ? cwd.getParent() : cwd;
@@ -139,6 +149,30 @@ public class Config {
         return h.isEmpty() ? "TOS" : h;
     }
     public void setApi888ImageHost(String v) { set("api888_image_host", v); }
+
+    // ---- Veo (engine Vidora chạy kèm bằng Node.js) ----
+
+    /** Cổng engine Veo (mặc định 3399, khác cổng 3366 của Vidora Studio để chạy song song được). */
+    public int veoPort() {
+        try {
+            return Integer.parseInt(props.getProperty("veo_port", "3399").trim());
+        } catch (NumberFormatException e) {
+            return 3399;
+        }
+    }
+    public void setVeoPort(Integer v) { if (v != null) props.setProperty("veo_port", String.valueOf(v)); }
+
+    /** Thư mục mã engine Veo (chứa server.js). Trống = tự tìm thư mục veo-engine cạnh app. */
+    public String veoEngineDir() { return props.getProperty("veo_engine_dir", "").trim(); }
+    public void setVeoEngineDir(String v) { set("veo_engine_dir", v); }
+
+    /** Đường dẫn node.exe. Trống = dùng "node" trong PATH. */
+    public String nodePath() { return props.getProperty("node_path", "").trim(); }
+    public void setNodePath(String v) { set("node_path", v); }
+
+    /** true = backend tự bật engine Veo khi cần (mặc định). false = người dùng tự chạy engine. */
+    public boolean veoAutoStart() { return Boolean.parseBoolean(props.getProperty("veo_auto_start", "true")); }
+    public void setVeoAutoStart(Boolean v) { if (v != null) props.setProperty("veo_auto_start", String.valueOf(v)); }
 
     private void set(String k, String v) { props.setProperty(k, v == null ? "" : v.trim()); }
 

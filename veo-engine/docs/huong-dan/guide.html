@@ -1,0 +1,540 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<title>Hướng dẫn sử dụng Vidora Studio</title>
+<style>
+  @page { size: A4; margin: 16mm 15mm 16mm 15mm; }
+  :root { --ink: #1d2230; --muted: #5b6275; --line: #dfe2ea; --brand: #b3121f; --lime: #d1ec79; --soft: #f6f7fa; --warn: #fff6e0; --warn-line: #f0c454; --tip: #eef8ef; --tip-line: #7cc68a; --bad: #fdecee; --bad-line: #e5838d; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; background: #fff; color: var(--ink); font: 10.5pt/1.55 "Segoe UI", Arial, sans-serif; }
+  h1, h2, h3 { line-height: 1.25; color: var(--ink); }
+  h2 { font-size: 18pt; margin: 0 0 8px; padding-bottom: 6px; border-bottom: 3px solid var(--brand); break-after: avoid; }
+  h2 .num { color: var(--brand); margin-right: 6px; }
+  h3 { font-size: 12.5pt; margin: 16px 0 6px; break-after: avoid; }
+  p { margin: 0 0 8px; }
+  ul, ol { margin: 0 0 8px; padding-left: 20px; }
+  li { margin: 2px 0; }
+  code, .mono { font-family: Consolas, "Cascadia Mono", monospace; font-size: 9.5pt; background: var(--soft); border: 1px solid var(--line); border-radius: 4px; padding: 0 4px; }
+  b.ui { background: #fbe9eb; color: #8f0e18; border-radius: 4px; padding: 0 5px; font-weight: 600; white-space: nowrap; }
+  section.chapter { break-before: page; }
+  figure { margin: 10px 0 14px; break-inside: avoid; }
+  figure img { display: block; width: 100%; border: 1px solid var(--line); border-radius: 6px; }
+  figure.narrow img { width: 72%; margin: 0 auto; }
+  figure.small img { width: 52%; margin: 0 auto; }
+  figcaption { font-size: 9pt; color: var(--muted); margin-top: 4px; text-align: center; }
+  .note { border-left: 4px solid; border-radius: 6px; padding: 8px 12px; margin: 10px 0; break-inside: avoid; }
+  .note b.t { display: block; margin-bottom: 2px; }
+  .note.warn { background: var(--warn); border-color: var(--warn-line); }
+  .note.tip { background: var(--tip); border-color: var(--tip-line); }
+  .note.bad { background: var(--bad); border-color: var(--bad-line); }
+  table { width: 100%; border-collapse: collapse; margin: 6px 0 12px; font-size: 9.5pt; break-inside: avoid; }
+  th, td { border: 1px solid var(--line); padding: 5px 7px; text-align: left; vertical-align: top; }
+  th { background: var(--soft); font-weight: 600; }
+  .steps { counter-reset: s; list-style: none; padding: 0; }
+  .steps > li { counter-increment: s; position: relative; padding-left: 30px; margin: 6px 0; }
+  .steps > li::before { content: counter(s); position: absolute; left: 0; top: 1px; width: 21px; height: 21px; border-radius: 50%; background: var(--brand); color: #fff; font-weight: 700; font-size: 9pt; display: grid; place-items: center; }
+  .tree { font-family: Consolas, monospace; font-size: 9.3pt; background: #1d2230; color: #e8ebf2; border-radius: 8px; padding: 12px 14px; line-height: 1.6; white-space: pre; break-inside: avoid; }
+  .tree .c { color: #9aa3b8; }
+  .tree .k { color: var(--lime); }
+  .two { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; align-items: start; }
+  .refs { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; break-inside: avoid; }
+  .refs figure { margin: 0; }
+  .pill { display: inline-block; border-radius: 10px; padding: 0 7px; font-size: 9pt; font-weight: 600; }
+  .p-done { background: #dff4e5; color: #1e6b35; } .p-ready { background: #e7eefc; color: #23468f; } .p-miss { background: #fde3e5; color: #a3121d; }
+  .p-run { background: #fff0cc; color: #8a5a00; } .p-err { background: #c0000f; color: #fff; } .p-rev { background: #fff0cc; color: #8a5a00; } .p-q { background: #eceef3; color: #444b5c; }
+  /* cover */
+  .cover { height: 263mm; display: flex; flex-direction: column; justify-content: space-between; padding: 18mm 6mm 6mm; background: linear-gradient(160deg, #8f0e18 0%, #c4192a 55%, #e0414f 100%); color: #fff; border-radius: 10px; margin: -2mm -2mm 0; }
+  .cover .logo { width: 70px; height: 70px; border-radius: 18px; background: var(--lime); color: #263019; font: 800 44px/70px "Segoe UI", Arial; text-align: center; }
+  .cover h1 { color: #fff; font-size: 34pt; margin: 22px 0 6px; letter-spacing: -0.5px; }
+  .cover .sub { font-size: 14pt; opacity: .92; max-width: 140mm; }
+  .cover ul { font-size: 11pt; opacity: .95; padding-left: 18px; }
+  .cover .meta { font-size: 10pt; opacity: .85; }
+  .toc { columns: 1; }
+  .toc ol { padding-left: 18px; }
+  .toc li { margin: 5px 0; font-size: 11pt; }
+  .toc li span { color: var(--muted); font-size: 9.5pt; }
+  .checklist li { list-style: none; margin-left: -18px; }
+  .checklist li::before { content: "☐ "; color: var(--brand); font-weight: 700; }
+</style>
+</head>
+<body>
+
+<!-- ============ COVER ============ -->
+<div class="cover">
+  <div>
+    <div class="logo">V</div>
+    <h1>Vidora Studio</h1>
+    <div class="sub">Hướng dẫn sử dụng: từ thêm tài khoản đến chạy hàng loạt video cho cả bộ phim</div>
+  </div>
+  <ul>
+    <li>Thêm tài khoản Google Flow (Pro / Ultra), proxy, captcha</li>
+    <li>Tạo ảnh / video lẻ ở màn hình Sáng tạo</li>
+    <li>Chuẩn bị thư mục dự án: file Excel, ảnh nhân vật, bối cảnh, đạo cụ</li>
+    <li>Chạy hàng loạt, duyệt ảnh tham chiếu, xử lý lỗi với Claude</li>
+    <li>Những điểm cần lưu ý để không tốn credit vô ích</li>
+  </ul>
+  <div class="meta">Phiên bản app 1.3.6 · Cập nhật 01/12/2026<br>Ảnh minh hoạ chụp từ giao diện thật của app (tài khoản trong ảnh là tài khoản mẫu).</div>
+</div>
+
+<!-- ============ TOC ============ -->
+<section class="chapter">
+  <h2>Mục lục</h2>
+  <div class="toc"><ol>
+    <li>Cài đặt và làm quen giao diện <span>· cài app, các menu bên trái</span></li>
+    <li>Thêm tài khoản Google Flow <span>· Pro / Ultra, cookie, credit</span></li>
+    <li>Proxy và captcha <span>· khi nào cần, cách nhập</span></li>
+    <li>Cài đặt Claude (phân tích lỗi) <span>· tuỳ chọn</span></li>
+    <li>Sáng tạo: tạo ảnh / video lẻ <span>· Banana, Image to Video, Text to Video</span></li>
+    <li>Chuẩn bị thư mục dự án <span>· cấu trúc thư mục, file Excel, đặt tên ảnh</span></li>
+    <li>Mở dự án và đọc bảng tổng quan</li>
+    <li>Ảnh tham chiếu: tạo, duyệt, thay ảnh</li>
+    <li>Chạy video hàng loạt và theo dõi tiến độ</li>
+    <li>Khi cảnh bị lỗi: phân tích, sửa prompt, làm lại</li>
+    <li>Tác vụ lỗi và Debug log</li>
+    <li>Những điểm cần lưu ý · Câu hỏi thường gặp</li>
+  </ol></div>
+
+  <h3>Quy trình làm một bộ phim (tóm tắt)</h3>
+  <ol class="steps">
+    <li>Thêm tài khoản, đăng nhập Chrome hoặc dán cookie, bấm <b class="ui">Check credit</b> (mục 2).</li>
+    <li>Chuẩn bị thư mục dự án đúng cấu trúc: Excel danh sách cảnh, Excel prompt ảnh, thư mục ảnh (mục 6).</li>
+    <li>Vào <b class="ui">Kịch bản hàng loạt</b> → <b class="ui">Mở dự án</b>, xem app báo thiếu gì (mục 7).</li>
+    <li>Tạo / duyệt đủ ảnh tham chiếu cho nhân vật, bối cảnh, đạo cụ (mục 8).</li>
+    <li>Chọn model, bấm <b class="ui">▶ Chạy N cảnh</b>, theo dõi tiến độ từng cảnh (mục 9).</li>
+    <li>Cảnh lỗi: <b class="ui">Phân tích</b> → sửa prompt / làm lại ảnh → <b class="ui">Làm lại</b> (mục 10).</li>
+    <li>Video thành phẩm nằm trong thư mục <code>Videos</code> của dự án, tên <code>001.mp4</code>, <code>002.mp4</code>…</li>
+  </ol>
+</section>
+
+<!-- ============ 1 ============ -->
+<section class="chapter">
+  <h2><span class="num">1</span>Cài đặt và làm quen giao diện</h2>
+  <h3>Cài app</h3>
+  <ul>
+    <li><b>Windows:</b> chạy file <code>VidoraStudio-Setup-1.3.6.exe</code>, bấm Next đến hết. Lần sau mở bằng biểu tượng <b>Vidora Studio</b> trên Desktop. App chỉ chạy 1 cửa sổ: bấm lại biểu tượng thì cửa sổ đang mở hiện lên.</li>
+    <li><b>Bắt buộc có Google Chrome</b> trên máy (app dùng Chrome để đăng nhập tài khoản và lấy captcha).</li>
+    <li><b>MacBook:</b> xem mục "Cài trên MacBook" trong README (đóng gói file <code>.dmg</code> ngay trên máy Mac).</li>
+  </ul>
+  <div class="note tip"><b class="t">Mẹo</b>Ô nhỏ <i>"Backend đang kết nối"</i> ở góc dưới trái cho biết phần chạy ngầm của app đã sẵn sàng. Nếu thấy báo mất kết nối, tắt app mở lại.</div>
+  <figure>
+    <img src="img/01-create.jpg">
+    <figcaption>Hình 1.1 · Màn hình chính. Bên trái là menu, góc trên bên phải là tài khoản đang dùng và nút Credit.</figcaption>
+  </figure>
+  <table>
+    <tr><th style="width:28%">Menu</th><th>Dùng để</th></tr>
+    <tr><td><b>Sáng tạo</b></td><td>Tạo ảnh / video lẻ: gõ prompt hoặc nhập từ Excel / Google Sheets.</td></tr>
+    <tr><td><b>Kịch bản hàng loạt</b></td><td>Làm việc theo <b>thư mục dự án</b> (cả bộ phim): ảnh tham chiếu, danh sách cảnh, chạy hàng loạt, xử lý lỗi. Số bên cạnh (vd <code>150/210</code>) là số cảnh đã xong / tổng.</td></tr>
+    <tr><td><b>Profile &amp; tài khoản</b></td><td>Thêm / sửa tài khoản Google Flow, đăng nhập, cookie, check credit.</td></tr>
+    <tr><td><b>Proxy &amp; captcha</b></td><td>Nhập proxy, mở Chrome lấy captcha.</td></tr>
+    <tr><td><b>Tác vụ lỗi</b></td><td>Danh sách tác vụ thất bại, thử lại, xuất lỗi ra Excel.</td></tr>
+    <tr><td><b>Debug log</b></td><td>Nhật ký chi tiết của app, dùng khi cần tra lỗi.</td></tr>
+    <tr><td><b>Cài đặt Claude</b></td><td>Cho app biết dùng Claude nào để phân tích lỗi (tuỳ chọn).</td></tr>
+  </table>
+</section>
+
+<!-- ============ 2 ============ -->
+<section class="chapter">
+  <h2><span class="num">2</span>Thêm tài khoản Google Flow</h2>
+  <p>Mỗi tài khoản Google có gói Flow <b>Pro</b> hoặc <b>Ultra</b> là một "profile" trong app. Có thể thêm nhiều tài khoản để chạy song song.</p>
+  <ol class="steps">
+    <li>Vào <b class="ui">Profile &amp; tài khoản</b> → bấm <b class="ui">+ Thêm tài khoản</b>.</li>
+    <li>Điền <b>Tên profile</b> (tự đặt, vd <code>studio01</code>), chọn đúng <b>Loại tài khoản</b> Pro hay Ultra, nhập <b>Email</b>.</li>
+    <li>Mật khẩu, 2FA, proxy riêng, cookie là <b>tuỳ chọn</b>. Có thể để trống rồi đăng nhập Chrome sau.</li>
+    <li>Bấm <b class="ui">Lưu tài khoản</b>.</li>
+  </ol>
+  <figure class="narrow"><img src="img/03-profile-dialog.jpg"><figcaption>Hình 2.1 · Hộp thoại Thêm tài khoản.</figcaption></figure>
+  <div class="note warn"><b class="t">Chọn đúng Pro / Ultra</b>Loại tài khoản quyết định model được dùng (vd <i>Veo 0 credit</i> chỉ có ở Ultra). Sau khi lưu không đổi được loại, nếu chọn sai thì xoá đi thêm lại.</div>
+</section>
+
+<section>
+  <h3>Đăng nhập và kiểm tra tài khoản</h3>
+  <figure><img src="img/04-profiles.jpg"><figcaption>Hình 2.2 · Danh sách tài khoản. Tài khoản mới có "Cookie: Chưa có", cần đăng nhập.</figcaption></figure>
+  <table>
+    <tr><th style="width:26%">Nút trên thẻ tài khoản</th><th>Tác dụng</th></tr>
+    <tr><td><b>Đăng nhập Chrome</b></td><td>Mở Chrome riêng cho tài khoản này. Đăng nhập Google, vào Flow một lần rồi đóng. App tự lấy cookie. <b>Cách nên dùng.</b></td></tr>
+    <tr><td><b>Sửa / Cookie</b></td><td>Sửa thông tin hoặc dán cookie Flow lấy từ trình duyệt khác.</td></tr>
+    <tr><td><b>Đồng bộ cookie</b></td><td>Lấy lại cookie mới từ Chrome của profile (khi cookie hết hạn).</td></tr>
+    <tr><td><b>Check credit</b></td><td>Xem số credit còn lại. Thẻ hiện "Trạng thái: authenticated" là đăng nhập đã ổn.</td></tr>
+    <tr><td><b>Sử dụng</b></td><td>Chọn tài khoản này làm tài khoản đang dùng (giống chọn ở góc trên bên phải).</td></tr>
+    <tr><td><b>Project mới</b></td><td>Tạo project Flow mới cho tài khoản (khi project cũ bị đầy hoặc lỗi).</td></tr>
+    <tr><td><b>Khóa credit</b> (Ultra)</td><td>Chỉ cho chạy Banana và Veo 0 credit, chặn các model tốn credit.</td></tr>
+  </table>
+  <p>Có nhiều tài khoản thì dùng <b class="ui">Check credit tất cả</b> và <b class="ui">Đồng bộ cookie tất cả</b> ở trên cùng cho nhanh.</p>
+  <div class="note bad"><b class="t">Bảo mật</b>Cookie, mật khẩu, 2FA được lưu trong thư mục <code>data</code> của app trên máy bạn. Khi gửi app cho người khác, <b>không gửi kèm thư mục data</b>. Không chụp màn hình cookie gửi lên nhóm chat.</div>
+</section>
+
+<!-- ============ 3 ============ -->
+<section class="chapter">
+  <h2><span class="num">3</span>Proxy và captcha</h2>
+  <p>Google yêu cầu captcha khi tạo ảnh / video. App tự mở Chrome lấy captcha, phần lớn trường hợp <b>không cần chỉnh gì</b>. Chỉ vào đây khi bạn có proxy hoặc hay bị lỗi captcha.</p>
+  <figure><img src="img/05-proxy.jpg"><figcaption>Hình 3.1 · Proxy &amp; captcha.</figcaption></figure>
+  <ul>
+    <li><b>Danh sách proxy:</b> mỗi dòng một proxy, dạng <code>host:port:user:pass</code> hoặc <code>http://user:pass@host:port</code>. Bấm <b class="ui">Lưu &amp; áp dụng</b>, rồi <b class="ui">Test tất cả proxy</b>.</li>
+    <li><b>Tự đổi proxy khi gặp lỗi:</b> nên bật.</li>
+    <li><b>Gửi request tạo ảnh / video qua proxy:</b> bỏ chọn nếu chỉ muốn dùng proxy cho captcha.</li>
+    <li><b>Số Chrome captcha:</b> để <code>0</code> = app tự quyết (khuyên dùng).</li>
+    <li><b>Lấy captcha thử:</b> kiểm tra nhanh captcha có chạy không trước khi chạy cả loạt.</li>
+  </ul>
+</section>
+
+<!-- ============ 4 ============ -->
+<section class="chapter">
+  <h2><span class="num">4</span>Cài đặt Claude (phân tích lỗi, tuỳ chọn)</h2>
+  <p>Khi một cảnh bị Google chặn, app có thể nhờ <b>Claude</b> đọc prompt, ảnh và mã lỗi để chỉ ra nguyên nhân và viết sẵn prompt sửa. Không có Claude thì app vẫn chạy bình thường, chỉ thiếu phần phân tích.</p>
+  <figure class="narrow"><img src="img/07-claude.jpg"><figcaption>Hình 4.1 · Bấm "Cài đặt Claude" ở menu trái.</figcaption></figure>
+  <ul>
+    <li><b>Claude trên máy:</b> nếu máy đã cài và đăng nhập Claude Code, app tự nhận (dòng "Claude trên máy: có"). Không cần làm gì thêm.</li>
+    <li><b>API key:</b> nếu không có Claude Code, dán API key Claude (<code>sk-ant-…</code>) rồi bấm <b class="ui">Lưu</b> và <b class="ui">Kiểm tra kết nối</b>.</li>
+    <li>Mỗi lần phân tích dùng lượt Claude của bạn, và chỉ chạy khi bạn bấm.</li>
+  </ul>
+  <div class="note warn"><b class="t">Lưu ý</b>App <b>không tự cài</b> Claude. Muốn dùng "Claude trên máy" thì tự cài Claude Code và đăng nhập trước.</div>
+</section>
+
+<!-- ============ 5 ============ -->
+<section class="chapter">
+  <h2><span class="num">5</span>Sáng tạo: tạo ảnh / video lẻ</h2>
+  <p>Dùng khi cần tạo nhanh vài ảnh / video, không cần cả thư mục dự án.</p>
+  <div class="two">
+    <figure><img src="img/01c-form.jpg"><figcaption>Hình 5.1 · Khung tạo.</figcaption></figure>
+    <div>
+      <ol class="steps">
+        <li>Chọn tài khoản ở góc trên bên phải.</li>
+        <li>Chọn kiểu: <b>Tạo ảnh Banana</b>, <b>Image to Video</b> (video từ ảnh) hoặc <b>Text to Video</b> (video chỉ từ chữ).</li>
+        <li>Chọn model, tỷ lệ (16:9 ngang / 9:16 dọc), số kết quả.</li>
+        <li>Nhập prompt: <b>mỗi dòng là một tác vụ</b>. Hoặc mở <b class="ui">Nhập prompt từ Excel / Google Sheets</b>.</li>
+        <li>Image to Video: bấm <b>+</b> để thêm ảnh (Veo tối đa 3 ảnh, Omi 1.2 tối đa 10 ảnh).</li>
+        <li>Chọn <b>Lưu kết quả</b>: thủ công, hoặc tự động vào thư mục đã chọn (<b class="ui">Thư mục lưu</b>).</li>
+        <li>Bấm nút tạo. Kết quả hiện bên phải, bấm vào để xem lớn.</li>
+      </ol>
+      <table>
+        <tr><th>Model video</th><th>Thời lượng</th></tr>
+        <tr><td>Veo Lite</td><td>8 giây</td></tr>
+        <tr><td>Veo 0 credit (Ultra)</td><td>4 / 6 / 8 giây</td></tr>
+        <tr><td>Omi 1.2</td><td>4 / 6 / 8 / 10 / 15 giây</td></tr>
+      </table>
+    </div>
+  </div>
+</section>
+
+<section>
+  <h3>Chạy nhiều tài khoản cùng lúc</h3>
+  <div class="two">
+    <figure><img src="img/06c-accounts.jpg"><figcaption>Hình 5.2 · Mục "Chạy nhiều tài khoản".</figcaption></figure>
+    <div>
+      <ul>
+        <li>Tick các tài khoản muốn dùng. Tài khoản nào rảnh sẽ nhận cảnh tiếp theo.</li>
+        <li>Tài khoản lỗi đăng nhập / hết credit / hết quota ngày bị loại tạm thời, cảnh chưa chạy tự chuyển sang tài khoản còn lại.</li>
+        <li>Không tick gì = chỉ dùng tài khoản ở góc trên.</li>
+        <li>Lựa chọn này <b>cũng áp dụng cho Kịch bản hàng loạt</b>.</li>
+      </ul>
+      <h3>Số luồng</h3>
+      <p>Ô <b>Luồng ảnh / Luồng video</b> là số tác vụ chạy cùng lúc <b>trên mỗi tài khoản</b> (ảnh tối đa 50, video tối đa 20; mặc định dùng mức tối đa). Mạng yếu hoặc hay bị lỗi thì giảm xuống, rồi bấm <b class="ui">Áp dụng số luồng</b>.</p>
+      <div class="note tip"><b class="t">Lỗi nội dung không đổi tài khoản</b>Nếu Google chặn vì nội dung (người nổi tiếng, bạo lực…), đổi tài khoản cũng không hết. App báo lỗi theo cảnh để bạn sửa prompt.</div>
+    </div>
+  </div>
+</section>
+
+<!-- ============ 6 ============ -->
+<section class="chapter">
+  <h2><span class="num">6</span>Chuẩn bị thư mục dự án</h2>
+  <p>Mỗi bộ phim là <b>một thư mục</b>. App tự nhận các file bên trong theo <b>tên cột</b> và tên thư mục, nên chỉ cần đặt đúng như dưới đây.</p>
+  <div class="tree"><span class="k">KET QUA - IDEA 21/</span>                 <span class="c">← thư mục dự án (tên tuỳ ý)</span>
+├─ <span class="k">all-video-prompts.xlsx</span>          <span class="c">← BẮT BUỘC: danh sách cảnh (prompt video)</span>
+├─ <span class="k">reference-prompts.xlsx</span>          <span class="c">← prompt để AI tạo ảnh tham chiếu</span>
+├─ reference-id-list.txt            <span class="c">← danh sách ID (tuỳ chọn)</span>
+├─ reference-prompts.txt            <span class="c">← tuỳ chọn</span>
+├─ FINAL_VIDEO_PROMPTS.txt          <span class="c">← tuỳ chọn</span>
+├─ Kịch bản.docx                    <span class="c">← kịch bản (tuỳ chọn, để tham khảo)</span>
+├─ voice-overlay.xlsx               <span class="c">← thoại / cue nhạc (tuỳ chọn)</span>
+├─ <span class="k">Ảnh tham chiếu/</span>                 <span class="c">← BẮT BUỘC: ảnh đang dùng, mỗi ID một file</span>
+│   ├─ CHAR-DANIEL-1.jpg
+│   ├─ LOC-10.jpg
+│   ├─ PROP-3.jpg
+│   └─ _cu/  _loi/                  <span class="c">← app tự tạo, cất ảnh cũ / ảnh lỗi</span>
+├─ <span class="k">Ảnh chờ duyệt/</span>                  <span class="c">← ảnh AI mới tạo, chờ bạn Duyệt</span>
+├─ <span class="k">Videos/</span>                         <span class="c">← video thành phẩm: 001.mp4, 002.mp4 …</span>
+└─ .vidora/                         <span class="c">← app tự tạo: tiến độ, lịch sử, phân tích. Không xoá.</span></div>
+  <div class="note tip"><b class="t">Thiếu thư mục cũng không sao</b><code>Ảnh tham chiếu</code>, <code>Ảnh chờ duyệt</code>, <code>Videos</code> chưa có thì app tự tạo. File Excel đặt tên khác cũng được, miễn là đúng tên cột. Có nhiều file cùng loại thì app hỏi bạn chọn.</div>
+
+  <h3>File danh sách cảnh (vd <code>all-video-prompts.xlsx</code>)</h3>
+  <p>Mỗi dòng là <b>một cảnh</b> (một video). Cần ít nhất cột prompt và cột <b>Reference IDs</b>.</p>
+  <table>
+    <tr><th style="width:27%">Tên cột</th><th style="width:16%">Bắt buộc</th><th>Nội dung · ví dụ</th></tr>
+    <tr><td>STT segment</td><td>nên có</td><td>Số cảnh: <code>1</code>, <code>2</code>… Video lưu thành <code>001.mp4</code>, <code>002.mp4</code>.</td></tr>
+    <tr><td>Nội dung prompt của segment</td><td><b>có</b></td><td>Prompt video tiếng Anh. Có thể dài nhiều dòng. Gọi ảnh bằng <code>@ID</code>, vd <code>@CHAR-BITSY-1 = Bitsy (woman, 60 years old)</code>.</td></tr>
+    <tr><td>Reference IDs</td><td><b>có</b></td><td>Các ID ảnh dùng trong cảnh, cách nhau bằng dấu <code>;</code><br><code>CHAR-BITSY-1; CHAR-CELESTE-1; LOC-10; PROP-3</code></td></tr>
+    <tr><td>Thời lượng (giây)</td><td>nên có</td><td><code>15</code>, <code>13</code>… (Omi 1.2: 4–15 giây).</td></tr>
+    <tr><td>Tóm tắt segment (tiếng Việt)</td><td>tuỳ chọn</td><td>Hiện trong danh sách cảnh cho dễ đọc.</td></tr>
+    <tr><td>Chú thích ID nhân vật</td><td>tuỳ chọn</td><td><code>CHAR-BITSY-1 = Bitsy Hollister · trang phục: …</code></td></tr>
+  </table>
+  <h3>File prompt ảnh tham chiếu (vd <code>reference-prompts.xlsx</code>)</h3>
+  <table>
+    <tr><th style="width:27%">Tên cột</th><th style="width:16%">Bắt buộc</th><th>Nội dung · ví dụ</th></tr>
+    <tr><td>STT</td><td>tuỳ chọn</td><td><code>1</code>, <code>2</code>…</td></tr>
+    <tr><td>Reference ID</td><td><b>có</b></td><td><code>CHAR-DANIEL-1</code>, <code>LOC-10</code>, <code>PROP-3</code></td></tr>
+    <tr><td>Prompt tạo reference</td><td><b>có</b></td><td>Prompt để AI (Banana) vẽ ảnh tham chiếu cho ID đó.</td></tr>
+    <tr><td>Chú thích ID nhân vật</td><td>tuỳ chọn</td><td>Mô tả ngắn nhân vật / trang phục.</td></tr>
+  </table>
+</section>
+
+<section>
+  <h3>Đặt tên ảnh tham chiếu</h3>
+  <p>Tên file ảnh <b>chính là Reference ID</b>. App đọc tên file để biết ảnh thuộc ID nào.</p>
+  <table>
+    <tr><th style="width:18%">Loại</th><th style="width:30%">Mẫu tên</th><th>Ý nghĩa</th></tr>
+    <tr><td>Nhân vật</td><td><code>CHAR-TÊN-số</code></td><td><code>CHAR-DANIEL-1</code>, <code>CHAR-DANIEL-2</code> = cùng nhân vật Daniel, 2 tạo hình / trang phục khác nhau.</td></tr>
+    <tr><td>Bối cảnh</td><td><code>LOC-số</code></td><td><code>LOC-10</code> = phòng tiệc Crown Room.</td></tr>
+    <tr><td>Đạo cụ</td><td><code>PROP-số</code></td><td><code>PROP-3</code> = chiếc trâm sapphire.</td></tr>
+  </table>
+  <ul>
+    <li>Đuôi file: <code>.png</code>, <code>.jpg</code>, <code>.jpeg</code>, <code>.webp</code>.</li>
+    <li>Viết <b>chữ in hoa, nối bằng dấu gạch ngang</b>, đúng như trong cột Reference IDs.</li>
+    <li>Tên có thêm đuôi phụ vẫn nhận: <code>LOC-10_19cbd94e.jpg</code>, <code>CHAR-TESSA-1 (2).png</code> → <code>LOC-10</code>, <code>CHAR-TESSA-1</code>.</li>
+    <li>Ảnh không có ID trong tên (vd <code>anh_dep.jpg</code>) sẽ bị báo "không khớp", app không tự đoán.</li>
+    <li>Mỗi ID chỉ nên có <b>1 ảnh</b> trong <code>Ảnh tham chiếu/</code>. Ảnh cũ để trong <code>_cu/</code>.</li>
+  </ul>
+  <h3>Ảnh tham chiếu trông như thế nào</h3>
+  <p>Ảnh nhân vật tốt nhất là <b>tấm "character sheet"</b>: toàn thân + cận mặt + chi tiết trang phục, nền trơn, ánh sáng tự nhiên. Bối cảnh là ảnh rộng của không gian. Đạo cụ là ảnh rõ vật thể.</p>
+  <div class="refs">
+    <figure><img src="img/ref-CHAR-DANIEL-2.jpg"><figcaption>CHAR-DANIEL-2 · nhân vật</figcaption></figure>
+    <figure><img src="img/ref-CHAR-MARGARET-1.jpg"><figcaption>CHAR-MARGARET-1 · nhân vật</figcaption></figure>
+    <figure><img src="img/ref-LOC-10.jpg"><figcaption>LOC-10 · bối cảnh</figcaption></figure>
+    <figure><img src="img/ref-PROP-3.jpg"><figcaption>PROP-3 · đạo cụ</figcaption></figure>
+  </div>
+  <div class="note warn"><b class="t">Tránh ảnh giống người thật / người nổi tiếng</b>Google chặn video khi khuôn mặt trong ảnh giống diễn viên, người nổi tiếng (lỗi <code>IDENTIFIABLE_PERSON_SAFETY</code>). Mặt nhân vật nên "đời thường": có nốt ruồi, tàn nhang, gương mặt không quá hoàn hảo, không nhìn thẳng ống kính kiểu ảnh casting.</div>
+  <div class="note tip"><b class="t">Gọi ảnh trong prompt</b>Trong prompt video, gắn ID với vai: <code>@CHAR-DANIEL-1 = Daniel (man, 45 years old)</code>. Omi 1.2 dùng tối đa <b>10 ảnh</b> mỗi cảnh, Veo tối đa <b>3 ảnh</b>. Cảnh có nhiều ID hơn mức này cần chọn model phù hợp hoặc bớt ảnh.</div>
+</section>
+
+<!-- ============ 7 ============ -->
+<section class="chapter">
+  <h2><span class="num">7</span>Mở dự án và đọc bảng tổng quan</h2>
+  <ol class="steps">
+    <li>Vào <b class="ui">Kịch bản hàng loạt</b>.</li>
+    <li>Bấm <b class="ui">📁 Mở dự án</b> chọn thư mục, hoặc dán đường dẫn thư mục vào ô rồi Enter. Dự án đã mở trước đó có trong <b>Dự án gần đây</b>.</li>
+  </ol>
+  <figure><img src="img/10-project-empty.jpg"><figcaption>Hình 7.1 · Chưa mở dự án.</figcaption></figure>
+</section>
+
+<section>
+  <figure><img src="img/11-project-top.jpg"><figcaption>Hình 7.2 · Dự án đã mở: dòng đếm trạng thái, nút chạy, dải ảnh tham chiếu, 3 tab.</figcaption></figure>
+  <table>
+    <tr><th style="width:24%">Ô đếm</th><th>Nghĩa</th></tr>
+    <tr><td><span class="pill p-done">Xong</span></td><td>Cảnh đã có video trong <code>Videos/</code>. App không chạy lại cảnh này trừ khi bạn bấm Làm lại.</td></tr>
+    <tr><td><span class="pill p-ready">Sẵn sàng</span></td><td>Đủ ảnh, chưa có video → sẽ chạy khi bấm Chạy.</td></tr>
+    <tr><td><span class="pill p-miss">Thiếu ảnh</span></td><td>Cảnh dùng ID chưa có ảnh → bị giữ lại, không chạy.</td></tr>
+    <tr><td><span class="pill p-rev">Chờ duyệt ảnh</span></td><td>Cảnh dùng ảnh đang có bản mới chờ duyệt → giữ lại để không làm video bằng ảnh cũ.</td></tr>
+    <tr><td><span class="pill p-err">Lỗi</span></td><td>Google từ chối hoặc lỗi khi tạo. Xem mục 10.</td></tr>
+    <tr><td><span class="pill p-run">Đang chạy</span></td><td>Đang tạo video.</td></tr>
+    <tr><td>Ảnh thiếu / Chờ duyệt / Nghi lỗi</td><td>Đếm theo ảnh tham chiếu (bên phải dòng đếm).</td></tr>
+  </table>
+  <p>Bấm vào một ô đếm để lọc danh sách theo trạng thái đó. Dải <b>Ảnh tham chiếu</b> liệt kê mọi ID theo nhóm Nhân vật / Bối cảnh / Đạo cụ: <b>✓</b> là đã có, <b>⚠ đỏ</b> là thiếu, <b>⏳ vàng</b> là đang chờ duyệt. Bấm <b class="ui">Thu gọn</b> để ẩn bớt.</p>
+</section>
+
+<section>
+  <h3>Kiểm tra app đã nhận đúng file chưa</h3>
+  <p>Bấm <b class="ui">Đường dẫn · 10/10</b> để xem từng mục app tìm được. Mục <b>bắt buộc</b> mà thiếu sẽ tô đỏ và nút Chạy bị khoá. Nhận sai file thì bấm <b class="ui">Chọn…</b> để chọn tay, lựa chọn được nhớ cho dự án.</p>
+  <figure><img src="img/12-project-paths.jpg"><figcaption>Hình 7.3 · Các file và thư mục app nhận được ("tự tìm" = app tự phát hiện).</figcaption></figure>
+  <ul>
+    <li><b class="ui">Quét lại</b>: sau khi bạn thêm / đổi file trong thư mục dự án bằng tay.</li>
+    <li><b class="ui">Mở thư mục</b>: mở thư mục dự án trong File Explorer.</li>
+    <li><b class="ui">Claude · trên máy ✓</b>: trạng thái Claude dùng để phân tích lỗi.</li>
+  </ul>
+</section>
+
+<!-- ============ 8 ============ -->
+<section class="chapter">
+  <h2><span class="num">8</span>Ảnh tham chiếu: tạo, duyệt, thay ảnh</h2>
+  <p>Mở tab <b class="ui">Ảnh tham chiếu</b>. Mỗi thẻ là một ID, ghi số cảnh đang dùng ảnh đó (vd "Nhân vật · 57 clip").</p>
+  <figure><img src="img/17-refs.jpg"><figcaption>Hình 8.1 · Tab Ảnh tham chiếu, lọc "Đã có".</figcaption></figure>
+  <h3>Tạo ảnh còn thiếu bằng AI</h3>
+  <ol class="steps">
+    <li>Chọn model ảnh ở dòng nút chạy (vd <b>Ảnh: Banana 2.1</b>).</li>
+    <li>Bấm <b class="ui">✦ Tạo bằng AI các ảnh còn thiếu (N)</b>. App chỉ tạo cho ID <b>chưa có ảnh</b>, dùng prompt trong file <code>reference-prompts.xlsx</code>, không ghi đè ảnh đang có.</li>
+    <li>Ảnh mới vào thư mục <code>Ảnh chờ duyệt/</code>. Xem rồi bấm <b class="ui">Duyệt</b> để dùng, hoặc <b class="ui">Bỏ</b>.</li>
+  </ol>
+  <p>Chỉ muốn tạo vài ID: tick ô vuông ở góc trên thẻ ảnh rồi bấm <b class="ui">✦ Tạo AI ảnh đã chọn</b>. ID đã có ảnh (đã duyệt hoặc đang chờ duyệt) được bỏ qua, không tạo trùng.</p>
+  <p>Bạn cũng có thể tự chép ảnh có sẵn vào <code>Ảnh tham chiếu/</code> (đặt đúng tên ID), rồi bấm <b class="ui">Quét lại</b>.</p>
+
+  <h3>Một nhân vật nhiều trang phục: mặt đồng bộ</h3>
+  <p>App hiểu hai kiểu đặt tên cho <b>một nhân vật nhiều trang phục</b>:</p>
+  <ul>
+    <li><code>CHAR-EZRA</code> (ảnh chính) và <code>CHAR-EZRA-C02</code>, <code>CHAR-EZRA-C03</code>… (trang phục).</li>
+    <li><code>CHAR-ELEANOR-1</code> (ảnh chính, số nhỏ nhất) và <code>CHAR-ELEANOR-2</code>, <code>CHAR-ELEANOR-3</code>… (trang phục).</li>
+  </ul>
+  <ul>
+    <li>Trang phục luôn được tạo <b>từ ảnh gốc</b>: app gửi kèm ảnh <code>-1</code> và yêu cầu giữ nguyên mặt, chỉ đổi trang phục theo prompt.</li>
+    <li>Trang phục chỉ lấy mặt từ ảnh <code>-1</code> <b>đã duyệt</b>. Khi tạo hàng loạt, app tạo ảnh <code>-1</code> trước (tự thêm vào nếu bạn chưa chọn); thẻ trang phục hiện <b>⏳ Chờ duyệt ảnh gốc</b>. Bạn bấm <b class="ui">Duyệt</b> ảnh <code>-1</code> là trang phục tự chạy ngay, không cần bấm lại (kể cả sau khi tắt mở app).</li>
+    <li>Nếu ảnh <code>-1</code> đã được duyệt từ trước thì trang phục chạy luôn. Không muốn chờ nữa: bấm <b class="ui">Bỏ chờ</b> trên thẻ trang phục.</li>
+    <li>Thẻ trang phục ghi <b>👤 Mặt theo CHAR-…-1</b>. Thẻ ảnh gốc có nút <b class="ui">↻ Đồng bộ trang phục (n)</b> để tạo lại toàn bộ trang phục theo mặt hiện tại.</li>
+  </ul>
+
+  <h3>Dùng khuôn mặt bạn thích làm tham chiếu</h3>
+  <ol class="steps">
+    <li>Trên thẻ nhân vật bấm <b class="ui">🙂 Ảnh mặt</b> (hoặc trong hộp <b class="ui">Prompt</b> bấm <b class="ui">Chọn ảnh mặt…</b>) rồi chọn ảnh khuôn mặt.</li>
+    <li>Sửa prompt nếu cần, bấm <b class="ui">Lưu &amp; tạo lại AI</b>: ảnh nhân vật được tạo theo khuôn mặt đó + prompt.</li>
+    <li>Duyệt ảnh mới, rồi bấm <b class="ui">↻ Đồng bộ trang phục</b> để các trang phục đổi theo mặt mới.</li>
+  </ol>
+  <p>Chỉ <b>ảnh chính</b> (<code>CHAR-EZRA</code> / <code>CHAR-ELEANOR-1</code>) mới có nút ảnh mặt; thẻ trang phục không có. Muốn đổi mặt nhân vật thì đổi ở ảnh chính. Ảnh mặt lưu trong <code>.vidora/faces/</code> của dự án; bấm <b class="ui">Bỏ mặt</b> để thôi dùng.</p>
+</section>
+
+<section>
+  <figure><img src="img/18-refs-missing.jpg"><figcaption>Hình 8.2 · Lọc "Chưa có ảnh": thẻ viền đỏ là ID còn thiếu.</figcaption></figure>
+  <h3>Làm lại một ảnh đã có và thay ảnh</h3>
+  <p>Khi một ảnh không ưng (sai mặt, bị Google chặn…), bấm <b class="ui">Tạo lại AI</b> trên thẻ đó, có thể sửa prompt trước. Ảnh mới vào <b>Chờ duyệt</b>, thẻ chuyển sang <b>"Ảnh mới chờ duyệt"</b>: ảnh mới hiện to, ảnh đang dùng thu nhỏ bên dưới.</p>
+</section>
+
+<section>
+  <figure><img src="img/19-refs-replacing.jpg"><figcaption>Hình 8.3 · Tạo lại 2 lần thì có 2 bản để chọn. Bấm Duyệt bản ưng ý.</figcaption></figure>
+  <ul>
+    <li><b class="ui">Duyệt</b> = <b>thay ngay</b> ảnh đang dùng. Ảnh cũ được cất vào <code>Ảnh tham chiếu/_cu/</code> (hoặc <code>_loi/</code> nếu đang bị đánh dấu nghi lỗi). Các bản chờ còn lại của ID đó vào <code>Ảnh chờ duyệt/_bo/</code>. Mỗi ID chỉ còn 1 ảnh.</li>
+    <li><b class="ui">Bỏ</b> = cất bản đó vào <code>_bo/</code>, vẫn giữ ảnh đang dùng.</li>
+    <li><b>Duyệt hàng loạt:</b> tick ô vuông trên từng ảnh chờ (hoặc <b class="ui">Chọn hết ảnh chờ</b> theo bộ lọc đang xem) rồi bấm <b class="ui">✓ Duyệt đã chọn</b>. Bấm <b class="ui">✓ Duyệt tất cả</b> để duyệt mọi ảnh chờ của dự án. Một ID có nhiều bản thì chỉ chọn được 1 bản; Chọn hết / Duyệt tất cả lấy bản mới nhất. Ảnh cũ vẫn được cất vào <code>_cu</code> / <code>_loi</code> như Duyệt thường.</li>
+    <li>Trong lúc có ảnh chờ duyệt, <b>các cảnh dùng ID đó không chạy</b> (trạng thái <span class="pill p-rev">Chờ duyệt ảnh</span>), để không tốn credit làm video bằng ảnh cũ. Muốn chạy bằng ảnh cũ thì bấm Bỏ ảnh mới.</li>
+  </ul>
+  <div class="note tip"><b class="t">App không bao giờ xoá file của bạn</b>Ảnh bị thay / bỏ chỉ được chuyển vào <code>_cu</code>, <code>_loi</code>, <code>_bo</code>. Cần lấy lại thì vào đó chép ra. Các thư mục này không bị quét làm ảnh tham chiếu.</div>
+  <h3>Đánh dấu ảnh nghi lỗi</h3>
+  <p>Nếu ảnh chưa từng qua được cảnh nào mà các cảnh dùng nó bị chặn vì "người thật / ảnh đầu vào", app tự <b>đánh dấu nghi lỗi</b> trên thẻ (ảnh không bị chuyển đi). Bạn cũng có thể tự đánh dấu. Có nút <b class="ui">🧪 Thử riêng ảnh</b> chạy một video Omi 4 giây chỉ với ảnh đó để xác nhận (tốn credit).</p>
+</section>
+
+<!-- ============ 9 ============ -->
+<section class="chapter">
+  <h2><span class="num">9</span>Chạy video hàng loạt và theo dõi tiến độ</h2>
+  <h3>Trước khi bấm Chạy</h3>
+  <ul class="checklist">
+    <li>Đã chọn tài khoản (góc trên), hoặc tick nhiều tài khoản ở Sáng tạo → Chạy nhiều tài khoản.</li>
+    <li>Đã Check credit, tài khoản đủ credit cho model đã chọn.</li>
+    <li>Chọn model video: <b>Omi 1.2 · 10 ảnh</b>, <b>Veo Lite · 3 ảnh</b> hoặc <b>Veo 0 credit · Ultra</b>; chọn tỷ lệ <b>16:9</b> / <b>9:16</b>.</li>
+    <li>Các ảnh tham chiếu cần dùng đã có và đã duyệt.</li>
+  </ul>
+  <h3>Các nút điều khiển</h3>
+  <table>
+    <tr><th style="width:26%">Nút</th><th>Tác dụng</th></tr>
+    <tr><td><b>▶ Chạy N cảnh</b></td><td>Gửi tất cả cảnh <span class="pill p-ready">Sẵn sàng</span>. Không gửi cảnh đã xong, thiếu ảnh, chờ duyệt.</td></tr>
+    <tr><td><b>Tạm dừng</b></td><td>Không gửi thêm cảnh mới, cảnh đang chạy vẫn chạy nốt.</td></tr>
+    <tr><td><b>Dừng</b></td><td>Dừng hẳn lượt chạy.</td></tr>
+    <tr><td><b>↺ Làm lại lỗi (N)</b></td><td>Chạy lại tất cả cảnh đang lỗi.</td></tr>
+    <tr><td><b>▶ Chạy cảnh đã chọn</b></td><td>Tick ô vuông đầu các cảnh, rồi bấm để chạy. Cảnh đã có video (trong <code>Videos</code> hoặc <code>phim</code>) được bỏ qua, không tạo trùng.</td></tr>
+    <tr><td><b>↺ Làm lại cảnh đã chọn</b></td><td>Tick ô vuông đầu các cảnh, rồi bấm để làm lại (kể cả cảnh đã xong).</td></tr>
+  </table>
+  <div class="note tip"><b class="t">Tắt app giữa chừng không sao</b>Mở lại dự án, bấm Chạy: app chỉ chạy tiếp các cảnh chưa có video, không làm lại cảnh đã xong. Bản làm lại của một cảnh được lưu thành <code>NNN_(1).mp4</code>, <code>NNN_(2).mp4</code>, không đè video cũ.</div>
+</section>
+
+<section>
+  <h3>Theo dõi tiến độ</h3>
+  <figure><img src="img/13b-clips-running.jpg"><figcaption>Hình 9.1 · Lọc "Đang chạy": mỗi cảnh hiện bước đang làm, thời gian, thanh tiến độ, tài khoản.</figcaption></figure>
+  <table>
+    <tr><th style="width:36%">Dòng trạng thái</th><th>Nghĩa</th></tr>
+    <tr><td>Đang tải ảnh tham chiếu lên Google 4/7</td><td>Đang upload ảnh của cảnh lên tài khoản.</td></tr>
+    <tr><td>Đang gửi yêu cầu tới Google</td><td>Đã gửi, chờ Google nhận.</td></tr>
+    <tr><td>Google đang tạo video · 2:36</td><td>Google đang render. Thường mất vài phút.</td></tr>
+    <tr><td>Đang lưu video vào thư mục Videos</td><td>Sắp xong.</td></tr>
+    <tr><td>Chờ lượt</td><td>Đã xếp hàng, chờ có luồng trống.</td></tr>
+    <tr><td>còn khoảng 0:46 / lâu hơn thường lệ</td><td>Ước tính dựa trên các cảnh đã xong của dự án.</td></tr>
+    <tr><td>cập nhật 10s trước ●</td><td>App vẫn nhận tin từ Google. Nếu hiện <b>⚠ … chưa nhận phản hồi, có thể đang kẹt</b> (quá 90 giây) thì xem Debug log, có thể Dừng rồi chạy lại.</td></tr>
+  </table>
+  <p>Cảnh <span class="pill p-done">Xong</span> có nút <b class="ui">▶ Xem</b> để xem video ngay trong app.</p>
+</section>
+
+<!-- ============ 10 ============ -->
+<section class="chapter">
+  <h2><span class="num">10</span>Khi cảnh bị lỗi: phân tích, sửa prompt, làm lại</h2>
+  <figure><img src="img/13c-clips-error.jpg"><figcaption>Hình 10.1 · Lọc "Lỗi": mỗi cảnh ghi lý do Google trả về, mã lỗi, gợi ý sửa và kết luận của Claude (nếu đã phân tích).</figcaption></figure>
+  <table>
+    <tr><th style="width:38%">Lỗi thường gặp</th><th>Nên làm</th></tr>
+    <tr><td><code>IDENTIFIABLE_PERSON_SAFETY</code><br>(liên quan người thật / khuôn mặt)</td><td>Thường do <b>ảnh nhân vật giống người thật</b>. Làm lại ảnh nhân vật với khuôn mặt "đời thường" hơn (mục 6, 8). Bỏ tên người thật / thương hiệu khỏi prompt.</td></tr>
+    <tr><td><code>PUBLIC_ERROR_UNSAFE_GENERATION</code><br>(chính sách an toàn)</td><td>Bớt bạo lực, nội dung nhạy cảm trong prompt.</td></tr>
+    <tr><td>Hết credit / hết quota / 403</td><td>Không phải lỗi nội dung. Check credit, thêm tài khoản, hoặc chạy nhiều tài khoản.</td></tr>
+    <tr><td>Lỗi đăng nhập / cookie</td><td>Profile → Đồng bộ cookie hoặc Đăng nhập Chrome lại.</td></tr>
+  </table>
+  <h3>Sửa prompt một cảnh</h3>
+  <div class="two">
+    <figure><img src="img/16-prompt-dialog.jpg"><figcaption>Hình 10.2 · Bấm "Prompt" trên dòng cảnh.</figcaption></figure>
+    <div>
+      <ul>
+        <li><b class="ui">Lưu prompt</b>: chỉ lưu (trong <code>.vidora/</code> của dự án), file Excel gốc chưa đổi.</li>
+        <li><b class="ui">Lưu &amp; làm lại cảnh</b>: lưu rồi chạy lại ngay.</li>
+        <li><b class="ui">Về prompt gốc trong Excel</b>: bỏ bản sửa.</li>
+        <li>Muốn ghi các prompt đã sửa vào file Excel thì bấm <b class="ui">Ghi vào Excel</b> ở tab Clip. App sao lưu file gốc trước khi ghi.</li>
+      </ul>
+    </div>
+  </div>
+</section>
+
+<section>
+  <h3>Phân tích lỗi bằng Claude</h3>
+  <p>Bấm <b class="ui">🔍 Phân tích</b> trên một cảnh lỗi, hoặc <b class="ui">Phân tích lỗi</b> ở dòng nút chạy để phân tích tất cả cảnh lỗi cùng lúc. Claude cho biết nguyên nhân (do ảnh / do prompt / do app), mức chắc chắn và viết sẵn prompt sửa.</p>
+  <figure><img src="img/20-analysis.jpg"><figcaption>Hình 10.3 · Tab "Phân tích lỗi" lưu lại mọi lần phân tích. Số trên tab (vd "4 việc") là số việc còn phải làm.</figcaption></figure>
+</section>
+
+<section>
+  <figure><img src="img/20b-analysis-items.jpg"><figcaption>Hình 10.4 · Mỗi gợi ý là một việc, trạng thái tự cập nhật.</figcaption></figure>
+  <table>
+    <tr><th style="width:26%">Trạng thái việc</th><th>Nghĩa</th></tr>
+    <tr><td><span class="pill p-miss">Chưa làm</span></td><td>Chưa làm gì theo gợi ý.</td></tr>
+    <tr><td><span class="pill p-ready">Đã sửa prompt</span></td><td>Đã lưu prompt theo gợi ý.</td></tr>
+    <tr><td><span class="pill p-rev">Ảnh mới chờ duyệt</span></td><td>Đã tạo ảnh mới, đang chờ bạn Duyệt (nút "Duyệt ảnh mới →" đưa tới thẻ ảnh).</td></tr>
+    <tr><td><span class="pill p-done">Xong</span></td><td>Đã duyệt ảnh mới, hoặc cảnh đã chạy lại thành công.</td></tr>
+    <tr><td><span class="pill p-q">Bỏ qua</span></td><td>Bạn tự bấm nếu không muốn làm theo.</td></tr>
+  </table>
+  <ol class="steps">
+    <li>Bấm <b class="ui">Dùng gợi ý</b>: ô sửa prompt mở ra, điền sẵn prompt Claude viết.</li>
+    <li>Với ảnh: lưu prompt rồi <b class="ui">Tạo lại AI</b> → <b class="ui">Duyệt</b> ảnh mới. Với cảnh: <b class="ui">Lưu &amp; làm lại cảnh</b>.</li>
+    <li>Lưu xong app <b>quay lại đúng phân tích đó</b> để làm gợi ý tiếp theo.</li>
+    <li>Xong hết thì bấm <b class="ui">Cất phân tích</b> (chuyển vào <code>.vidora/analysis/_bo</code>, không xoá).</li>
+  </ol>
+</section>
+
+<!-- ============ 11 ============ -->
+<section class="chapter">
+  <h2><span class="num">11</span>Tác vụ lỗi và Debug log</h2>
+  <figure class="narrow"><img src="img/21-errors.jpg"><figcaption>Hình 11.1 · Tác vụ lỗi: thử lại từng tác vụ hoặc tất cả, xuất danh sách lỗi ra Excel.</figcaption></figure>
+</section>
+<section>
+  <figure class="narrow"><img src="img/22-debug.jpg"><figcaption>Hình 11.2 · Debug log: lọc thành công / thất bại / cảnh báo, tìm theo nội dung hoặc mã lỗi, xuất log.</figcaption></figure>
+  <p>Khi cần nhờ người khác kiểm tra lỗi, bấm <b class="ui">Xuất log</b> và gửi file đó. Log không chứa cookie / mật khẩu / captcha token.</p>
+</section>
+
+<!-- ============ 12 ============ -->
+<section class="chapter">
+  <h2><span class="num">12</span>Những điểm cần lưu ý</h2>
+  <h3>Để không tốn credit vô ích</h3>
+  <ul>
+    <li>Chạy thử vài cảnh trước (tick chọn rồi "Chạy cảnh đã chọn"), xem video ổn mới chạy cả loạt.</li>
+    <li>Duyệt xong ảnh tham chiếu rồi mới chạy. Cảnh dùng ảnh đang chờ duyệt sẽ tự bị giữ lại.</li>
+    <li>Cảnh bị chặn vì nội dung thì <b>sửa trước khi làm lại</b>. Làm lại y nguyên thường bị chặn tiếp.</li>
+    <li>Tài khoản Ultra có thể bật <b>Khóa credit</b> để chỉ chạy Banana / Veo 0 credit.</li>
+  </ul>
+  <h3>Về file và thư mục</h3>
+  <ul>
+    <li>App <b>không xoá</b> file nào trong dự án. Ảnh / phân tích bị thay đều nằm trong <code>_cu</code>, <code>_loi</code>, <code>_bo</code>.</li>
+    <li><b>Không xoá thư mục <code>.vidora</code></b>: trong đó có tiến độ, prompt đã sửa, lịch sử chạy, phân tích lỗi.</li>
+    <li>Đang mở file Excel bằng Excel thì "Ghi vào Excel" có thể lỗi. Đóng Excel trước.</li>
+    <li>Đổi tên / chép thêm ảnh bằng tay xong thì bấm <b>Quét lại</b>.</li>
+    <li>Video thành phẩm: <code>&lt;dự án&gt;/Videos/001.mp4</code>… Số cảnh lấy từ cột STT segment.</li>
+    <li>Muốn lưu video vào thư mục <code>phim</code> thay cho <code>Videos</code>: ở tab Clip chọn <b class="ui">Lưu video vào</b> → <b>phim</b>. App nhớ lựa chọn này cho dự án. Cảnh đã có video ở <code>Videos</code> <b>hoặc</b> <code>phim</code> đều tính là <b>Xong</b> và không bị tạo lại. Dự án đã có một trong hai thư mục thì app không tạo thêm thư mục kia.</li>
+  </ul>
+  <h3>Bảo mật</h3>
+  <ul>
+    <li>Tài khoản, cookie, API key nằm trong thư mục <code>data</code> của app. Không gửi thư mục này cho người khác.</li>
+    <li>Chia sẻ dự án cho người khác: gửi thư mục dự án là đủ (không chứa cookie).</li>
+  </ul>
+</section>
+
+<section>
+  <h2 style="margin-top:18px">Câu hỏi thường gặp</h2>
+  <table>
+    <tr><th style="width:38%">Hiện tượng</th><th>Cách xử lý</th></tr>
+    <tr><td>Nút Chạy bị khoá</td><td>Bấm "Đường dẫn" xem mục bắt buộc nào thiếu (tô đỏ): file danh sách cảnh hoặc thư mục Ảnh tham chiếu.</td></tr>
+    <tr><td>App báo "cần cột prompt và cột Reference IDs"</td><td>Đổi tên cột trong Excel đúng: <code>Nội dung prompt của segment</code> (hoặc <code>Prompt</code>) và <code>Reference IDs</code>.</td></tr>
+    <tr><td>Cảnh mãi ở "Thiếu ảnh"</td><td>Tên file ảnh không khớp ID. Kiểm tra chữ hoa, gạch ngang, số; bấm Quét lại.</td></tr>
+    <tr><td>Bấm Chạy không thấy gì</td><td>Xem nút đổi thành "⏳ Đang gửi i/n…", các cảnh chuyển sang Chờ lượt / Đang chạy. Nếu không: chưa chọn tài khoản, hoặc không có cảnh Sẵn sàng.</td></tr>
+    <tr><td>Cảnh chạy lâu, báo "có thể đang kẹt"</td><td>Xem Debug log. Dừng rồi Chạy lại, app chỉ chạy các cảnh chưa xong.</td></tr>
+    <tr><td>Nhiều cảnh lỗi <code>IDENTIFIABLE_PERSON_SAFETY</code></td><td>Phân tích lỗi, thường do một ảnh nhân vật. Làm lại ảnh đó (mặt đời thường hơn), Duyệt, rồi "Làm lại lỗi".</td></tr>
+    <tr><td>Check credit báo chưa đăng nhập</td><td>Đăng nhập Chrome lại hoặc Đồng bộ cookie cho tài khoản đó.</td></tr>
+    <tr><td>Không thấy Claude</td><td>Cài đặt Claude → Kiểm tra kết nối. Chưa có Claude Code thì dán API key.</td></tr>
+  </table>
+</section>
+
+</body>
+</html>

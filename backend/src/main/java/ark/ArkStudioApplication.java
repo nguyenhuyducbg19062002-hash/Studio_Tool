@@ -11,7 +11,7 @@ import org.springframework.scheduling.annotation.EnableScheduling;
 @EnableScheduling
 public class ArkStudioApplication {
     public static void main(String[] args) {
-        // Bản app desktop (jpackage truyền -Dark.desktop=true): cửa sổ riêng + khay hệ thống, dữ liệu ở %USERPROFILE%\.byteplus-ark
+        // Bản app desktop (jpackage truyền -Dark.desktop=true): cửa sổ riêng + khay hệ thống, dữ liệu ở %USERPROFILE%\.studio-tool
         if (Boolean.getBoolean("ark.desktop") || java.util.Arrays.asList(args).contains("--desktop")) {
             ark.desktop.DesktopLauncher.launch(args);
             return;

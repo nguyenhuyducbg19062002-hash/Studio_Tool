@@ -82,6 +82,10 @@ public final class ProjectArkDir {
         s.put("botsdResolution", p.getBotsdResolution());
         s.put("botsdRealPerson", p.getBotsdRealPerson());
         s.put("api888Model", p.getApi888Model());
+        s.put("engine", p.getEngine());
+        s.put("veoModel", p.getVeoModel());
+        s.put("veoAccounts", p.getVeoAccounts());
+        s.put("veoFallback", p.isVeoFallback());
         s.put("imageModel", p.getImageModel());
         s.put("imageSize", p.getImageSize());
         s.put("promptModel", p.getPromptModel());
@@ -105,6 +109,10 @@ public final class ProjectArkDir {
         r.setBotsdResolution(str(m.get("botsdResolution")));
         r.setBotsdRealPerson(str(m.get("botsdRealPerson")));
         r.setApi888Model(str(m.get("api888Model")));
+        r.setEngine(str(m.get("engine")));
+        r.setVeoModel(str(m.get("veoModel")));
+        r.setVeoAccounts(str(m.get("veoAccounts")));
+        r.setVeoFallback(bool(m.get("veoFallback")));
         r.setImageModel(str(m.get("imageModel")));
         r.setImageSize(str(m.get("imageSize")));
         r.setPromptModel(str(m.get("promptModel")));

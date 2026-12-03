@@ -14,7 +14,7 @@ import ark.integration.byteplus.AssetApi;
 import ark.integration.byteplus.Json;
 import lombok.RequiredArgsConstructor;
 
-/** Settings live in %USERPROFILE%\.byteplus-ark\config.properties (secrets never go to the DB or the UI). */
+/** Settings live in %USERPROFILE%\.studio-tool\config.properties (secrets never go to the DB or the UI). */
 @Service
 @RequiredArgsConstructor
 public class SettingsService {

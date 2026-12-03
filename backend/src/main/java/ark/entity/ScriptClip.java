@@ -108,6 +108,21 @@ public class ScriptClip {
     @Column(columnDefinition = "CLOB")
     private String blockAnalysis;
 
+    /**
+     * Nền tảng của riêng clip này: null = theo dự án; SEEDANCE = Veo đã không làm được nên clip chuyển sang Seedance.
+     * Bấm làm lại clip thì xoá (thử Veo lại từ đầu).
+     */
+    @Column(length = 10)
+    private String engine;
+
+    /** Lý do clip chuyển từ Veo sang Seedance (hiện trên giao diện). */
+    @Column(length = 1000)
+    private String fallbackReason;
+
+    public void setFallbackReason(String r) {
+        this.fallbackReason = r == null || r.length() <= 1000 ? r : r.substring(0, 997) + "…";
+    }
+
     /** Video kết quả (GeneratedFile.id). */
     private Long fileId;
 

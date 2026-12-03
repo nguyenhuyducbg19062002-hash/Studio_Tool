@@ -11,7 +11,7 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
 /**
- * Cửa sổ app (Edge, hồ sơ riêng ở .byteplus-ark\webview – không bị xoá khi gỡ / cài lại) không được dùng trang cũ đã lưu:
+ * Cửa sổ app (Edge, hồ sơ riêng ở .studio-tool\webview – không bị xoá khi gỡ / cài lại) không được dùng trang cũ đã lưu:
  * <ul>
  * <li>index.html (và "/") luôn hỏi lại backend → cài bản mới là thấy giao diện mới ngay;</li>
  * <li>/assets/* có mã băm trong tên file (Vite) → lưu lâu được, bản mới có tên file mới.</li>

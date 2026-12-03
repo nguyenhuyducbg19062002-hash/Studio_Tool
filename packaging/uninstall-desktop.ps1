@@ -1,6 +1,6 @@
 ﻿# Gỡ Ark Studio đã cài bằng install-desktop.ps1 (build-desktop.bat / "Cai dat Ark Studio.bat"):
 # xoá lối tắt Desktop + Start Menu, thư mục %LOCALAPPDATA%\Programs\Ark Studio và mục trong Cài đặt › Ứng dụng.
-# GIỮ dữ liệu ở %USERPROFILE%\.byteplus-ark (DB, log, API key) và ảnh / video trong thư mục lưu.
+# GIỮ dữ liệu ở %USERPROFILE%\.studio-tool (DB, log, API key) và ảnh / video trong thư mục lưu.
 # Windows gọi script này khi bấm Gỡ cài đặt (install-desktop.ps1 ghi đường dẫn vào UninstallString).
 param([switch]$Quiet)
 $ErrorActionPreference = 'Stop'
@@ -17,7 +17,7 @@ function Say($msg, $icon = 'Information') {
 # App đang chạy → không xoá được file đang dùng
 function AppRunning {
     try {
-        $r = Invoke-WebRequest -UseBasicParsing -TimeoutSec 2 'http://127.0.0.1:18080/api/v1/app/ping'
+        $r = Invoke-WebRequest -UseBasicParsing -TimeoutSec 2 'http://127.0.0.1:18090/api/v1/app/ping'
         return $r.Content -match 'ark-studio'
     } catch { return $false }
 }
@@ -51,4 +51,4 @@ if (Test-Path $target) {
         exit 1
     }
 }
-Say "Đã gỡ $appName.`n`nDữ liệu (lịch sử, API key) vẫn giữ ở $env:USERPROFILE\.byteplus-ark – cài lại là dùng tiếp."
+Say "Đã gỡ $appName.`n`nDữ liệu (lịch sử, API key) vẫn giữ ở $env:USERPROFILE\.studio-tool – cài lại là dùng tiếp."

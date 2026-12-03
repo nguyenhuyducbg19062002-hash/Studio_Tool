@@ -5,6 +5,7 @@ export const routes = [
   { path: '/image', component: () => import('./views/ImageView.vue'), meta: { title: 'Tạo ảnh', icon: 'Picture', group: 'Sáng tạo' } },
   { path: '/video', component: () => import('./views/VideoView.vue'), meta: { title: 'Tạo video', icon: 'VideoCamera', group: 'Sáng tạo' } },
   { path: '/script', component: () => import('./views/ScriptView.vue'), meta: { title: 'Kịch bản hàng loạt', icon: 'Film', group: 'Sáng tạo' } },
+  { path: '/veo', component: () => import('./views/VeoView.vue'), meta: { title: 'Veo (Google Flow)', icon: 'VideoPlay', group: 'Tài nguyên' } },
   { path: '/assets', component: () => import('./views/AssetsView.vue'), meta: { title: 'Virtual Portrait', icon: 'User', group: 'Tài nguyên' } },
   { path: '/library', component: () => import('./views/LibraryView.vue'), meta: { title: 'Thư viện', icon: 'Files', group: 'Tài nguyên' } },
   { path: '/tasks', component: () => import('./views/TasksView.vue'), meta: { title: 'Task video', icon: 'List', group: 'Theo dõi' } },
@@ -14,6 +15,6 @@ export const routes = [
 
 const router = createRouter({ history: createWebHashHistory(), routes })
 router.afterEach((to) => {
-  document.title = to.meta?.title ? `${to.meta.title} · BytePlus Ark Studio` : 'BytePlus Ark Studio'
+  document.title = to.meta?.title ? `${to.meta.title} · Studio Tool` : 'Studio Tool'
 })
 export default router

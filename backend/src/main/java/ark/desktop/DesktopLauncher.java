@@ -19,16 +19,16 @@ import ark.ArkStudioApplication;
 
 /**
  * Chạy Ark Studio như app desktop (bản đóng gói jpackage, -Dark.desktop=true):
- * backend chỉ nghe 127.0.0.1:18080, giao diện mở trong cửa sổ riêng (Edge chế độ app), có biểu tượng ở khay hệ thống.
- * Dữ liệu: %USERPROFILE%\.byteplus-ark\{data,logs,webview} – không phụ thuộc thư mục cài đặt.
+ * backend chỉ nghe 127.0.0.1:18090, giao diện mở trong cửa sổ riêng (Edge chế độ app), có biểu tượng ở khay hệ thống.
+ * Dữ liệu: %USERPROFILE%\.studio-tool\{data,logs,webview} – không phụ thuộc thư mục cài đặt.
  */
 public final class DesktopLauncher {
-    public static final int DEFAULT_PORT = 18080;
+    public static final int DEFAULT_PORT = 18090;
 
     private DesktopLauncher() {}
 
     public static Path home() {
-        return Path.of(System.getProperty("user.home"), ".byteplus-ark");
+        return Path.of(System.getProperty("user.home"), ".studio-tool");
     }
 
     public static int port() {
@@ -60,7 +60,7 @@ public final class DesktopLauncher {
         if (System.getProperty("app.data-dir") == null) {
             System.setProperty("app.data-dir", home.resolve("data").toString().replace('\\', '/'));
         }
-        // System property thắng application.properties (server.port=8080 của bản dev)
+        // System property thắng application.properties (server.port=8090 của bản dev)
         System.setProperty("server.port", String.valueOf(port()));
         System.setProperty("logging.file.name", home.resolve("logs").resolve("ark-studio.log").toString());
         SpringApplication app = new SpringApplication(ArkStudioApplication.class);
@@ -96,7 +96,7 @@ public final class DesktopLauncher {
         } catch (java.nio.channels.OverlappingFileLockException e) {
             return false;
         } catch (IOException e) {
-            return true; // không tạo được file khoá → vẫn cho chạy (cổng 18080 vẫn chặn bản thứ hai)
+            return true; // không tạo được file khoá → vẫn cho chạy (cổng 18090 vẫn chặn bản thứ hai)
         }
     }
 

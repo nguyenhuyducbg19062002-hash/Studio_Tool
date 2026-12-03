@@ -4,7 +4,7 @@
   "version": "1.0.0",
   "type": "module",
   "scripts": {
-    "predev": "node ../scripts/free-port.cjs 5173 node.exe",
+    "predev": "node ../scripts/free-port.cjs 5183 node.exe",
     "dev": "vite",
     "build": "vite build",
     "preview": "vite preview"

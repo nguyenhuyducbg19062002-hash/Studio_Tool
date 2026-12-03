@@ -1,6 +1,6 @@
 ﻿# Cài bản app đã đóng gói vào %LOCALAPPDATA%\Programs\Ark Studio (không cần quyền admin)
 # và tạo lối tắt "Ark Studio" trên Desktop + Start Menu. -Launch: mở app sau khi cài.
-# Dữ liệu (DB, log, cấu hình) ở %USERPROFILE%\.byteplus-ark – cài lại / cập nhật không mất.
+# Dữ liệu (DB, log, cấu hình) ở %USERPROFILE%\.studio-tool – cài lại / cập nhật không mất.
 # Dùng được cả từ repo (build-desktop.ps1 gọi) lẫn từ thư mục giải nén của file zip gửi đi ("Cai dat Ark Studio.bat").
 param([Parameter(Mandatory = $true)][string]$Source, [switch]$Launch)
 $ErrorActionPreference = 'Stop'

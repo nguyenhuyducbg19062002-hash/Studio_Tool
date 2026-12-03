@@ -2,7 +2,7 @@
 ; Được build-desktop.ps1 gọi sau khi đã tạo build-desktop\Ark Studio\ (runtime + app + ark.ico).
 ; Cài cho người dùng hiện tại, không cần admin: %LOCALAPPDATA%\Programs\Ark Studio.
 ; Lối tắt chạy runtime\bin\javaw.exe (chữ ký Oracle) – không có exe tự build nào để diệt virus chặn.
-; Dữ liệu (DB, log, key) ở %USERPROFILE%\.byteplus-ark – gỡ cài đặt không xoá.
+; Dữ liệu (DB, log, key) ở %USERPROFILE%\.studio-tool – gỡ cài đặt không xoá.
 
 #ifndef AppVersion
   #define AppVersion "1.0.0"
@@ -72,7 +72,7 @@ Name: "{autodesktop}\{#AppName}"; Filename: "{app}\runtime\bin\javaw.exe"; Param
 #ifndef TestBuild
 [UninstallDelete]
 ; Lối tắt có thể do install-desktop.ps1 tạo (build-desktop.bat / bản zip) – Inno không ghi nhận nên phải xoá rõ ràng,
-; kể cả khi lúc cài bỏ tick "Tạo biểu tượng trên Desktop". Xoá cả file còn sót trong thư mục cài (dữ liệu ở .byteplus-ark không bị đụng).
+; kể cả khi lúc cài bỏ tick "Tạo biểu tượng trên Desktop". Xoá cả file còn sót trong thư mục cài (dữ liệu ở .studio-tool không bị đụng).
 Type: files; Name: "{autodesktop}\{#AppName}.lnk"
 Type: files; Name: "{userdesktop}\{#AppName}.lnk"
 Type: files; Name: "{autoprograms}\{#AppName}.lnk"
@@ -84,7 +84,7 @@ Type: filesandordirs; Name: "{app}"
 Filename: "{app}\runtime\bin\javaw.exe"; Parameters: "{#JavaArgs}"; WorkingDir: "{app}"; Description: "{cm:LaunchApp}"; Flags: nowait postinstall skipifsilent
 
 [Code]
-{ Ark Studio đang chạy = có trả lời ở http://127.0.0.1:18080/api/v1/app/ping }
+{ Ark Studio đang chạy = có trả lời ở http://127.0.0.1:18090/api/v1/app/ping }
 function AppRunning(): Boolean;
 var
   Http: Variant;
@@ -95,7 +95,7 @@ begin
   try
     Http := CreateOleObject('WinHttp.WinHttpRequest.5.1');
     Http.SetTimeouts(1000, 1000, 1000, 1000);
-    Http.Open('GET', 'http://127.0.0.1:18080/api/v1/app/ping', False);
+    Http.Open('GET', 'http://127.0.0.1:18090/api/v1/app/ping', False);
     Http.Send('');
     Status := Http.Status;
     Body := Http.ResponseText;
