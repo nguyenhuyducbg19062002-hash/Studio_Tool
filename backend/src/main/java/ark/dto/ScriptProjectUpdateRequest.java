@@ -83,7 +83,7 @@ public class ScriptProjectUpdateRequest {
     private String videoFolder;
 
     @Min(value = 1, message = "Chạy song song tối thiểu 1")
-    @Max(value = 50, message = "Chạy song song tối đa 50")
+    @Max(value = 999, message = "Chạy song song tối đa 999")
     private Integer maxParallel;
 
     @Min(value = 1, message = "Số lần thử tối thiểu 1")

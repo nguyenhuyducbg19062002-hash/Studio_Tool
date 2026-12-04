@@ -1314,7 +1314,7 @@ function downloadZip(what) {
                 </div>
                 <div>
                   <label class="field-label">Chạy song song</label>
-                  <el-input-number v-model="settings.maxParallel" :min="1" :max="50" class="!w-full" />
+                  <el-input-number v-model="settings.maxParallel" :min="1" :max="999" class="!w-full" />
                   <p v-if="settingsErrors.maxParallel" class="mt-1 text-xs text-rose-600">{{ settingsErrors.maxParallel }}</p>
                 </div>
                 <div>

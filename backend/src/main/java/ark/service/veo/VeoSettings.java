@@ -19,20 +19,26 @@ public class VeoSettings {
 
     /** Số Chrome lấy captcha (1–5). */
     public int captchaBrowsers() {
-        return clamp(config.getInt("veo_captcha_browsers", 1), 1, 5);
+        return clamp(config.getInt("veo_captcha_browsers", 1), 1, MAX_CAPTCHA_BROWSERS);
     }
 
-    public static final int MAX_VIDEO_THREADS = 20;
-    public static final int MAX_IMAGE_THREADS = 50;
+    /** Không giới hạn thật – chỉ chặn số vô lý (người dùng tự chọn theo máy / tài khoản). */
+    public static final int MAX_VIDEO_THREADS = 999;
+    public static final int MAX_IMAGE_THREADS = 999;
+    /** Mỗi Chrome captcha tốn RAM nên giữ trần 20. */
+    public static final int MAX_CAPTCHA_BROWSERS = 20;
+    /** Mặc định như Vidora: 20 video, 50 ảnh mỗi tài khoản. */
+    public static final int DEFAULT_VIDEO_THREADS = 20;
+    public static final int DEFAULT_IMAGE_THREADS = 50;
 
-    /** Số video Veo chạy cùng lúc trên một tài khoản Google (1–20, mặc định 20 – như Vidora). */
+    /** Số video Veo chạy cùng lúc trên một tài khoản Google (người dùng chỉnh tự do, mặc định 20 – như Vidora). */
     public int threadsPerAccount() {
-        return clamp(config.getInt("veo_threads_per_account", MAX_VIDEO_THREADS), 1, MAX_VIDEO_THREADS);
+        return clamp(config.getInt("veo_threads_per_account", DEFAULT_VIDEO_THREADS), 1, MAX_VIDEO_THREADS);
     }
 
-    /** Số ảnh tạo cùng lúc trên một tài khoản Google (1–50, mặc định 50 – như Vidora). */
+    /** Số ảnh tạo cùng lúc trên một tài khoản Google (người dùng chỉnh tự do, mặc định 50 – như Vidora). */
     public int imageThreadsPerAccount() {
-        return clamp(config.getInt("veo_image_threads_per_account", MAX_IMAGE_THREADS), 1, MAX_IMAGE_THREADS);
+        return clamp(config.getInt("veo_image_threads_per_account", DEFAULT_IMAGE_THREADS), 1, MAX_IMAGE_THREADS);
     }
 
     /** true (mặc định) = Chrome lấy captcha mở ở ngoài màn hình (vẫn chạy thật, không hiện lên làm phiền). */
@@ -58,13 +64,14 @@ public class VeoSettings {
         m.put("imageThreadsPerAccount", imageThreadsPerAccount());
         m.put("maxVideoThreads", MAX_VIDEO_THREADS);
         m.put("maxImageThreads", MAX_IMAGE_THREADS);
+        m.put("maxCaptchaBrowsers", MAX_CAPTCHA_BROWSERS);
         m.put("proxy", proxyRaw());
         m.put("hideCaptcha", hideCaptcha());
         return m;
     }
 
     public Map<String, Object> save(Map<String, Object> body) throws IOException {
-        if (body.get("captchaBrowsers") != null) config.setString("veo_captcha_browsers", String.valueOf(clamp(num(body.get("captchaBrowsers")), 1, 5)));
+        if (body.get("captchaBrowsers") != null) config.setString("veo_captcha_browsers", String.valueOf(clamp(num(body.get("captchaBrowsers")), 1, MAX_CAPTCHA_BROWSERS)));
         if (body.get("threadsPerAccount") != null) {
             config.setString("veo_threads_per_account", String.valueOf(clamp(num(body.get("threadsPerAccount")), 1, MAX_VIDEO_THREADS)));
         }
