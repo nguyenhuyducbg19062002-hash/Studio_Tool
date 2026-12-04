@@ -54,7 +54,7 @@ public class Api888Service {
             new Model("seedance2.0-933", "Seedance 2.0 (933)", 10, 15, List.of(10, 15), "720p", SIX, 9, 0, "images", "5 元/条 · nhận người thật"),
             new Model("seedance2.0-933-economy", "Seedance 2.0 Economy", 15, 15, List.of(15), "720p",
                     List.of("16:9", "9:16", "1:1", "4:3", "3:4"), 9, 0, "images", "5 元/条 · 15s · nhận người thật"),
-            new Model("seedance2.0-fast-720p", "Seedance 2.0 Fast 720p", 4, 15, null, "720p", SIX, 30, 0, "images", "1.5 元/条 · mặt người gốc"),
+            new Model("seedance2.0-fast-720p", "Seedance 2.0 Fast 720p", 4, 15, null, "720p", SIX, 30, 5000, "images", "1.5 元/条 · mặt người gốc"),
             new Model("seedance2.0满血-720p", "Seedance 2.0 Full 720p", 4, 15, null, "720p", SIX, 30, 0, "images", "3.5 元/条 · mặt người gốc"),
             new Model("sd_2.0_mini_special", "Seedance 2.0 Mini Special", 4, 15, null, "720p", THREE, 9, 5000, "image_urls", "0.15 元/秒"),
             new Model("seedance2.5-720p-lite", "Seedance 2.5 Lite 720p", 4, 30, null, "720p", SIX, 30, 10000, "images", "3.5 元/条"),

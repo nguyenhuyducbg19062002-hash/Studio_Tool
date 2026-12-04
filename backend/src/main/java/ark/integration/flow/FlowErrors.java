@@ -152,6 +152,10 @@ public final class FlowErrors {
             new String[] {"Cookie hết hạn", "Tài khoản Google hết phiên đăng nhập", "Vào trang Veo bấm Đăng nhập lại tài khoản (có lưu mật khẩu thì app tự lấy cookie mới)."},
             new String[] {"FLOW_RPC_E_", "Google Flow tạm từ chối yêu cầu", "Không cần sửa prompt – chờ vài phút rồi bấm Tạo lại."},
             new String[] {"Lỗi mạng", "Lỗi mạng khi gọi Google Flow", "Kiểm tra kết nối Internet / proxy rồi bấm Tạo lại."},
+            new String[] {"Prompt quá dài", "Prompt dài hơn mức model cho phép",
+                    "Chưa tạo video, không tốn tiền. Bấm Chi tiết rút gọn prompt clip này, hoặc đổi sang model nhận prompt dài hơn trong Cấu hình chạy, rồi bấm Tạo lại."},
+            new String[] {"cannot exceed", "Prompt dài hơn mức model cho phép",
+                    "Chưa tạo video, không tốn tiền. Bấm Chi tiết rút gọn prompt clip này, hoặc đổi sang model nhận prompt dài hơn trong Cấu hình chạy, rồi bấm Tạo lại."},
             // boyesir.com
             new String[] {"真实人物", "boyesir từ chối vì ảnh tham chiếu có người thật",
                     "Đổi ảnh tham chiếu không có mặt người thật, hoặc chọn model boyesir khác nhận người thật, rồi bấm Tạo lại (tiền đã được hoàn)."},

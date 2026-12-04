@@ -952,7 +952,13 @@ public class ScriptRunner {
                 Object task = Json.str(t, "status") == null && Json.path(t, "data") instanceof Map ? Json.path(t, "data") : t;
                 String status = String.valueOf(Json.str(task, "status")).toLowerCase(Locale.ROOT);
                 if (status.equals("failed") || status.equals("failure") || status.equals("error") || status.equals("cancelled")) {
-                    throw new TaskFailed("Api888Failed", "888API báo lỗi: " + api888Error(task));
+                    String why = api888Error(task);
+                    Integer limit = promptLimit(why);
+                    if (limit != null) {
+                        API888_PROMPT_LIMITS.put(m.id(), limit);
+                        throw new TaskFailed("PromptTooLong", promptTooLong(clip.getPrompt().length(), limit, m.id()));
+                    }
+                    throw new TaskFailed("Api888Failed", "888API báo lỗi: " + why);
                 }
                 if (status.equals("completed") || status.equals("succeeded") || status.equals("success")) {
                     url = Json.str(task, "url");
@@ -984,6 +990,30 @@ public class ScriptRunner {
             c.setError(null);
             c.setFinishedAt(Instant.now());
         });
+    }
+
+    /** Giới hạn độ dài prompt 888API học được từ lỗi máy chủ (model → số ký tự), để clip sau báo ngay, không tốn lượt. */
+    static final Map<String, Integer> API888_PROMPT_LIMITS = new java.util.concurrent.ConcurrentHashMap<>();
+    private static final java.util.regex.Pattern PROMPT_LIMIT = java.util.regex.Pattern.compile("(?i)prompt[^0-9]{0,40}(?:cannot|can't|must not|should not|not) exceed (\\d+)");
+
+    /** "Your prompt cannot exceed 5000 characters." → 5000; không phải lỗi độ dài prompt → null. */
+    static Integer promptLimit(String error) {
+        if (error == null) return null;
+        java.util.regex.Matcher x = PROMPT_LIMIT.matcher(error);
+        return x.find() ? Integer.valueOf(x.group(1)) : null;
+    }
+
+    static String promptTooLong(int length, int limit, String model) {
+        return "Prompt quá dài: " + length + " ký tự, model " + model + " trên 888API chỉ nhận tối đa " + limit
+                + " ký tự (chưa tạo video, không tốn tiền). Bấm Chi tiết rút gọn prompt clip này, hoặc đổi model trong Cấu hình chạy"
+                + " (vd seedance2.0-933-c5-fast nhận 8000 ký tự) rồi bấm Tạo lại.";
+    }
+
+    /** Gộp khoảng trắng thừa (dấu cách liền nhau, dòng trống liên tiếp) – không đổi chữ nào của prompt. */
+    static String compactPrompt(String p) {
+        if (p == null) return null;
+        String s = p.replace("\r\n", "\n").replaceAll("[ \\t\\u00A0]+", " ").replaceAll(" ?\n ?", "\n").replaceAll("\n{3,}", "\n\n");
+        return s.strip();
     }
 
     static String api888Error(Object task) {
@@ -1039,9 +1069,12 @@ public class ScriptRunner {
     private Map<String, Object> api888Payload(ScriptClip clip, ScriptProject project, Api888Service.Model m, Consumer<String> say)
             throws Exception {
         String prompt = clip.getPrompt();
-        if (m.promptMax() > 0 && prompt.length() > m.promptMax()) {
-            throw new IllegalArgumentException("Prompt " + prompt.length() + " ký tự > tối đa " + m.promptMax() + " của " + m.id()
-                    + " trên 888API – đổi model trong Cấu hình chạy");
+        int limit = API888_PROMPT_LIMITS.getOrDefault(m.id(), m.promptMax());
+        if (limit > 0 && prompt.length() > limit) {
+            String compact = compactPrompt(prompt);
+            if (compact.length() > limit) throw new IllegalArgumentException(promptTooLong(prompt.length(), limit, m.id()));
+            say.accept("Prompt " + prompt.length() + " ký tự > " + limit + " – đã gộp khoảng trắng thừa còn " + compact.length() + " ký tự");
+            prompt = compact;
         }
         List<String> codes = clip.refList();
         if (codes.size() > m.maxImages()) {
@@ -1252,6 +1285,10 @@ public class ScriptRunner {
         if (e instanceof InterruptedException) {
             Thread.currentThread().interrupt();
             requeue(clipId, "Bị ngắt khi backend tắt – sẽ chạy lại");
+            return;
+        }
+        if (e instanceof TaskFailed tf && tf.code.equals("PromptTooLong")) {
+            finish(clipId, ScriptClip.Status.FAILED, msg, true);
             return;
         }
         if (e instanceof TaskFailed tf) {
