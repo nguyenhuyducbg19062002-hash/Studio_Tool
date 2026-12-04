@@ -740,7 +740,7 @@ async function rescan() {
     folderScan.value = r.scan
     const i = r.imported
     const sy = r.synced || {}
-    ElMessage.success(`Đã quét lại: ${i.created + i.updated + i.unchanged} cảnh (${i.created} mới, ${i.updated} cập nhật) · gán ${sy.refsAssigned || 0} ảnh từ thư mục · ${sy.scenesDone || 0} cảnh nhận video có sẵn` + (sy.scenesReopened ? ` · ${sy.scenesReopened} cảnh mất video → chờ tạo lại` : ''))
+    ElMessage.success(`Đã quét lại: ${i.created + i.updated + i.unchanged} cảnh (${i.created} mới, ${i.updated} cập nhật) · gán ${sy.refsAssigned || 0} ảnh từ thư mục · ${sy.scenesDone || 0} cảnh nhận video có sẵn` + (sy.scenesReopened ? ` · ${sy.scenesReopened} cảnh mất video → chờ tạo lại` : '') + (sy.refsCleared ? ` · ${sy.refsCleared} mã mất ảnh (đã xoá trong thư mục) → thiếu ảnh` : ''))
     await refresh()
     refs.run()
   } finally {

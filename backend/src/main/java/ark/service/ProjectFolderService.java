@@ -126,7 +126,7 @@ public class ProjectFolderService {
     // ---------- đồng bộ ảnh / video có sẵn trong thư mục ----------
 
     /** Kết quả đồng bộ: số mã được gán ảnh trong thư mục, số cảnh nhận video có sẵn. */
-    public record SyncResult(int refsAssigned, int scenesDone, int scenesReopened) {}
+    public record SyncResult(int refsAssigned, int scenesDone, int scenesReopened, int refsCleared) {}
 
     /**
      * Ảnh trong {@code Ảnh tham chiếu/} (tên file = mã, chỉ ngay trong thư mục – bỏ qua _cu/_bo/_loi) đưa vào thư viện của
@@ -134,9 +134,11 @@ public class ProjectFolderService {
      * hơn → đổi sang ảnh mới hơn. Video trong {@code Videos/} (001.mp4, 001_(1).mp4, 001_v2.mp4…) → cảnh đó Xong.
      */
     public SyncResult sync(ScriptProject p) {
-        int refs = 0, done = 0, reopened = 0;
+        int refs = 0, done = 0, reopened = 0, cleared = 0;
         try {
-            refs = syncImages(p);
+            int[] im = syncImages(p);
+            refs = im[0];
+            cleared = im[1];
         } catch (Exception e) {
             log.warn("Không đọc được ảnh tham chiếu trong thư mục dự án {}: {}", p.getRootDir(), GlobalExceptionHandler.describe(e));
         }
@@ -147,7 +149,7 @@ public class ProjectFolderService {
         } catch (Exception e) {
             log.warn("Không đọc được video trong thư mục dự án {}: {}", p.getRootDir(), GlobalExceptionHandler.describe(e));
         }
-        return new SyncResult(refs, done, reopened);
+        return new SyncResult(refs, done, reopened, cleared);
     }
 
     private record Disk(ark.entity.GeneratedFile file, Path path, Instant modified) {}
@@ -175,17 +177,31 @@ public class ProjectFolderService {
         return out;
     }
 
-    private int syncImages(ScriptProject p) throws IOException {
+    /** @return [số mã được gán ảnh trong thư mục, số mã mà ảnh đã bị xoá khỏi máy → bỏ ảnh (thiếu ảnh)] */
+    private int[] syncImages(ScriptProject p) throws IOException {
         Path dir = refDirOf(p);
+        boolean dirReadable = Files.isDirectory(dir); // thư mục không đọc được (ổ rút ra…) → không coi là ảnh bị xoá
         List<Disk> images = register(p, dir, IMAGE_EXT);
-        if (images.isEmpty()) return 0;
         Path normDir = dir.toAbsolutePath().normalize();
-        int n = 0;
+        int n = 0, cleared = 0;
         for (ark.entity.ScriptReference r : references.findByProjectIdOrderByKindAscCodeAsc(p.getId())) {
             if (r.isAwaitingImage()) continue; // đang tạo / chờ duyệt ảnh AI
             Disk best = images.stream().filter(d -> AssetLibraryService.nameMatchesCode(d.path().getFileName().toString(), r.getCode()))
                     .max(java.util.Comparator.comparing(Disk::modified)).orElse(null);
-            if (best == null || best.file().getId().equals(r.getFileId())) continue;
+            if (best == null) {
+                // ảnh đang gắn đã bị xoá khỏi máy và thư mục không còn ảnh nào cùng mã → bỏ ảnh, không hiện lại ảnh đã xoá
+                if (r.getFileId() != null && dirReadable) {
+                    ark.entity.GeneratedFile cur = fileLibrary.existing(List.of(r.getFileId())).stream().findFirst().orElse(null);
+                    Path curPath = cur == null ? null : fileLibrary.pathOf(cur);
+                    if (curPath == null || !Files.isRegularFile(curPath)) {
+                        r.setFileId(null);
+                        references.save(r);
+                        cleared++;
+                    }
+                }
+                continue;
+            }
+            if (best.file().getId().equals(r.getFileId())) continue;
             boolean replace;
             if (r.getFileId() == null) {
                 replace = true;
@@ -205,37 +221,42 @@ public class ProjectFolderService {
                 n++;
             }
         }
-        return n;
+        return new int[] {n, cleared};
     }
 
     /** @return [số cảnh nhận video có sẵn, số cảnh Xong mà video đã bị xoá → chờ chạy lại] */
     private int[] syncVideos(ScriptProject p) throws IOException {
         Path dir = videoDirOf(p);
         List<Disk> videos = register(p, dir, Set.of("mp4", "mov", "webm"));
-        Path normDir = dir.toAbsolutePath().normalize();
+        boolean dirReadable = Files.isDirectory(dir); // thư mục video không đọc được (ổ rút ra…) → không coi là video bị xoá
         int done = 0, reopened = 0;
         for (ark.entity.ScriptClip c : clips.findByProjectIdOrderBySeq(p.getId())) {
-            if (c.getStatus() == ark.entity.ScriptClip.Status.GENERATING || c.getTaskId() != null) continue;
+            if (c.getStatus() == ark.entity.ScriptClip.Status.GENERATING) continue;
             Disk best = videos.stream().filter(d -> videoOfClip(d.path().getFileName().toString(), c.getCode()))
                     .max(java.util.Comparator.comparing(Disk::modified)).orElse(null);
+            // Cảnh Xong vẫn giữ mã task (để hiện "task (Veo): …") – không được bỏ qua vì mã task, nếu không video đã xoá
+            // trong thư mục vẫn hiện mãi khi Quét lại
             if (c.getStatus() == ark.entity.ScriptClip.Status.SUCCEEDED) {
-                if (best != null && c.getFileId() == null) {
+                ark.entity.GeneratedFile cur = c.getFileId() == null ? null
+                        : fileLibrary.existing(List.of(c.getFileId())).stream().findFirst().orElse(null);
+                Path curPath = cur == null ? null : fileLibrary.pathOf(cur);
+                if (curPath != null && Files.isRegularFile(curPath)) continue; // video đang gắn vẫn còn
+                if (best != null) {
+                    // bản đang gắn đã mất (vd. xoá 001_v2.mp4) nhưng còn bản khác của cảnh → dùng bản còn lại
                     c.setFileId(best.file().getId());
                     clips.save(c);
-                }
-                if (best == null && c.getFileId() != null) {
-                    ark.entity.GeneratedFile cur = fileLibrary.existing(List.of(c.getFileId())).stream().findFirst().orElse(null);
-                    Path curPath = cur == null ? null : fileLibrary.pathOf(cur);
-                    if (curPath == null || (!Files.exists(curPath) && normDir.equals(curPath.toAbsolutePath().normalize().getParent()))) {
-                        c.setStatus(ark.entity.ScriptClip.Status.PENDING);
-                        c.setFileId(null);
-                        c.setError("Video trong thư mục dự án đã bị xoá – chờ tạo lại");
-                        clips.save(c);
-                        reopened++;
-                    }
+                } else if (dirReadable) {
+                    c.setStatus(ark.entity.ScriptClip.Status.PENDING);
+                    c.setFileId(null);
+                    c.setTaskId(null);
+                    c.setFinishedAt(null);
+                    c.setError("Video trong thư mục dự án đã bị xoá – chờ tạo lại");
+                    clips.save(c);
+                    reopened++;
                 }
                 continue;
             }
+            if (c.getTaskId() != null) continue; // đang theo dõi task cũ (chờ / thử lại) – để runner xử lý
             // Làm lại đã yêu cầu (ưu tiên chạy) thì giữ nguyên, không coi video cũ là xong
             if (best == null || c.getRunPriority() > 0) continue;
             c.setStatus(ark.entity.ScriptClip.Status.SUCCEEDED);
