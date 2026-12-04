@@ -1369,6 +1369,10 @@ public class ScriptRunner {
                         + " (model_retired, chưa tạo video, không tốn tiền) – vào Cấu hình chạy chọn model 888API khác rồi bấm Chạy");
             } else if (code.contains("RELAY_BUSY") || code.contains("RELAY_UNAVAILABLE") || code.contains("UNREACHABLE")) {
                 transient_(clipId, project, msg, true); // 888API bận đọc ảnh – task chưa tạo, gửi lại sau
+            } else if (code.contains("FAIL_TO_FETCH_TASK")) {
+                // 888API không lấy được kết quả từ dịch vụ tạo video ("生成服务未提供具体失败原因") – task hỏng phía 888API,
+                // không phải lỗi của prompt / ảnh → gửi task mới, tính 1 lần thử
+                transient_(clipId, project, "888API: dịch vụ tạo video lỗi không rõ lý do (fail_to_fetch_task) – " + msg, true);
             } else if (s == 404 || s == 410) {
                 transient_(clipId, project, msg, true); // task không còn → gửi task mới
             } else if (s >= 500) {
