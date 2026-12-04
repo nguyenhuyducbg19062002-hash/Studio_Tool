@@ -7,6 +7,7 @@ import AsyncState from '../components/AsyncState.vue'
 import StatusBadge from '../components/StatusBadge.vue'
 import BotsdCard from '../components/BotsdCard.vue'
 import Api888Card from '../components/Api888Card.vue'
+import BoyesirCard from '../components/BoyesirCard.vue'
 
 /** Key lưu ở backend (%USERPROFILE%\.studio-tool\config.properties); frontend chỉ thấy bản che. */
 const store = useSettingsStore()
@@ -123,6 +124,8 @@ onActivated(load)
         <BotsdCard :settings="store.settings" @changed="load" />
 
         <Api888Card :settings="store.settings" @changed="load" />
+
+        <BoyesirCard :settings="store.settings" @changed="load" />
 
         <p class="hint">File cấu hình: {{ store.settings?.configFile }}</p>
       </form>

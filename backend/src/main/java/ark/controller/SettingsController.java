@@ -22,6 +22,7 @@ public class SettingsController {
     private final SettingsService settingsService;
     private final ark.service.BotsdService botsd;
     private final ark.service.Api888Service api888;
+    private final ark.service.BoyesirService boyesir;
 
     @GetMapping
     public SettingsDto get() {
@@ -83,6 +84,31 @@ public class SettingsController {
     @GetMapping("/api888/models")
     public java.util.List<ark.service.Api888Service.Model> api888Models() {
         return ark.service.Api888Service.MODELS;
+    }
+
+    /** Lưu API key boyesir {key} (để trống / còn dạng che = giữ key cũ); trả về kết quả kiểm tra key. */
+    @PutMapping("/boyesir")
+    public java.util.Map<String, Object> boyesirSave(@RequestBody java.util.Map<String, String> body) throws Exception {
+        boyesir.save(body.get("key"));
+        return boyesir.configured() ? boyesir.status() : java.util.Map.of();
+    }
+
+    @GetMapping("/boyesir/status")
+    public java.util.Map<String, Object> boyesirStatus() throws Exception {
+        return boyesir.status();
+    }
+
+    @DeleteMapping("/boyesir")
+    public org.springframework.http.ResponseEntity<Void> boyesirClear() throws Exception {
+        boyesir.clear();
+        return org.springframework.http.ResponseEntity.noContent().build();
+    }
+
+    /** Model video + giá của boyesir (bảng giá trực tiếp, không cần key). */
+    @GetMapping("/boyesir/models")
+    public java.util.List<ark.service.BoyesirService.Model> boyesirModels(
+            @org.springframework.web.bind.annotation.RequestParam(defaultValue = "false") boolean fresh) throws Exception {
+        return boyesir.models(fresh);
     }
 
     /** Đăng xuất BOTSD: xoá token và mật khẩu đã lưu (giữ tên đăng nhập). */

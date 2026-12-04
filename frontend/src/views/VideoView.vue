@@ -9,6 +9,7 @@ import AsyncState from '../components/AsyncState.vue'
 import RefPicker from '../components/RefPicker.vue'
 import JobPanel from '../components/JobPanel.vue'
 import VeoVideoForm from '../components/veo/VeoVideoForm.vue'
+import BoyesirVideoForm from '../components/BoyesirVideoForm.vue'
 
 /** Tạo video: Seedance (BytePlus) hoặc Veo / Omni (Google Flow) → job (tạo, theo dõi, tải video vào thư viện). */
 const ENGINE_KEY = 'studio.video.engine'
@@ -122,7 +123,7 @@ async function submit() {
 
 <template>
   <div class="mx-auto max-w-[1400px] p-6 lg:p-8">
-    <PageHeader title="Tạo video" :subtitle="engine === 'VEO' ? 'Veo 3 Lite · Veo 0 credit · Omni 1.2 (Google Flow) · từ chữ hoặc ảnh tham chiếu' : 'Seedance 1.0 – 2.5 (BytePlus) · văn bản, khung hình, tham chiếu đa phương tiện'" icon="VideoCamera" />
+    <PageHeader title="Tạo video" :subtitle="engine === 'BOYESIR' ? 'boyesir.com · Seedance 2.0 / 2.5, Kling, Wan, Hailuo, Magi… · từ chữ, ảnh / video / âm thanh tham chiếu' : engine === 'VEO' ? 'Veo 3 Lite · Veo 0 credit · Omni 1.2 (Google Flow) · từ chữ hoặc ảnh tham chiếu' : 'Seedance 1.0 – 2.5 (BytePlus) · văn bản, khung hình, tham chiếu đa phương tiện'" icon="VideoCamera" />
 
     <AsyncState :loading="models.loading" :error="models.error" @retry="models.ensure()">
       <div class="grid items-start gap-6 xl:grid-cols-[minmax(400px,560px)_1fr]">
@@ -132,9 +133,11 @@ async function submit() {
             <el-radio-group v-model="engine">
               <el-radio-button value="VEO">Veo (Google Flow)</el-radio-button>
               <el-radio-button value="SEEDANCE">Seedance (BytePlus)</el-radio-button>
+              <el-radio-button value="BOYESIR">boyesir</el-radio-button>
             </el-radio-group>
           </div>
           <VeoVideoForm v-if="engine === 'VEO'" @job="(id) => (jobId = id)" />
+          <BoyesirVideoForm v-else-if="engine === 'BOYESIR'" @job="(id) => (jobId = id)" />
         <form v-else class="space-y-5" @submit.prevent="submit">
           <div class="grid gap-4 sm:grid-cols-2">
             <div>

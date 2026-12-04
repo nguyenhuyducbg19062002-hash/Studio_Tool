@@ -94,6 +94,7 @@ public class ScriptService {
     private final ScriptBlockAnalyzer blockAnalyzer;
     private final BotsdService botsd;
     private final Api888Service api888;
+    private final BoyesirService boyesir;
     private final ark.service.veo.VeoAccountPool veoPool;
 
     // ---------- dự án ----------
@@ -131,6 +132,8 @@ public class ScriptService {
         if (req.getBotsdResolution() != null) p.setBotsdResolution(req.getBotsdResolution());
         if (req.getBotsdRealPerson() != null) p.setBotsdRealPerson(req.getBotsdRealPerson());
         if (req.getApi888Model() != null) p.setApi888Model(req.getApi888Model().trim());
+        if (req.getBoyesirModel() != null) p.setBoyesirModel(req.getBoyesirModel().trim());
+        if (req.getBoyesirResolution() != null) p.setBoyesirResolution(req.getBoyesirResolution().isBlank() ? null : req.getBoyesirResolution());
         if (req.getEngine() != null) p.setEngine(req.getEngine());
         if (req.getVeoModel() != null) p.setVeoModel(req.getVeoModel());
         if (req.getVeoAccounts() != null) {
@@ -169,6 +172,7 @@ public class ScriptService {
         if (!p.isVeo() || p.isVeoFallback()) {
             if (p.isBotsd()) checkBotsd(p);
             if (p.isApi888()) checkApi888(p);
+            if (p.isBoyesir()) checkBoyesir(p);
         }
         if (req.getMaxAttempts() != null) p.setMaxAttempts(req.getMaxAttempts());
         if (req.getAutoApproveImages() != null) p.setAutoApproveImages(req.getAutoApproveImages());
@@ -280,6 +284,9 @@ public class ScriptService {
         if (p.isBotsd()) {
             if (!botsd.configured()) throw new IllegalStateException("Chưa đăng nhập BOTSD – vào Cài đặt › BOTSD đăng nhập trước khi chạy");
             checkBotsd(p);
+        } else if (p.isBoyesir()) {
+            if (!boyesir.configured()) throw new IllegalStateException("Chưa nhập API key boyesir – vào Cài đặt › boyesir trước khi chạy");
+            checkBoyesir(p);
         } else if (p.isApi888()) {
             String why = api888.notReady();
             if (why != null) throw new IllegalStateException(why);
@@ -287,6 +294,13 @@ public class ScriptService {
             api888.requireImageHost(); // TOS chưa bật → báo ngay, không chạy
         } else if (config.apiKey().isEmpty()) {
             throw new IllegalStateException("Chưa có API key – nhập trong trang Cài đặt trước khi chạy");
+        }
+    }
+
+    /** Ràng buộc của boyesir: tỉ lệ khung app biết. */
+    private static void checkBoyesir(ScriptProject p) {
+        if (!BoyesirService.RATIOS.contains(p.getRatio())) {
+            throw new IllegalArgumentException("boyesir: chọn tỉ lệ " + String.join(", ", BoyesirService.RATIOS));
         }
     }
 
@@ -932,6 +946,7 @@ public class ScriptService {
                 .onlySelected(p.isOnlySelected())
                 .provider(p.getProvider()).botsdModel(p.getBotsdModel()).botsdResolution(p.getBotsdResolution())
                 .botsdRealPerson(p.getBotsdRealPerson()).api888Model(p.getApi888Model())
+                .boyesirModel(p.getBoyesirModel()).boyesirResolution(p.getBoyesirResolution())
                 .engine(p.getEngine()).veoModel(p.getVeoModel()).veoAccounts(p.getVeoAccounts()).veoFallback(p.isVeoFallback())
                 .fallbackClips((int) all.stream().filter(c -> "SEEDANCE".equals(c.getEngine())).count())
                 .veoImageModel(p.getVeoImageModel())

@@ -113,9 +113,25 @@ public class ScriptProject {
         return "API888".equals(provider);
     }
 
+    public boolean isBoyesir() {
+        return "BOYESIR".equals(provider);
+    }
+
+    /** Model boyesir.com (vd nd-seedance-2.0-720p). null = model mặc định. */
+    @Column(length = 120)
+    private String boyesirModel;
+
+    public String getBoyesirModel() {
+        return boyesirModel == null || boyesirModel.isBlank() ? ark.service.BoyesirService.DEFAULT_MODEL : boyesirModel;
+    }
+
+    /** Độ phân giải gửi boyesir (480p / 720p / 1080p / 2k / 4k – theo model). null = mức đầu tiên model nhận. */
+    @Column(length = 10)
+    private String boyesirResolution;
+
     /** Nguồn gửi ảnh thẳng từ máy (không cần Virtual Portrait / không bị chặn mặt người kiểu BytePlus). */
     public boolean sendsRawImages() {
-        return isBotsd() || isApi888() || isVeo(); // Veo: engine tự tải file ảnh lên Google Flow
+        return isBotsd() || isApi888() || isBoyesir() || isVeo(); // Veo: engine tự tải file ảnh lên Google Flow
     }
 
     /**

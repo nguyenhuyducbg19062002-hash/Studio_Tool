@@ -150,6 +150,16 @@ public class Config {
     }
     public void setApi888ImageHost(String v) { set("api888_image_host", v); }
 
+    // ---- boyesir.com – nguồn tạo video, xác thực bằng API key "sk-…" ----
+
+    public String boyesirBaseUrl() {
+        String u = props.getProperty("boyesir_base_url", "").trim();
+        return u.isEmpty() ? "https://boyesir.com" : u;
+    }
+
+    public String boyesirKey() { return props.getProperty("boyesir_key", "").trim(); }
+    public void setBoyesirKey(String v) { set("boyesir_key", v); }
+
     /** Đọc / ghi cài đặt tự do (các khoá veo_*). */
     public String getString(String key, String def) {
         String v = props.getProperty(key);

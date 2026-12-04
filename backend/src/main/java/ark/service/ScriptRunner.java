@@ -68,12 +68,15 @@ public class ScriptRunner {
     private final ScriptBlockAnalyzer blockAnalyzer;
     private final BotsdService botsd;
     private final Api888Service api888;
+    private final BoyesirService boyesir;
     private final ark.service.veo.VeoClipRunner veoRunner;
 
     static final String VEO_PREFIX = ark.service.veo.VeoClipRunner.TASK_PREFIX;
 
     /** taskId của clip chạy qua 888API có tiền tố này. */
     static final String API888_PREFIX = "888:";
+    /** taskId của clip chạy qua boyesir.com có tiền tố này. */
+    static final String BOYESIR_PREFIX = "boyesir:";
 
     /** taskId của clip chạy qua BOTSD có tiền tố này (phân biệt với task BytePlus). */
     static final String BOTSD_PREFIX = "botsd:";
@@ -410,6 +413,10 @@ public class ScriptRunner {
                 runBotsd(clip, project, say);
                 return;
             }
+            if (clip.getTaskId() != null ? clip.getTaskId().startsWith(BOYESIR_PREFIX) : project.isBoyesir()) {
+                runBoyesir(clip, project, say);
+                return;
+            }
             if (clip.getTaskId() != null ? clip.getTaskId().startsWith(API888_PREFIX) : project.isApi888()) {
                 runApi888(clip, project, say);
                 return;
@@ -551,6 +558,7 @@ public class ScriptRunner {
         String src = switch (project.getProvider()) {
             case "BOTSD" -> "BOTSD";
             case "API888" -> "888API";
+            case "BOYESIR" -> "boyesir";
             default -> "BytePlus";
         };
         log.info("Clip {} chuyển Veo → Seedance ({}): {}", c.getCode(), src, why);
@@ -763,6 +771,99 @@ public class ScriptRunner {
             if (id != null) ids.add(id);
         }
         return ids;
+    }
+
+    // ---------- boyesir.com ----------
+
+    /** Lỗi khi gửi task boyesir mà không chắc máy chủ đã nhận (không tự gửi lại – tránh trừ tiền 2 lần). */
+    static final class BoyesirUncertain extends IllegalStateException {
+        BoyesirUncertain(String m) {
+            super(m);
+        }
+    }
+
+    /** Lý do thất bại do nội dung (người thật, nhạy cảm, vi phạm) – gửi lại cũng bị từ chối. */
+    static boolean boyesirContent(String reason) {
+        String s = String.valueOf(reason).toLowerCase(Locale.ROOT);
+        return java.util.regex.Pattern.compile("真实人物|真人|敏感|违规|违禁|审核|不合规|未通过|色情|暴力|政治|版权|sensitive|policy|moderation"
+                + "|real person|nsfw|copyright|violat").matcher(s).find();
+    }
+
+    private void runBoyesir(ScriptClip clip, ScriptProject project, Consumer<String> say) throws Exception {
+        Long clipId = clip.getId();
+        BoyesirService.Model m = boyesir.model(project.getBoyesirModel());
+        ark.integration.boyesir.BoyesirClient client = boyesir.client();
+        String taskId;
+        if (clip.getTaskId() == null) {
+            Map<String, Object> body = boyesir.payload(boyesirRequest(clip, project, m), say);
+            say.accept("Đang gửi task lên boyesir (" + m.id() + ", " + body.get("duration") + "s)…");
+            taskId = submitBoyesir(client, body);
+            String t = BOYESIR_PREFIX + taskId;
+            updateClip(clipId, c -> c.setTaskId(t));
+        } else {
+            taskId = clip.getTaskId().substring(BOYESIR_PREFIX.length());
+            say.accept("Theo dõi tiếp task boyesir " + taskId);
+        }
+        BoyesirService.Outcome o;
+        try {
+            o = boyesir.await(client, taskId, say, () -> cancelRequested.contains(clipId));
+        } catch (BoyesirService.BoyesirTaskFailed e) {
+            throw new TaskFailed(boyesirContent(e.getMessage()) ? "BoyesirSensitive" : "BoyesirFailed", e.getMessage());
+        }
+        if (o.cancelled()) {
+            finish(clipId, ScriptClip.Status.CANCELLED,
+                    "Đã dừng theo dõi – boyesir không có lệnh huỷ nên task " + taskId + " vẫn chạy trên boyesir", true);
+            return;
+        }
+        Path target = freeTarget(project, clip.getCode(), "mp4");
+        say.accept("Đang tải video từ boyesir…");
+        client.download(o.url(), target);
+        GeneratedFile f = fileLibrary.recordFor(project.getId(), new SavedOutput(target, null), "boyesir-" + m.id(), clip.getPrompt(),
+                BOYESIR_PREFIX + taskId);
+        updateClip(clipId, c -> {
+            c.setStatus(ScriptClip.Status.SUCCEEDED);
+            c.setFileId(f.getId());
+            c.setError(null);
+            c.setFinishedAt(Instant.now());
+        });
+    }
+
+    /** Ảnh tham chiếu theo đúng thứ tự clip (Ảnh 1, 2…) – file trên máy, BoyesirService tự tải lên lấy link. */
+    private BoyesirService.VideoRequest boyesirRequest(ScriptClip clip, ScriptProject project, BoyesirService.Model m) {
+        List<String> codes = clip.refList();
+        if (codes.size() > BoyesirService.MAX_IMAGES) {
+            throw new IllegalArgumentException("boyesir nhận tối đa " + BoyesirService.MAX_IMAGES + " ảnh mỗi clip, clip có " + codes.size() + " ảnh");
+        }
+        Map<String, ScriptReference> refs = references.findByProjectIdOrderByKindAscCodeAsc(project.getId()).stream()
+                .collect(Collectors.toMap(ScriptReference::getCode, r -> r, (a, b) -> a));
+        List<Object> images = new ArrayList<>();
+        for (String code : codes) {
+            ScriptReference r = refs.get(code);
+            if (r == null || r.getFileId() == null) throw new IllegalArgumentException("Chưa gán ảnh cho mã " + code);
+            GeneratedFile f = fileLibrary.get(r.getFileId());
+            Path path = fileLibrary.pathOf(f);
+            if (!Files.isRegularFile(path)) throw new IllegalArgumentException("Ảnh của mã " + code + " (" + f.getName() + ") không còn trên máy");
+            images.add(path);
+        }
+        return new BoyesirService.VideoRequest(m.id(), clip.getPrompt(), clip.getDuration(), project.getRatio(), project.getBoyesirResolution(),
+                project.isGenerateAudio(), images, List.of(), List.of(), null, null);
+    }
+
+    /**
+     * Gửi task boyesir. Không kết nối được (chưa gửi) → lỗi mạng thường, thử lại an toàn; mất kết nối sau khi đã gửi → tạm dừng
+     * dự án cho người dùng kiểm tra lịch sử (tránh trả tiền 2 lần).
+     */
+    private String submitBoyesir(ark.integration.boyesir.BoyesirClient client, Map<String, Object> body) throws Exception {
+        try {
+            return boyesir.submit(client, body);
+        } catch (ark.integration.boyesir.BoyesirException e) {
+            throw e;
+        } catch (java.net.ConnectException | java.nio.channels.UnresolvedAddressException e) {
+            throw new IOException("Không kết nối được boyesir: " + GlobalExceptionHandler.describe(e), e);
+        } catch (IOException e) {
+            throw new BoyesirUncertain("Không chắc boyesir đã nhận clip (mất kết nối khi gửi: " + GlobalExceptionHandler.describe(e)
+                    + ") – xem lịch sử trên boyesir.com/console, tránh trả tiền 2 lần, rồi bấm Chạy");
+        }
     }
 
     // ---------- 888API ----------
@@ -1190,6 +1291,24 @@ public class ScriptRunner {
                 transient_(clipId, project, msg, false);
             } else {
                 finish(clipId, ScriptClip.Status.FAILED, msg, true);
+            }
+            return;
+        }
+        if (e instanceof ark.integration.boyesir.BoyesirException be) {
+            int s = be.status();
+            if (s == 429) {
+                requeue(clipId, "boyesir: gửi quá nhanh (429) – chờ " + COOLDOWN_SECONDS + "s rồi gửi lại");
+                if (project != null) updateProject(project.getId(), p -> p.setCooldownUntil(Instant.now().plusSeconds(COOLDOWN_SECONDS)));
+            } else if (be.quota()) {
+                requeue(clipId, msg);
+                pause(project, "boyesir: không đủ số dư – nạp thêm trên boyesir.com (hoặc chọn model rẻ hơn) rồi bấm Chạy");
+            } else if (s == 401 || s == 403) {
+                requeue(clipId, msg);
+                pause(project, "boyesir từ chối key (" + s + "): " + be.getMessage() + " – kiểm tra key trong Cài đặt › boyesir rồi bấm Chạy");
+            } else if (s == 404 || s >= 500) {
+                transient_(clipId, project, msg, true); // task không còn / lỗi tạo (boyesir đã hoàn tiền) → gửi task mới
+            } else {
+                finish(clipId, ScriptClip.Status.FAILED, "boyesir: " + be.getMessage(), true);
             }
             return;
         }

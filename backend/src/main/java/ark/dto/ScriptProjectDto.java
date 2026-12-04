@@ -18,7 +18,7 @@ public record ScriptProjectDto(Long id, String name, String sourceFile, String f
                                boolean onlySelected, int selectedPending,
                                /** Nguồn tạo video BYTEPLUS / BOTSD và cấu hình BOTSD. */
                                String provider, String botsdModel, String botsdResolution, String botsdRealPerson,
-                               String api888Model,
+                               String api888Model, String boyesirModel, String boyesirResolution,
                                /** Nền tảng SEEDANCE / VEO, model + tài khoản Veo, tự chuyển sang Seedance khi Veo lỗi. */
                                String engine, String veoModel, String veoAccounts, boolean veoFallback, int fallbackClips, String veoImageModel,
                                /** Dự án theo thư mục: đường dẫn + file Excel đang dùng (null = dự án nhập Excel kiểu cũ). */

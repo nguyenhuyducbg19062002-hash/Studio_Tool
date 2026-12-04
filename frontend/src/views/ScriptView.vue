@@ -65,7 +65,7 @@ const redoDone = ref(false)
 const importing = ref(false)
 const importResult = ref(null)
 const busy = ref('')
-const settings = reactive({ model: '', resolution: '', ratio: '16:9', generateAudio: true, maxParallel: 3, maxAttempts: 3, imageModel: '', imageSize: '', promptModel: '', autoApproveImages: false, refSaveMode: 'PROJECT', refSaveDir: '', provider: 'BYTEPLUS', botsdModel: 'sd25', botsdResolution: 'original', botsdRealPerson: 'OFF', api888Model: 'seedance2.0-933-c5-fast', engine: 'SEEDANCE', veoModel: 'veo_3_lite', veoAccounts: [], veoFallback: false, veoImageModel: 'banana-2.1', refFolder: '__auto__', videoFolder: '__auto__' })
+const settings = reactive({ model: '', resolution: '', ratio: '16:9', generateAudio: true, maxParallel: 3, maxAttempts: 3, imageModel: '', imageSize: '', promptModel: '', autoApproveImages: false, refSaveMode: 'PROJECT', refSaveDir: '', provider: 'BYTEPLUS', botsdModel: 'sd25', botsdResolution: 'original', botsdRealPerson: 'OFF', api888Model: 'seedance2.0-933-c5-fast', boyesirModel: 'nd-seedance-2.0-720p', boyesirResolution: '', engine: 'SEEDANCE', veoModel: 'veo_3_lite', veoAccounts: [], veoFallback: false, veoImageModel: 'banana-2.1', refFolder: '__auto__', videoFolder: '__auto__' })
 const settingsErrors = ref({})
 /** Veo + dự phòng Seedance: phần cài đặt Seedance dự phòng thu gọn, bấm mới mở. */
 const fallbackOpen = ref(false)
@@ -105,7 +105,27 @@ async function loadApi888Models() {
   }
 }
 watch(() => settings.provider, (p) => p === 'API888' && loadApi888Models(), { immediate: true })
-const providerRaw = computed(() => settings.provider === 'BOTSD' || settings.provider === 'API888')
+// Nguồn thứ tư: boyesir.com – model + giá lấy trực tiếp từ bảng giá của boyesir
+const boyesirModels = ref([])
+const boyesirModel = computed(() => boyesirModels.value.find((m) => m.id === settings.boyesirModel))
+const boyesirFamily = ref('Seedance')
+const boyesirShown = computed(() => boyesirModels.value.filter((m) => m.family === boyesirFamily.value || m.id === settings.boyesirModel))
+async function loadBoyesirModels() {
+  if (boyesirModels.value.length) return
+  try {
+    boyesirModels.value = await api.get('/settings/boyesir/models', { silent: true, timeout: 40000 })
+    const cur = boyesirModels.value.find((m) => m.id === settings.boyesirModel)
+    if (cur) boyesirFamily.value = cur.family
+  } catch {
+    boyesirModels.value = []
+  }
+}
+watch(() => settings.provider, (p) => p === 'BOYESIR' && loadBoyesirModels(), { immediate: true })
+watch(() => settings.boyesirModel, (id) => {
+  const m = boyesirModels.value.find((x) => x.id === id)
+  if (m && m.family !== boyesirFamily.value) boyesirFamily.value = m.family
+})
+const providerRaw = computed(() => settings.provider === 'BOTSD' || settings.provider === 'API888' || settings.provider === 'BOYESIR')
 
 // ---------- tính năng theo nguồn video (theo tài liệu từng API) ----------
 /** Có API key BytePlus: cần cho tạo ảnh AI (Seedream), AI viết prompt, phân tích chặn – dù chọn nguồn video nào. */
@@ -129,9 +149,9 @@ const imageMaker = computed(() => {
 })
 /** Model viết prompt ảnh (đã lưu) – luôn là model ngôn ngữ của BytePlus. */
 const promptWriterName = computed(() => models.text.find((m) => m.id === project.value?.promptModel)?.name || project.value?.promptModel || '')
-const PROVIDER_LABEL = { BYTEPLUS: 'BytePlus', BOTSD: 'BOTSD', API888: '888API' }
+const PROVIDER_LABEL = { BYTEPLUS: 'BytePlus', BOTSD: 'BOTSD', API888: '888API', BOYESIR: 'boyesir' }
 /** Nơi task của clip đã được gửi (theo tiền tố mã task). */
-const taskSource = (t) => (!t ? null : t.startsWith('veo:') ? 'Veo' : t.startsWith('botsd:') ? 'BOTSD' : t.startsWith('888:') ? '888API' : 'BytePlus')
+const taskSource = (t) => (!t ? null : t.startsWith('veo:') ? 'Veo' : t.startsWith('botsd:') ? 'BOTSD' : t.startsWith('888:') ? '888API' : t.startsWith('boyesir:') ? 'boyesir' : 'BytePlus')
 
 /** Model ảnh Banana trên Google Flow (dự án Veo). */
 const FLOW_IMAGE_MODELS = [
@@ -147,6 +167,7 @@ const ratioOptions = computed(() => {
   if (settings.engine === 'VEO') return ['16:9', '9:16']
   if (settings.provider === 'BOTSD') return settings.botsdModel === 'muse' ? ['16:9', '9:16'] : ALL_RATIOS
   if (settings.provider === 'API888') return api888Model.value?.ratios || ALL_RATIOS
+  if (settings.provider === 'BOYESIR') return ALL_RATIOS
   return [...ALL_RATIOS, 'adaptive']
 })
 watch(ratioOptions, (opts) => {
@@ -160,6 +181,11 @@ const durationRule = computed(() => {
   if (settings.provider === 'BOTSD') {
     const s = BOTSD_SECONDS[settings.botsdModel] || [5, 10, 15]
     return `Thời lượng: BOTSD chỉ nhận ${s.join(' / ')}s – clip lẻ làm tròn lên mức gần nhất (vd 12s → 15s), clip dài hơn ${s[s.length - 1]}s bị cắt về ${s[s.length - 1]}s.`
+  }
+  if (settings.provider === 'BOYESIR') {
+    const m = boyesirModel.value
+    if (!m) return 'Thời lượng: model tự nhập – app giữ trong 4–15s.'
+    return `Thời lượng: ${m.id} nhận ${m.min}–${m.max}s – clip ngắn hơn gửi ${m.min}s, dài hơn bị cắt về ${m.max}s. Giá: ${m.price}.`
   }
   if (settings.provider === 'API888') {
     const m = api888Model.value
@@ -190,6 +216,11 @@ function specOf(provider, id) {
     return { label: 'BOTSD · ' + botsdModelName(id), maxImages: BOTSD_MAX_IMAGES[id] || 30, durations: BOTSD_SECONDS[id] || [5, 10, 15],
       promptMax: id === 'sd25' || id === 'sd25hd' ? 15000 : 20000 }
   }
+  if (provider === 'BOYESIR') {
+    const m = boyesirModels.value.find((x) => x.id === id)
+    if (!m && !boyesirModels.value.length) return { label: 'boyesir · ' + id, maxImages: null, durations: null, min: null, max: null, promptMax: null }
+    return { label: 'boyesir · ' + id, maxImages: 9, durations: null, min: m?.min ?? 4, max: m?.max ?? 15, promptMax: null }
+  }
   if (provider === 'API888') {
     const m = api888Models.value.find((x) => x.id === id)
     // Chưa tải xong danh sách model → chưa biết giới hạn, không báo gì (tránh báo nhầm theo mức mặc định)
@@ -202,7 +233,7 @@ function specOf(provider, id) {
     max: m?.maxDuration ?? null, promptMax: null }
 }
 const modelIdOf = (o) => (o.engine === 'VEO' ? o.veoModel || 'veo_3_lite'
-  : o.provider === 'BOTSD' ? o.botsdModel : o.provider === 'API888' ? o.api888Model : o.model)
+  : o.provider === 'BOTSD' ? o.botsdModel : o.provider === 'API888' ? o.api888Model : o.provider === 'BOYESIR' ? o.boyesirModel : o.model)
 /** Nguồn để đối chiếu giới hạn clip: Veo nếu dự án chạy Veo, không thì nguồn Seedance. */
 const sourceOf = (o) => (o.engine === 'VEO' ? 'VEO' : o.provider || 'BYTEPLUS')
 const draftSpec = computed(() => specOf(sourceOf(settings), modelIdOf(settings)))
@@ -291,7 +322,7 @@ const fitLabel = (provider, id) => {
   return f.total ? `vừa ${f.ok}/${f.total} clip` : ''
 }
 const codesHint = (list) => (list.length > 12 ? list.slice(0, 12).join(', ') + ` … (+${list.length - 12})` : list.join(', '))
-watch(prov, (p) => p === 'API888' && loadApi888Models(), { immediate: true })
+watch(prov, (p) => (p === 'API888' && loadApi888Models()) || (p === 'BOYESIR' && loadBoyesirModels()), { immediate: true })
 /** Số dư của nguồn đang chọn (BOTSD Point / 888API). */
 const balance = ref(null)
 async function loadBalance(p) {
@@ -303,6 +334,9 @@ async function loadBalance(p) {
     } else if (p === 'API888' && appSettings.settings?.api888KeySet) {
       const s = await api.get('/settings/api888/status', { silent: true })
       balance.value = `Số dư 888API: ${s.balance ?? '?'} ${s.currency || ''}`
+    } else if (p === 'BOYESIR' && appSettings.settings?.boyesirKeySet) {
+      const s = await api.get('/settings/boyesir/status', { silent: true })
+      balance.value = s.balance != null ? `Hạn mức key boyesir: ${s.balance}` : 'Key boyesir dùng được'
     }
   } catch {
     balance.value = null
@@ -533,6 +567,7 @@ function pick(p) {
     refSaveMode: p.refSaveMode || 'PROJECT', refSaveDir: p.refSaveDir || '',
     provider: p.provider || 'BYTEPLUS', botsdModel: p.botsdModel || 'sd25', botsdResolution: p.botsdResolution || 'original',
     botsdRealPerson: p.botsdRealPerson || 'OFF', api888Model: p.api888Model || 'seedance2.0-933-c5-fast',
+    boyesirModel: p.boyesirModel || 'nd-seedance-2.0-720p', boyesirResolution: p.boyesirResolution || '',
     engine: p.engine || 'SEEDANCE', veoModel: p.veoModel || 'veo_3_lite',
     veoAccounts: p.veoAccounts ? p.veoAccounts.split(',').map((s) => s.trim()).filter(Boolean) : [], veoFallback: p.veoFallback === true,
     veoImageModel: p.veoImageModel || 'banana-2.1', refFolder: p.refFolder || AUTO, videoFolder: p.videoFolder || AUTO
@@ -1174,7 +1209,7 @@ function downloadZip(what) {
               <template #title>
                 <span class="text-sm font-medium">Cấu hình chạy</span>
                 <VeoProjectSummary :project="project" />
-                <span class="hint ml-3"><template v-if="project.engine === 'VEO'"></template><template v-else-if="project.provider === 'BOTSD'"><b class="text-emerald-600 dark:text-emerald-400">BOTSD</b> · {{ botsdModelName(project.botsdModel) }} · {{ project.botsdResolution }} · </template><template v-else-if="project.provider === 'API888'"><b class="text-amber-600 dark:text-amber-400">888API</b> · {{ project.api888Model }} · </template><template v-else>BytePlus · {{ settingsModel?.name || project.model }} · {{ project.resolution }} · </template>{{ project.ratio }} · song song {{ project.maxParallel }} · thử lại {{ project.maxAttempts }} lần</span>
+                <span class="hint ml-3"><template v-if="project.engine === 'VEO'"></template><template v-else-if="project.provider === 'BOTSD'"><b class="text-emerald-600 dark:text-emerald-400">BOTSD</b> · {{ botsdModelName(project.botsdModel) }} · {{ project.botsdResolution }} · </template><template v-else-if="project.provider === 'API888'"><b class="text-amber-600 dark:text-amber-400">888API</b> · {{ project.api888Model }} · </template><template v-else-if="project.provider === 'BOYESIR'"><b class="text-sky-600 dark:text-sky-400">boyesir</b> · {{ project.boyesirModel }}<template v-if="project.boyesirResolution"> · {{ project.boyesirResolution }}</template> · </template><template v-else>BytePlus · {{ settingsModel?.name || project.model }} · {{ project.resolution }} · </template>{{ project.ratio }} · song song {{ project.maxParallel }} · thử lại {{ project.maxAttempts }} lần</span>
               </template>
               <VeoRunConfig :settings="settings" />
               <!-- Veo + dự phòng: phần Seedance dự phòng thu gọn -->
@@ -1184,7 +1219,7 @@ function downloadZip(what) {
                 <span>
                   <b>Seedance dự phòng</b> (chạy các clip Veo không làm được):
                   {{ PROVIDER_LABEL[settings.provider] }} ·
-                  {{ settings.provider === 'BOTSD' ? botsdModelName(settings.botsdModel) : settings.provider === 'API888' ? settings.api888Model : settingsModel?.name || settings.model }}
+                  {{ settings.provider === 'BOTSD' ? botsdModelName(settings.botsdModel) : settings.provider === 'API888' ? settings.api888Model : settings.provider === 'BOYESIR' ? settings.boyesirModel : settingsModel?.name || settings.model }}
                 </span>
                 <span class="text-xs text-slate-500">{{ fallbackOpen ? 'Thu gọn ▴' : 'Sửa ▾' }}</span>
               </button>
@@ -1196,8 +1231,35 @@ function downloadZip(what) {
                     <el-radio-button value="BYTEPLUS">BytePlus</el-radio-button>
                     <el-radio-button value="BOTSD">BOTSD</el-radio-button>
                     <el-radio-button value="API888">888API</el-radio-button>
+                    <el-radio-button value="BOYESIR">boyesir</el-radio-button>
                   </el-radio-group>
                 </div>
+                <template v-if="settings.provider === 'BOYESIR'">
+                  <div>
+                    <label class="field-label">Dòng model</label>
+                    <el-select v-model="boyesirFamily" class="w-full">
+                      <el-option v-for="f in [...new Set(boyesirModels.map((m) => m.family))]" :key="f" :label="f" :value="f" />
+                    </el-select>
+                  </div>
+                  <div class="sm:col-span-2">
+                    <label class="field-label">Model boyesir</label>
+                    <el-select v-model="settings.boyesirModel" class="w-full" filterable allow-create default-first-option
+                      placeholder="Chọn hoặc gõ mã model">
+                      <el-option v-for="m in boyesirShown" :key="m.id" :label="m.id" :value="m.id">
+                        <span class="font-mono text-xs">{{ m.id }}</span>
+                        <span class="hint ml-2">{{ m.min }}–{{ m.max }}s · {{ m.price }}</span>
+                        <span class="ml-2 text-xs font-medium text-emerald-600">{{ fitLabel('BOYESIR', m.id) }}</span>
+                      </el-option>
+                    </el-select>
+                  </div>
+                  <div>
+                    <label class="field-label">Độ phân giải</label>
+                    <el-select v-model="settings.boyesirResolution" class="w-full" placeholder="theo model" clearable
+                      :disabled="!boyesirModel?.resolutions?.length">
+                      <el-option v-for="r in boyesirModel?.resolutions || []" :key="r" :label="r" :value="r" />
+                    </el-select>
+                  </div>
+                </template>
                 <template v-if="settings.provider === 'API888'">
                   <div>
                     <label class="field-label">Độ phân giải</label>
@@ -1248,6 +1310,11 @@ function downloadZip(what) {
                   (clip dài hơn bị cắt về mức tối đa), tỉ lệ {{ api888Model.ratios.join(', ') }}, tối đa {{ api888Model.maxImages }} ảnh.</template>
                 888API không có lệnh huỷ – dừng clip chỉ ngừng theo dõi. Không dùng “Tạo âm thanh” và model BytePlus bên dưới.
               </p>
+              <p v-if="settings.provider === 'BOYESIR'" class="hint mb-4">
+                boyesir: dùng ảnh trong thư viện của chính dự án này (đúng thứ tự Ảnh 1, 2…, tối đa 9), không cần Virtual Portrait. App tự tải ảnh lên
+                kho tạm của boyesir (giữ 12 giờ, ¥0.01 / ảnh, mỗi ảnh một lần). Có “Tạo âm thanh” (model không có âm thanh thì bỏ qua).
+                Task lỗi / quá giờ được boyesir hoàn tiền; boyesir không có lệnh huỷ – dừng clip chỉ ngừng theo dõi. Nhập key ở Cài đặt › boyesir.
+              </p>
               <p v-if="settings.provider === 'BYTEPLUS'" class="hint mb-4">
                 BytePlus: ảnh nhân vật được đẩy lên Virtual Portrait vào <b>asset group riêng của dự án này</b> (app tự tạo) rồi gửi <code>asset://</code>
                 để không bị chặn mặt người; chỉ dùng asset của dự án này. Có “Tạo âm thanh” và tỉ lệ <code>adaptive</code>; dừng clip là huỷ hẳn task.
@@ -1284,7 +1351,7 @@ function downloadZip(what) {
                   </el-select>
                 </div>
                 <div class="flex items-end pb-1.5 sm:col-span-3">
-                  <el-checkbox v-if="settings.provider === 'BYTEPLUS'" v-model="settings.generateAudio">Tạo âm thanh (thoại trong prompt)</el-checkbox>
+                  <el-checkbox v-if="settings.provider === 'BYTEPLUS' || settings.provider === 'BOYESIR'" v-model="settings.generateAudio">Tạo âm thanh (thoại trong prompt)</el-checkbox>
                 </div>
               </div>
               <!-- Ảnh tham chiếu của dự án Seedance: Seedream (API key BytePlus) -->
@@ -1374,6 +1441,7 @@ function downloadZip(what) {
                   <template v-if="settings.engine === 'VEO'">Veo: “Chạy song song” là số clip của dự án gửi cùng lúc; số clip mỗi tài khoản Google đặt ở trang Veo.</template>
                   <template v-else-if="settings.provider === 'BOTSD'">BOTSD giới hạn số task chạy cùng lúc theo tài khoản (vượt thì app tự chờ 30s); app gửi lần lượt từng task.</template>
                   <template v-else-if="settings.provider === 'API888'">888API: nên để song song 3; gặp 429 app chờ đúng thời gian máy chủ yêu cầu.</template>
+                  <template v-else-if="settings.provider === 'BOYESIR'">boyesir: gặp 429 (gửi quá nhanh) app tự chờ rồi gửi lại; hết số dư thì dự án tạm dừng.</template>
                   <template v-else>Song song nhiều quá dễ bị BytePlus trả 429 – app sẽ tự chờ rồi gửi lại.</template>
                 </span>
               </div>
@@ -1650,6 +1718,7 @@ function downloadZip(what) {
                 <template v-if="isVeoProject"> · Veo: ảnh gửi thẳng từ máy lên Google Flow (app tự tải lên đúng tài khoản nhận clip), không cần Virtual Portrait.</template>
                 <template v-else-if="prov === 'BOTSD'"> · BOTSD: ảnh gửi thẳng từ máy (jpg / png / webp ≤30MB), không cần Virtual Portrait<template v-if="project.botsdModel === 'muse'">; Muse AI chỉ nhận 1 ảnh</template>.</template>
                 <template v-else-if="prov === 'API888'"> · 888API: {{ api888HostNote }}<template v-if="project.api888Model?.endsWith('-face')"> Model -face chỉ nhận PNG / JPEG ≤10MB.</template></template>
+                <template v-else-if="prov === 'BOYESIR'"> · boyesir: ảnh trên máy được app tải lên kho tạm của boyesir (giữ 12 giờ), không cần Virtual Portrait<template v-if="!appSettings.settings?.boyesirKeySet"> – ⚠ chưa nhập API key (Cài đặt › boyesir)</template>.</template>
               </p>
               <p v-if="isVeoProject" class="hint max-w-3xl">
                 Ảnh tạo bằng AI vào mục <b>chờ duyệt</b> trước: bấm <b>Duyệt</b> để dùng, hoặc <b>Tạo lại</b> / <b>Bỏ</b>. Nhân vật nhiều bộ đồ: ảnh chính (CHAR-X-1) tạo trước,

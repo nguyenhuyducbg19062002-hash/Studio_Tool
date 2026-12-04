@@ -151,7 +151,15 @@ public final class FlowErrors {
             new String[] {"JOB_MISSING", "Mất dấu video đang tạo", "Bấm Tạo lại để gửi lại clip."},
             new String[] {"Cookie hết hạn", "Tài khoản Google hết phiên đăng nhập", "Vào trang Veo bấm Đăng nhập lại tài khoản (có lưu mật khẩu thì app tự lấy cookie mới)."},
             new String[] {"FLOW_RPC_E_", "Google Flow tạm từ chối yêu cầu", "Không cần sửa prompt – chờ vài phút rồi bấm Tạo lại."},
-            new String[] {"Lỗi mạng", "Lỗi mạng khi gọi Google Flow", "Kiểm tra kết nối Internet / proxy rồi bấm Tạo lại."});
+            new String[] {"Lỗi mạng", "Lỗi mạng khi gọi Google Flow", "Kiểm tra kết nối Internet / proxy rồi bấm Tạo lại."},
+            // boyesir.com
+            new String[] {"真实人物", "boyesir từ chối vì ảnh tham chiếu có người thật",
+                    "Đổi ảnh tham chiếu không có mặt người thật, hoặc chọn model boyesir khác nhận người thật, rồi bấm Tạo lại (tiền đã được hoàn)."},
+            new String[] {"boyesir HTTP 402", "Hết số dư boyesir", "Nạp thêm tiền trên boyesir.com (hoặc chọn model rẻ hơn) rồi bấm Chạy."},
+            new String[] {"boyesir HTTP 401", "API key boyesir sai hoặc đã bị xoá", "Vào Cài đặt › boyesir nhập lại key (tạo ở boyesir.com/console › 令牌)."},
+            new String[] {"boyesir HTTP 400", "boyesir không nhận tham số", "Thường do model không hỗ trợ thời lượng / tỉ lệ / độ phân giải đã chọn – đổi model hoặc cấu hình rồi bấm Tạo lại."},
+            new String[] {"boyesir báo lỗi", "boyesir không tạo được video",
+                    "Tiền đã được hoàn. Thường do prompt / ảnh bị bộ lọc từ chối hoặc model đang lỗi – sửa prompt, thử lại hoặc đổi model."});
 
     /** Dịch chuỗi lỗi kỹ thuật (kể cả lỗi đã lưu từ trước) thành lời dễ hiểu; null nếu không nhận ra (giao diện hiện chuỗi gốc). */
     public static Friendly friendly(String text) {

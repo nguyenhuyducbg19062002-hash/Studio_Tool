@@ -10,5 +10,7 @@ public record SettingsDto(String apiKey, boolean apiKeySet, String baseUrl, Stri
                           /** BOTSD: tài khoản đã lưu và đã có phiên đăng nhập (clientToken) chưa – không trả mật khẩu / token. */
                           String botsdUsername, boolean botsdLoggedIn,
                           /** 888API: key (che bớt), đã có key chưa, nơi để link ảnh tham chiếu (TOS / LITTERBOX). */
-                          String api888Key, boolean api888KeySet, String api888ImageHost) {}
+                          String api888Key, boolean api888KeySet, String api888ImageHost,
+                          /** boyesir.com: key (che bớt), đã có key chưa. */
+                          String boyesirKey, boolean boyesirKeySet) {}
 

@@ -40,12 +40,19 @@ public class ScriptProjectUpdateRequest {
     @Size(max = 500, message = "Đường dẫn thư mục tối đa 500 ký tự")
     private String refSaveDir;
 
-    @Pattern(regexp = "BYTEPLUS|BOTSD|API888", message = "Nguồn tạo video không hợp lệ")
+    @Pattern(regexp = "BYTEPLUS|BOTSD|API888|BOYESIR", message = "Nguồn tạo video không hợp lệ")
     private String provider;
 
     @Size(max = 80, message = "Mã model 888API tối đa 80 ký tự")
     @Pattern(regexp = "[^\s/?#]*", message = "Mã model 888API không hợp lệ")
     private String api888Model;
+
+    @Size(max = 120, message = "Mã model boyesir tối đa 120 ký tự")
+    @Pattern(regexp = "[^\s/?#]*", message = "Mã model boyesir không hợp lệ")
+    private String boyesirModel;
+
+    @Pattern(regexp = "|480p|540p|720p|768p|1080p|2k|4k", message = "Độ phân giải boyesir không hợp lệ")
+    private String boyesirResolution;
 
     @Pattern(regexp = "sd20|sd25|sd25hd|muse", message = "Model BOTSD không hợp lệ")
     private String botsdModel;

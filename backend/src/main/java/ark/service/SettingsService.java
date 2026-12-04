@@ -38,6 +38,8 @@ public class SettingsService {
                 .api888Key(mask(config.api888Key()))
                 .api888KeySet(!config.api888Key().isEmpty())
                 .api888ImageHost(config.api888ImageHost())
+                .boyesirKey(mask(config.boyesirKey()))
+                .boyesirKeySet(!config.boyesirKey().isEmpty())
 
                 .build();
     }

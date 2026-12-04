@@ -80,6 +80,13 @@ public class GlobalExceptionHandler {
         return ResponseEntity.status(s).body(new ApiError("888API: " + e.getMessage(), "API888_" + e.status(), e.status(), null, null));
     }
 
+    /** Lỗi từ boyesir: 4xx → 400 kèm thông báo của boyesir, còn lại 502. */
+    @ExceptionHandler(ark.integration.boyesir.BoyesirException.class)
+    public ResponseEntity<ApiError> boyesir(ark.integration.boyesir.BoyesirException e) {
+        HttpStatus s = e.status() >= 400 && e.status() < 500 ? HttpStatus.BAD_REQUEST : HttpStatus.BAD_GATEWAY;
+        return ResponseEntity.status(s).body(new ApiError("boyesir: " + e.getMessage(), "BOYESIR_" + e.status(), e.status(), null, null));
+    }
+
     /** Trình duyệt đóng / tua video giữa chừng → kết nối bị ngắt: bình thường, không cần trả lỗi. */
     @ExceptionHandler({org.springframework.web.context.request.async.AsyncRequestNotUsableException.class,
             org.apache.catalina.connector.ClientAbortException.class})
@@ -117,7 +124,9 @@ public class GlobalExceptionHandler {
             c = c.getCause();
         }
         if (c instanceof ArkException || c instanceof ark.integration.botsd.BotsdException
-                || c instanceof ark.integration.api888.Api888Exception) return c.toString();
+                || c instanceof ark.integration.api888.Api888Exception || c instanceof ark.integration.boyesir.BoyesirException) {
+            return c.toString();
+        }
 
         return c.getMessage() != null ? c.getMessage() : c.toString();
     }
