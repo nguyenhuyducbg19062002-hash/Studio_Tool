@@ -196,7 +196,7 @@ async function doImport() {
     </p>
 
     <el-table v-loading="loading" :data="rows" class="w-full" empty-text="Chưa có tài khoản – bấm “Thêm tài khoản” hoặc “Nhập từ Vidora”">
-      <el-table-column label="Tên" prop="name" min-width="160">
+      <el-table-column label="Tên" prop="name" min-width="120">
         <template #default="{ row }">
           <span :class="row.disabled ? 'text-slate-400 line-through' : 'font-medium'">{{ row.name }}</span>
           <div v-if="row.note" class="hint">{{ row.note }}</div>
@@ -221,27 +221,27 @@ async function doImport() {
           <div v-if="logins[row.id]?.state" class="mt-1 text-xs" :class="logins[row.id].active ? 'text-indigo-600' : 'text-slate-500'">{{ logins[row.id].state }}</div>
         </template>
       </el-table-column>
-      <el-table-column label="Cookie" width="150">
+      <el-table-column label="Cookie" width="140">
         <template #default="{ row }">
           <span :class="row.cookieSet ? 'text-emerald-600' : 'text-rose-600'" class="text-xs font-medium">{{ row.cookieSet ? 'Đã có' : 'Chưa có' }}</span>
           <div v-if="row.cookieUpdatedAt" class="hint" title="Lần cuối cookie được làm mới">mới {{ formatTime(row.cookieUpdatedAt) }}</div>
           <div v-if="row.email" class="hint truncate" :title="row.email">{{ row.email }}<template v-if="row.passwordSet"> · MK</template><template v-if="row.totpSet"> · 2FA</template></div>
         </template>
       </el-table-column>
-      <el-table-column label="Credit" width="130" align="right">
+      <el-table-column label="Credit" width="120" align="right">
         <template #default="{ row }">
           <span :class="row.credits === 0 ? 'font-semibold text-rose-600' : ''">{{ row.credits ?? '—' }}</span>
           <div v-if="row.credits === 0" class="text-[11px] text-rose-600">hết credit</div>
           <div v-if="row.creditsResetAt" class="hint" title="Google đặt lại credit lúc">đặt lại {{ formatTime(row.creditsResetAt) }}</div>
         </template>
       </el-table-column>
-      <el-table-column label="Kiểm tra lần cuối" width="160">
+      <el-table-column label="Kiểm tra lần cuối" width="140">
         <template #default="{ row }">
           <span class="text-xs text-slate-500">{{ row.lastCheckedAt ? formatTime(row.lastCheckedAt) : '—' }}</span>
           <div v-if="row.lastError" class="text-xs text-rose-600">{{ row.lastError }}</div>
         </template>
       </el-table-column>
-      <el-table-column width="380" align="right">
+      <el-table-column width="340" align="right">
         <template #default="{ row }">
           <template v-if="logins[row.id]?.active">
             <el-button size="small" text type="warning" @click="closeChrome(row)">{{ logins[row.id].mode === 'login' ? 'Huỷ đăng nhập' : 'Đóng Chrome' }}</el-button>
