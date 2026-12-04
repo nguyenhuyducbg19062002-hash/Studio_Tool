@@ -165,7 +165,7 @@ public final class FlowErrors {
         Matcher r = REASON.matcher(text);
         if (r.find()) {
             for (String[] y : REASONS) if (Pattern.compile(y[0]).matcher(r.group(1)).find()) {
-                title += " (" + y[1] + ")";
+                if (!title.contains(y[1].replace("liên quan ", ""))) title += " (" + y[1] + ")"; // tiêu đề đã nói thì thôi
                 break;
             }
         }
