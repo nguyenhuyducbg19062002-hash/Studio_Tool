@@ -50,11 +50,37 @@ public class VeoCookieStore {
         }
     }
 
-    public void put(Long accountId, String cookie) throws IOException {
+    /**
+     * Ghi cookie (nhiều luồng cùng lúc: mỗi lần một file tạm riêng, ghi tuần tự; Windows đang khoá file đích – diệt virus /
+     * luồng khác đang đọc – thì thử lại vài lần).
+     */
+    public synchronized void put(Long accountId, String cookie) throws IOException {
         Files.createDirectories(dir);
-        Path tmp = dir.resolve(accountId + ".txt.tmp");
-        Files.writeString(tmp, normalize(cookie), StandardCharsets.UTF_8);
-        Files.move(tmp, file(accountId), StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
+        String value = normalize(cookie);
+        if (value.equals(get(accountId))) return; // không đổi thì thôi
+        Path tmp = dir.resolve(accountId + "." + java.util.UUID.randomUUID().toString().substring(0, 8) + ".tmp");
+        Files.writeString(tmp, value, StandardCharsets.UTF_8);
+        try {
+            for (int i = 0; ; i++) {
+                try {
+                    Files.move(tmp, file(accountId), StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
+                    return;
+                } catch (IOException e) {
+                    if (i >= 9) {
+                        Files.writeString(file(accountId), value, StandardCharsets.UTF_8); // cách cuối: ghi đè trực tiếp
+                        return;
+                    }
+                    try {
+                        Thread.sleep(100L * (i + 1));
+                    } catch (InterruptedException ie) {
+                        Thread.currentThread().interrupt();
+                        throw e;
+                    }
+                }
+            }
+        } finally {
+            Files.deleteIfExists(tmp);
+        }
     }
 
     public void delete(Long accountId) throws IOException {

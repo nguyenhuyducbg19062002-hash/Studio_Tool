@@ -48,7 +48,9 @@ public final class FlowErrors {
         if (Pattern.compile("UNUSUAL_ACTIVITY|RESOURCE_EXHAUSTED|PROJECT_LIMIT|FLOW_BUSY|THROTTLED|TOO_MANY_REQUESTS|FLOW_RPC_E_").matcher(t).find()) {
             return Kind.BUSY;
         }
-        if (Pattern.compile("PUBLIC_ERROR_(UNSAFE_GENERATION|PROMINENT_PEOPLE)").matcher(t).find()) return Kind.CONTENT;
+        if (Pattern.compile("PUBLIC_ERROR_(UNSAFE_GENERATION|PROMINENT_PEOPLE|AUDIO_FILTERED|MINOR|CHILD|SAFETY|SEXUAL|VIOLEN)").matcher(t).find()) {
+            return Kind.CONTENT;
+        }
         if (httpStatus == 401 || "401".equals(code) || t.contains("UNAUTHORIZED")) return Kind.AUTHENTICATION;
         if (httpStatus == 403) return Kind.FORBIDDEN;
         if (t.contains("CAPTCHA")) return Kind.CAPTCHA;
@@ -60,19 +62,27 @@ public final class FlowErrors {
     /** Lời giải thích một mã PUBLIC_ERROR_ Google trả về. */
     public record Explanation(String title, String hint) {}
 
-    private static final Map<String, Explanation> PUBLIC_CODES = Map.of(
-            "PUBLIC_ERROR_UNSAFE_GENERATION", new Explanation("Google chặn nội dung theo chính sách an toàn",
-                    "Sửa prompt của cảnh: bỏ hoặc thay tên người thật / nghệ sĩ / thương hiệu, mô tả bạo lực, nội dung nhạy cảm; nếu dùng ảnh tham chiếu thì kiểm tra cả ảnh."),
-            "PUBLIC_ERROR_IP_INPUT_IMAGE", new Explanation("Google từ chối ảnh đầu vào (sở hữu trí tuệ)",
-                    "Đổi ảnh tham chiếu của cảnh này (ảnh giống nhân vật / logo / tác phẩm có bản quyền hoặc người nổi tiếng). Prompt có thể giữ nguyên."),
-            "PUBLIC_ERROR_PROMINENT_PEOPLE_FILTER_FAILED", new Explanation("Google chặn vì khuôn mặt giống người nổi tiếng",
-                    "Thường do ảnh tham chiếu nhân vật trông giống người nổi tiếng có thật. Tạo lại ảnh nhân vật với nét mặt đời thường, riêng biệt hơn rồi chạy lại; nếu không phải ảnh thì xem prompt có tên người thật không."),
-            "PUBLIC_ERROR_UNUSUAL_ACTIVITY", new Explanation("Google tạm chặn do gửi quá dồn dập",
-                    "Không cần sửa prompt. Chờ 1–2 phút rồi thử lại, hoặc giảm số luồng."),
-            "PUBLIC_ERROR_USER_QUOTA_REACHED", new Explanation("Tài khoản Google đã hết hạn mức tạo (quota)",
-                    "Không cần sửa prompt. Dùng tài khoản khác, hoặc chờ Google mở lại hạn mức (thường sang ngày / chu kỳ mới)."),
-            "PUBLIC_ERROR_DAILY_QUOTA_REACHED", new Explanation("Tài khoản hết lượt tạo trong ngày",
-                    "Không cần sửa prompt. Tạo lại bằng tài khoản khác hoặc chờ sang ngày."));
+    /** Lời khuyên chung cho mã PUBLIC_ERROR_ chưa có trong bảng. */
+    static final String GENERIC_HINT = "Thường do bộ lọc nội dung của Google chặn prompt hoặc ảnh tham chiếu. Viết lại prompt nhẹ nhàng hơn "
+            + "(bỏ tên người thật, cảnh bạo lực / nhạy cảm, câu thoại gay gắt) hoặc đổi ảnh tham chiếu, rồi bấm Tạo lại.";
+
+    private static final Map<String, Explanation> PUBLIC_CODES = Map.ofEntries(
+            Map.entry("PUBLIC_ERROR_UNSAFE_GENERATION", new Explanation("Google chặn nội dung theo chính sách an toàn",
+                    "Sửa prompt của cảnh: bỏ hoặc thay tên người thật / nghệ sĩ / thương hiệu, mô tả bạo lực, nội dung nhạy cảm; nếu dùng ảnh tham chiếu thì kiểm tra cả ảnh.")),
+            Map.entry("PUBLIC_ERROR_IP_INPUT_IMAGE", new Explanation("Google từ chối ảnh đầu vào (sở hữu trí tuệ)",
+                    "Đổi ảnh tham chiếu của cảnh này (ảnh giống nhân vật / logo / tác phẩm có bản quyền hoặc người nổi tiếng). Prompt có thể giữ nguyên.")),
+            Map.entry("PUBLIC_ERROR_PROMINENT_PEOPLE_FILTER_FAILED", new Explanation("Google chặn vì khuôn mặt giống người nổi tiếng",
+                    "Thường do ảnh tham chiếu nhân vật trông giống người nổi tiếng có thật. Tạo lại ảnh nhân vật với nét mặt đời thường, riêng biệt hơn rồi chạy lại; nếu không phải ảnh thì xem prompt có tên người thật không.")),
+            Map.entry("PUBLIC_ERROR_UNUSUAL_ACTIVITY", new Explanation("Google tạm chặn do gửi quá dồn dập",
+                    "Không cần sửa prompt. Chờ 1–2 phút rồi thử lại, hoặc giảm số luồng.")),
+            Map.entry("PUBLIC_ERROR_USER_QUOTA_REACHED", new Explanation("Tài khoản Google đã hết hạn mức tạo (quota)",
+                    "Không cần sửa prompt. Dùng tài khoản khác, hoặc chờ Google mở lại hạn mức (thường sang ngày / chu kỳ mới).")),
+            Map.entry("PUBLIC_ERROR_DAILY_QUOTA_REACHED", new Explanation("Tài khoản hết lượt tạo trong ngày",
+                    "Không cần sửa prompt. Tạo lại bằng tài khoản khác hoặc chờ sang ngày.")),
+            Map.entry("PUBLIC_ERROR_AUDIO_FILTERED", new Explanation("Google chặn phần âm thanh / lời thoại của video",
+                    "Câu thoại hoặc âm thanh trong prompt bị bộ lọc chặn (chửi thề, lời lẽ gay gắt / nhạy cảm, tên bài hát, ca sĩ, giọng người thật). Sửa câu thoại cho nhẹ nhàng hơn hoặc bỏ phần mô tả nhạc / giọng nói, rồi bấm Tạo lại.")),
+            Map.entry("PUBLIC_ERROR_MINOR", new Explanation("Google chặn vì cảnh có trẻ em / người dưới 18 tuổi",
+                    "Prompt có nhân vật nhỏ tuổi (vd: \"mười bảy tuổi\", teen, cô bé, cậu bé, học sinh) hoặc ảnh tham chiếu trông như trẻ em. Sửa prompt mô tả nhân vật là người lớn (vd: \"young woman in her 20s\") hoặc đổi ảnh tham chiếu, rồi bấm Tạo lại.")));
 
     private static final List<String[]> REASONS = List.of(
             new String[] {"IP_PROHIBITED|COPYRIGHT|TRADEMARK", "liên quan sở hữu trí tuệ / bản quyền / thương hiệu"},
@@ -118,7 +128,47 @@ public final class FlowErrors {
             case BUSY -> new Explanation("Google Flow đang bận / tạm từ chối", "Không cần sửa prompt – app tự thử lại sau.");
             case CAPTCHA -> new Explanation("Không lấy được captcha", "App tự lấy captcha mới; lỗi lặp lại thì mở lại Chrome captcha.");
             case NETWORK -> new Explanation("Lỗi mạng / máy chủ Google", "App tự thử lại sau.");
-            default -> new Explanation(code != null ? "Google báo " + code : "Google Flow báo lỗi", "");
+            default -> code != null ? new Explanation("Google từ chối tạo (mã " + code.replace("PUBLIC_ERROR_", "") + ")", GENERIC_HINT)
+                    : new Explanation("Google Flow báo lỗi", "");
         };
+    }
+
+    /** Lời báo lỗi cho người dùng: tiêu đề ngắn + cách xử lý + mã gốc (để gửi hỗ trợ). */
+    public record Friendly(String title, String hint, String code) {}
+
+    /** Lỗi không phải nội dung (tài khoản / mạng / app): {chuỗi nhận diện, tiêu đề, cách xử lý}. Xét trước mã PUBLIC_ERROR_. */
+    private static final List<String[]> APP_CODES = List.of(
+            new String[] {"USER_QUOTA_REACHED", "Tài khoản Google đã hết hạn mức tạo (hết credit)",
+                    "Không cần sửa prompt. Thêm / dùng tài khoản khác hoặc chờ Google đặt lại credit (xem ngày đặt lại ở trang Veo), rồi bấm Tạo lại."},
+            new String[] {"DAILY_QUOTA", "Tài khoản hết lượt tạo trong ngày", "Không cần sửa prompt. Dùng tài khoản khác hoặc chờ sang ngày rồi bấm Tạo lại."},
+            new String[] {"UNUSUAL_ACTIVITY", "Google tạm chặn do gửi quá dồn dập", "Không cần sửa prompt. App tự nghỉ rồi chạy tiếp; lặp lại nhiều thì giảm số luồng."},
+            new String[] {"NO_VIDEO_ID", "Google Flow không nhận lệnh tạo video",
+                    "Không phải lỗi prompt. Thường do tài khoản Google hết credit / hết hạn mức, gửi quá dồn dập hoặc Google đang lỗi. "
+                            + "Xem credit tài khoản ở trang Veo; còn credit thì chờ vài phút rồi bấm Tạo lại."},
+            new String[] {"NO_CREDITS", "Không đọc được credit của tài khoản Google", "Bấm Kiểm tra ở trang Veo; vẫn lỗi thì đăng nhập lại tài khoản."},
+            new String[] {"DOWNLOAD_FAILED", "Video đã tạo xong nhưng tải về máy bị lỗi", "Kiểm tra mạng / ổ đĩa còn trống rồi bấm Tạo lại."},
+            new String[] {"CAPTCHA", "Không lấy được captcha của Google", "App tự lấy captcha mới; lỗi lặp lại thì vào trang Veo › Captcha bấm khởi động lại Chrome captcha."},
+            new String[] {"JOB_MISSING", "Mất dấu video đang tạo", "Bấm Tạo lại để gửi lại clip."},
+            new String[] {"Cookie hết hạn", "Tài khoản Google hết phiên đăng nhập", "Vào trang Veo bấm Đăng nhập lại tài khoản (có lưu mật khẩu thì app tự lấy cookie mới)."},
+            new String[] {"FLOW_RPC_E_", "Google Flow tạm từ chối yêu cầu", "Không cần sửa prompt – chờ vài phút rồi bấm Tạo lại."},
+            new String[] {"Lỗi mạng", "Lỗi mạng khi gọi Google Flow", "Kiểm tra kết nối Internet / proxy rồi bấm Tạo lại."});
+
+    /** Dịch chuỗi lỗi kỹ thuật (kể cả lỗi đã lưu từ trước) thành lời dễ hiểu; null nếu không nhận ra (giao diện hiện chuỗi gốc). */
+    public static Friendly friendly(String text) {
+        if (text == null || text.isBlank()) return null;
+        String code = publicCode(text);
+        for (String[] a : APP_CODES) if (text.contains(a[0])) return new Friendly(a[1], a[2], code != null ? code : a[0]);
+        if (code == null) return null;
+        Explanation x = PUBLIC_CODES.get(code);
+        if (x == null) x = new Explanation("Google từ chối tạo (mã " + code.replace("PUBLIC_ERROR_", "") + ")", GENERIC_HINT);
+        String title = x.title();
+        Matcher r = REASON.matcher(text);
+        if (r.find()) {
+            for (String[] y : REASONS) if (Pattern.compile(y[0]).matcher(r.group(1)).find()) {
+                title += " (" + y[1] + ")";
+                break;
+            }
+        }
+        return new Friendly(title, x.hint(), code);
     }
 }

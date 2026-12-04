@@ -11,7 +11,7 @@ import lombok.Builder;
 public record ScriptClipDto(Long id, String code, int seq, String sceneTitle, String timecode, int duration,
                             List<String> refCodes, List<String> missingRefs, String prompt, String promptVi,
                             String dialogue, String note, List<String> warnings, ScriptClip.Status status,
-                            int attempt, String taskId, String error, GeneratedFileDto file,
+                            int attempt, String taskId, String error, String errorTitle, String errorHint, String errorCode, GeneratedFileDto file,
                             Instant startedAt, Instant finishedAt,
                             /** Phân tích vì sao bị chặn (category, summary, issues, fixedPrompt) – null nếu chưa có. */
                             Object blockAnalysis, boolean analyzing,

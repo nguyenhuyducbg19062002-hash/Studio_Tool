@@ -948,11 +948,14 @@ public class ScriptService {
     private ScriptClipDto toDto(ScriptClip c, ScriptRunner.RefCheck check) {
         String err = c.getError();
         if (c.getStatus() == ScriptClip.Status.GENERATING && runner.lastLog(c.getId()) != null) err = runner.lastLog(c.getId());
+        // lỗi kỹ thuật → lời dễ hiểu (đang chạy thì err là dòng tiến độ, không dịch)
+        ark.integration.flow.FlowErrors.Friendly f = c.getStatus() == ScriptClip.Status.GENERATING ? null : ark.integration.flow.FlowErrors.friendly(err);
         return ScriptClipDto.builder().id(c.getId()).code(c.getCode()).seq(c.getSeq()).sceneTitle(c.getSceneTitle())
                 .timecode(c.getTimecode()).duration(c.getDuration()).refCodes(c.refList())
                 .missingRefs(check.missing(c)).prompt(c.getPrompt()).promptVi(c.getPromptVi())
                 .dialogue(c.getDialogue()).note(c.getNote()).warnings(c.warningList()).status(c.getStatus())
-                .attempt(c.getAttempt()).taskId(c.getTaskId()).error(err).file(fileDto(c.getFileId()))
+                .attempt(c.getAttempt()).taskId(c.getTaskId()).error(err).errorTitle(f == null ? null : f.title()).errorHint(f == null ? null : f.hint())
+                .errorCode(f == null ? null : f.code()).file(fileDto(c.getFileId()))
                 .startedAt(c.getStartedAt()).finishedAt(c.getFinishedAt())
                 .blockAnalysis(parseAnalysis(c.getBlockAnalysis())).analyzing(blockAnalyzer.isAnalyzing(c.getId()))
                 .runSelected(c.isRunSelected())

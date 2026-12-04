@@ -188,7 +188,7 @@ public class VeoAccountService {
                 .disabled(a.isDisabled()).cookieSet(cookies.has(a.getId())).email(a.getEmail())
                 .passwordSet(cookies.login(a.getId()).containsKey("password")).totpSet(cookies.login(a.getId()).containsKey("totp")).projectId(a.getProjectId()).credits(a.getCredits())
                 .note(a.getNote()).lastError(a.getLastError()).lastCheckedAt(a.getLastCheckedAt()).createdAt(a.getCreatedAt())
-                .cookieUpdatedAt(cookies.updatedAt(a.getId()))
+                .cookieUpdatedAt(cookies.updatedAt(a.getId())).creditsResetAt(a.getCreditsResetAt())
                 .build();
     }
 }

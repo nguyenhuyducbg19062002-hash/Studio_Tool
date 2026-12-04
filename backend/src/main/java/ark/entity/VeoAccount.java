@@ -63,6 +63,9 @@ public class VeoAccount {
     /** Credit còn lại lần kiểm tra gần nhất. */
     private Integer credits;
 
+    /** Lúc Google đặt lại credit (theo Flow); null = không rõ. */
+    private java.time.Instant creditsResetAt;
+
     @Column(length = 500)
     private String note;
 

@@ -119,16 +119,37 @@ public class FlowClient {
     }
 
     /** Credit còn lại (RPC nzlxg). */
+    /** Credit còn lại + lúc Google đặt lại credit (null nếu không có). */
+    public record Credits(int credits, Instant resetAt) {}
+
+    /** Số credit còn lại (xem {@link #creditInfo}). */
     public int credits(FlowSession s) throws IOException, InterruptedException {
+        return creditInfo(s).credits();
+    }
+
+    /**
+     * nzlxg trả [credit, gói, …, [giây đặt lại, nano]]. Hết credit Google để ô đầu null (đúng như menu tài khoản Flow ghi
+     * "0 tín dụng Google Flow – Đặt lại lúc …").
+     */
+    public Credits creditInfo(FlowSession s) throws IOException, InterruptedException {
         Object r = rpc(s, "nzlxg", "[]", null, null);
-        if (r instanceof List<?> l && !l.isEmpty() && l.get(0) != null) {
+        if (r instanceof List<?> l && !l.isEmpty()) {
+            Instant reset = null;
+            for (Object o : l) {
+                if (o instanceof List<?> t && t.size() == 2 && t.get(0) instanceof Number sec && sec.longValue() > 1_600_000_000L) {
+                    reset = Instant.ofEpochSecond(sec.longValue());
+                }
+            }
+            Object first = l.get(0);
+            if (first == null && l.size() >= 2) return new Credits(0, reset); // hết credit: Google để trống ô đầu
             try {
-                return (int) Double.parseDouble(String.valueOf(l.get(0)));
+                return new Credits((int) Double.parseDouble(String.valueOf(first)), reset);
             } catch (NumberFormatException ignored) {
                 // rơi xuống lỗi bên dưới
             }
         }
-        throw new FlowException("NO_CREDITS", 0, "Không đọc được credit từ Google Flow");
+        String raw = Json.write(r);
+        throw new FlowException("NO_CREDITS", 0, "Không đọc được credit từ Google Flow: " + (raw.length() > 300 ? raw.substring(0, 300) + "…" : raw));
     }
 
     // ---------- RPC ----------

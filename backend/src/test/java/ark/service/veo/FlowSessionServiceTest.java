@@ -54,12 +54,13 @@ class FlowSessionServiceTest {
                 String rpc = x.getRequestURI().getQuery().replaceAll(".*rpcids=([A-Za-z0-9]+).*", "$1");
                 RPCS.add(rpc);
                 BODIES.add(new String(x.getRequestBody().readAllBytes(), StandardCharsets.UTF_8));
-                String payload = rpc.equals("jHPbke") ? "[\\\"11111111-2222-3333-4444-555555555555\\\"]" : "[730]";
+                String payload = rpc.equals("jHPbke") ? "[\\\"11111111-2222-3333-4444-555555555555\\\"]"
+                        : cookie != null && cookie.contains("SID=EMPTY") ? "[null,2,3,3,null,null,[1799029354,736082000]]" : "[730]";
                 String line = "[[\"wrb.fr\",\"" + rpc + "\",\"" + payload + "\",null,null,null,\"generic\"]]";
                 send(x, 200, ")]}'\n\n" + line.length() + "\n" + line + "\n");
                 return;
             }
-            if (cookie == null || !cookie.contains("SID=GOOD")) {
+            if (cookie == null || !cookie.contains("SID=GOOD") && !cookie.contains("SID=EMPTY")) {
                 x.getResponseHeaders().add("Location", "https://accounts.google.com/ServiceLogin?continue=flow");
                 send(x, 302, "");
                 return;
@@ -154,6 +155,17 @@ class FlowSessionServiceTest {
         } finally {
             org.springframework.test.util.ReflectionTestUtils.setField(keeper, "enabled", false);
         }
+    }
+
+    @Test
+    void zeroCreditsLikeFlowMenuShows() throws Exception {
+        // Google để trống ô credit khi hết credit (menu Flow: "0 tín dụng Google Flow – Đặt lại lúc …")
+        VeoAccountDto a = add("empty", "SID=EMPTY");
+        VeoAccountDto d = sessions.check(a.id());
+        assertEquals(VeoAccount.Status.ACTIVE, d.status());
+        assertEquals(0, d.credits());
+        assertNull(d.lastError());
+        assertEquals(java.time.Instant.ofEpochSecond(1799029354L), d.creditsResetAt());
     }
 
     @Test

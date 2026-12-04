@@ -116,17 +116,21 @@ public class FlowSessionService {
         try {
             FlowSession s = session(accountId);
             String before = s.cookie();
-            int credits = flow().credits(s);
+            ark.integration.flow.FlowClient.Credits info = flow().creditInfo(s);
+            int credits = info.credits();
             saveCookie(accountId, before, s);
             a = accountService.account(accountId);
             a.setStatus(VeoAccount.Status.ACTIVE);
             a.setCredits(credits);
+            a.setCreditsResetAt(info.resetAt());
             a.setLastError(null);
         } catch (FlowException e) {
             a = accountService.account(accountId);
             if (e.expired()) a.setStatus(VeoAccount.Status.EXPIRED);
             FlowErrors.Explanation x = FlowErrors.explain(e);
-            a.setLastError(x.title() + (x.hint().isEmpty() ? "" : " – " + x.hint()));
+            // lỗi chưa phân loại: kèm thông báo gốc của Google để biết là gì
+            a.setLastError(x.title() + (x.hint().isEmpty() ? " (" + e.getMessage() + ")" : " – " + x.hint()));
+            log.warn("Kiểm tra tài khoản Veo {}: {} {}", accountId, e.code(), e.getMessage());
         } catch (Exception e) {
             a = accountService.account(accountId);
             a.setLastError("Không kết nối được Google Flow: " + GlobalExceptionHandler.describe(e));

@@ -9,4 +9,4 @@ import lombok.Builder;
 @Builder
 public record VeoAccountDto(Long id, String name, VeoAccount.Type type, VeoAccount.Status status, boolean disabled,
                             boolean cookieSet, String email, boolean passwordSet, boolean totpSet, String projectId, Integer credits, String note, String lastError,
-                            Instant lastCheckedAt, Instant createdAt, Instant cookieUpdatedAt) {}
+                            Instant lastCheckedAt, Instant createdAt, Instant cookieUpdatedAt, Instant creditsResetAt) {}

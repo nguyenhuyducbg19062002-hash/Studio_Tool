@@ -1465,6 +1465,14 @@ function downloadZip(what) {
                           <el-button size="small" :loading="busy === 'clip' + row.id" :disabled="row.status === 'GENERATING'" @click="saveClip(row, false)">Lưu</el-button>
                           <el-button size="small" type="primary" :loading="busy === 'clip' + row.id" :disabled="row.status === 'GENERATING'" @click="saveClip(row, true)">Lưu &amp; tạo lại</el-button>
                         </div>
+                        <div v-if="row.errorTitle && row.status !== 'GENERATING'" class="space-y-1.5 rounded-xl bg-amber-50 p-3 text-sm ring-1 ring-inset ring-amber-200 dark:bg-amber-500/10 dark:ring-amber-500/30">
+                          <div class="font-semibold text-amber-800 dark:text-amber-200">⚠ {{ row.errorTitle }}</div>
+                          <div class="text-slate-700 dark:text-zinc-200"><b>Cách xử lý:</b> {{ row.errorHint }}</div>
+                          <details class="text-xs text-slate-500">
+                            <summary class="cursor-pointer select-none">Thông tin kỹ thuật (gửi khi cần hỗ trợ)</summary>
+                            <div class="mt-1 break-all font-mono">{{ row.errorCode }} · {{ row.error }}</div>
+                          </details>
+                        </div>
                         <div v-if="row.blockAnalysis || row.analyzing || isBlockError(row)" class="space-y-2 rounded-xl bg-rose-50 p-3 text-sm ring-1 ring-inset ring-rose-200 dark:bg-rose-500/10 dark:ring-rose-500/30">
                           <div class="flex flex-wrap items-center justify-between gap-2">
                             <div class="font-semibold text-rose-700 dark:text-rose-300">
@@ -1564,7 +1572,20 @@ function downloadZip(what) {
                     <!-- tiến độ / lỗi ngay dưới trạng thái (gọn bảng, không cần cuộn ngang để xem lỗi) -->
                     <div v-if="row.blockAnalysis?.category" class="mt-1 text-xs font-semibold text-rose-700 dark:text-rose-300">⚠ Vi phạm: {{ row.blockAnalysis.category }} – bấm Chi tiết</div>
                     <div v-else-if="row.analyzing" class="mt-1 text-xs text-amber-600">AI đang phân tích vì sao bị chặn…</div>
-                    <div v-if="row.error" class="mt-1 line-clamp-2 text-xs" :class="row.status === 'FAILED' ? 'text-rose-600' : 'text-slate-500'" :title="row.error">{{ row.error }}</div>
+                    <el-tooltip v-if="row.error && row.errorTitle" placement="left" :show-after="150" :append-to="'body'">
+                      <template #content>
+                        <div class="max-w-sm space-y-1 text-xs leading-relaxed">
+                          <div class="font-semibold">{{ row.errorTitle }}</div>
+                          <div><b>Cách xử lý:</b> {{ row.errorHint }}</div>
+                          <div class="opacity-60">Mã lỗi: {{ row.errorCode }}</div>
+                        </div>
+                      </template>
+                      <div class="mt-1 cursor-help text-xs">
+                        <div class="line-clamp-2 font-medium" :class="row.status === 'FAILED' ? 'text-rose-600' : 'text-amber-600'">{{ row.errorTitle }}</div>
+                        <div class="line-clamp-2 text-slate-500 dark:text-zinc-400">{{ row.errorHint }}</div>
+                      </div>
+                    </el-tooltip>
+                    <div v-else-if="row.error" class="mt-1 line-clamp-2 text-xs" :class="row.status === 'FAILED' ? 'text-rose-600' : 'text-slate-500'" :title="row.error">{{ row.error }}</div>
                   </template>
                 </el-table-column>
                 <el-table-column label="Nền tảng" width="110">

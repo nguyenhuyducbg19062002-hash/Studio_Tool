@@ -228,8 +228,12 @@ async function doImport() {
           <div v-if="row.email" class="hint truncate" :title="row.email">{{ row.email }}<template v-if="row.passwordSet"> · MK</template><template v-if="row.totpSet"> · 2FA</template></div>
         </template>
       </el-table-column>
-      <el-table-column label="Credit" width="90" align="right">
-        <template #default="{ row }">{{ row.credits ?? '—' }}</template>
+      <el-table-column label="Credit" width="130" align="right">
+        <template #default="{ row }">
+          <span :class="row.credits === 0 ? 'font-semibold text-rose-600' : ''">{{ row.credits ?? '—' }}</span>
+          <div v-if="row.credits === 0" class="text-[11px] text-rose-600">hết credit</div>
+          <div v-if="row.creditsResetAt" class="hint" title="Google đặt lại credit lúc">đặt lại {{ formatTime(row.creditsResetAt) }}</div>
+        </template>
       </el-table-column>
       <el-table-column label="Kiểm tra lần cuối" width="160">
         <template #default="{ row }">
