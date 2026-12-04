@@ -95,6 +95,8 @@ class FlowSessionServiceTest {
     @Autowired VeoAccountRepository repo;
     @Autowired VeoCookieStore cookies;
     @Autowired VeoAccountKeeper keeper;
+    @Autowired VeoAccountPool pool;
+    @Autowired ark.repository.ScriptProjectRepository projectRepo;
 
     @BeforeEach
     void clean() throws Exception {
@@ -166,6 +168,41 @@ class FlowSessionServiceTest {
         assertEquals(0, d.credits());
         assertNull(d.lastError());
         assertEquals(java.time.Instant.ofEpochSecond(1799029354L), d.creditsResetAt());
+    }
+
+    @Test
+    void benchedAccountIsUsedAgainWhenCreditsComeBack() throws Exception {
+        VeoAccountDto back = add("back", "SID=GOOD; X=1");   // Flow giả: còn 730 credit
+        VeoAccountDto empty = add("empty2", "SID=EMPTY");    // Flow giả: 0 credit
+        pool.bench(back.id(), ark.integration.flow.FlowErrors.Kind.DAILY_QUOTA, "hết quota");
+        pool.bench(empty.id(), ark.integration.flow.FlowErrors.Kind.DAILY_QUOTA, "hết quota");
+
+        ark.entity.ScriptProject p = new ark.entity.ScriptProject();
+        p.setName("chờ tài khoản");
+        p.setFolder("x");
+        p.setModel("m");
+        p.setResolution("720p");
+        p.setRatio("16:9");
+        p.setEngine("VEO");
+        p.setStatus(ark.entity.ScriptProject.Status.PAUSED);
+        p.setPausedReason("Veo: hết tài khoản – " + ark.service.ScriptRunner.WAIT_ACCOUNT);
+        p = projectRepo.save(p);
+        try {
+            keeper.resumeWaitingProjects(); // cả hai tài khoản đang bị loại → chưa chạy
+            assertEquals(ark.entity.ScriptProject.Status.PAUSED, projectRepo.findById(p.getId()).orElseThrow().getStatus());
+
+            keeper.recheckBenched();
+            assertTrue(!pool.isBenched(back.id()), "có credit lại → dùng tiếp");
+            assertTrue(pool.isBenched(empty.id()), "vẫn 0 credit → vẫn loại");
+
+            keeper.resumeWaitingProjects();
+            ark.entity.ScriptProject now = projectRepo.findById(p.getId()).orElseThrow();
+            assertEquals(ark.entity.ScriptProject.Status.RUNNING, now.getStatus());
+            assertNull(now.getPausedReason());
+        } finally {
+            pool.unbench(empty.id());
+            projectRepo.deleteById(p.getId());
+        }
     }
 
     @Test

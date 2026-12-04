@@ -121,6 +121,25 @@ public class ScriptRunner {
         return true;
     }
 
+    /** Dấu trong lý do tạm dừng: dự án chờ tài khoản Google có credit lại → VeoAccountKeeper tự cho chạy tiếp. */
+    public static final String WAIT_ACCOUNT = "app tự chạy tiếp khi tài khoản Google có credit lại (kiểm tra mỗi phút)";
+
+    /** Dự án đang tạm dừng vì hết tài khoản Veo dùng được. */
+    public static boolean waitingForAccount(ScriptProject p) {
+        return p.getStatus() == ScriptProject.Status.PAUSED && p.getPausedReason() != null && p.getPausedReason().contains(WAIT_ACCOUNT);
+    }
+
+    /** Cho dự án chờ tài khoản chạy tiếp (giữ nguyên lượt "chỉ clip đã chọn" nếu có). */
+    public void resumeWaitingProject(Long projectId) {
+        updateProject(projectId, p -> {
+            if (waitingForAccount(p)) {
+                p.setStatus(ScriptProject.Status.RUNNING);
+                p.setPausedReason(null);
+                p.setCooldownUntil(null);
+            }
+        });
+    }
+
     @Scheduled(fixedDelay = 1500, initialDelay = 5000)
     public synchronized void dispatch() {
         for (ScriptProject p : projects.findByStatus(ScriptProject.Status.RUNNING)) {
@@ -513,7 +532,8 @@ public class ScriptRunner {
             }
             case PAUSE -> {
                 requeue(clipId, d.message());
-                pause(project, d.message() + " – sửa tài khoản ở trang Veo, hoặc bật “Veo lỗi thì chuyển sang Seedance”, rồi bấm Chạy");
+                pause(project, d.message() + " – " + WAIT_ACCOUNT
+                        + " (hoặc sửa / thêm tài khoản ở trang Veo, bật “Veo lỗi thì chuyển sang Seedance”)");
             }
             case FAIL -> finish(clipId, ScriptClip.Status.FAILED, d.message(), true);
         }

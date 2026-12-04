@@ -30,8 +30,8 @@ public class VeoAccountPool {
     private final VeoAccountRepository accounts;
     private final VeoSettings settings;
 
-    /** Tài khoản đang bị loại tạm thời: id → (đến lúc nào, lý do). */
-    public record Bench(Instant until, String reason) {}
+    /** Tài khoản đang bị loại tạm thời: id → (đến lúc nào, lý do, loại lỗi). */
+    public record Bench(Instant until, String reason, FlowErrors.Kind kind) {}
 
     private final Map<Long, Bench> benched = new ConcurrentHashMap<>();
     /** Đang chạy theo tài khoản: video và ảnh đếm riêng (giới hạn riêng như Vidora). */
@@ -97,7 +97,22 @@ public class VeoAccountPool {
         Instant until = kind == FlowErrors.Kind.DAILY_QUOTA
                 ? LocalDate.now().plusDays(1).atStartOfDay(ZoneId.systemDefault()).toInstant()
                 : Instant.now().plusSeconds(30 * 60);
-        benched.put(accountId, new Bench(until, why));
+        benched.put(accountId, new Bench(until, why, kind));
+    }
+
+    /** Các tài khoản đang bị loại (còn hạn loại). */
+    public Map<Long, Bench> benchedNow() {
+        Map<Long, Bench> m = new LinkedHashMap<>();
+        for (Long id : List.copyOf(benched.keySet())) if (isBenched(id)) {
+            Bench b = benched.get(id);
+            if (b != null) m.put(id, b);
+        }
+        return m;
+    }
+
+    /** Bỏ loại (vd: tài khoản đã có credit lại). */
+    public void unbench(Long accountId) {
+        benched.remove(accountId);
     }
 
     /** "Dùng lại ngay" một tài khoản bị loại. */

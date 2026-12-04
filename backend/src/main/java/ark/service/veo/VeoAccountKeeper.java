@@ -35,6 +35,13 @@ public class VeoAccountKeeper {
     private final VeoSettings settings;
     private final FlowSessionService sessions;
     private final VeoLoginService login;
+    private final VeoAccountPool pool;
+    private final ark.repository.ScriptProjectRepository projects;
+    private final org.springframework.beans.factory.ObjectProvider<ark.service.ScriptRunner> runner;
+
+    /** Tài khoản bị loại (hết credit / quota…): cứ chừng này kiểm tra lại credit một lần. */
+    static final Duration RECHECK_BENCHED = Duration.ofMinutes(1);
+    private final Map<Long, Instant> lastBenchCheck = new ConcurrentHashMap<>();
 
     @org.springframework.beans.factory.annotation.Value("${app.veo-keeper:true}")
     private boolean enabled;
@@ -50,6 +57,8 @@ public class VeoAccountKeeper {
     @Scheduled(fixedDelay = 5000, initialDelay = 12000)
     public void tick() {
         if (!enabled) return;
+        recheckBenched();
+        resumeWaitingProjects();
         int minutes = settings.autoRefreshMinutes();
         for (VeoAccount a : accounts.findAll()) {
             Long id = a.getId();
@@ -87,6 +96,43 @@ public class VeoAccountKeeper {
         if (login.autoLogin(id)) {
             lastAutoLogin.put(id, Instant.now());
             log.info("Tài khoản Veo {}: {} → tự lấy cookie mới", name, why);
+        }
+    }
+
+    /**
+     * Tài khoản bị loại vì hết credit / hết quota / hết phiên: mỗi phút kiểm tra lại; có credit lại (và đăng nhập OK) thì
+     * bỏ loại để dùng tiếp ngay, không chờ hết hạn loại.
+     */
+    void recheckBenched() {
+        for (Map.Entry<Long, VeoAccountPool.Bench> e : pool.benchedNow().entrySet()) {
+            Long id = e.getKey();
+            Instant last = lastBenchCheck.get(id);
+            if (last != null && last.isAfter(Instant.now().minus(RECHECK_BENCHED))) continue;
+            VeoAccount a = accounts.findById(id).orElse(null);
+            if (a == null || a.isDisabled() || login.busy(id) || !cookies.has(id)) continue;
+            lastBenchCheck.put(id, Instant.now());
+            try {
+                VeoAccountDto d = sessions.check(id);
+                if (d.status() == VeoAccount.Status.ACTIVE && d.lastError() == null && (d.credits() == null || d.credits() > 0)) {
+                    pool.unbench(id);
+                    log.info("Tài khoản Veo {} đã có credit lại ({}) – dùng tiếp", a.getName(), d.credits());
+                }
+            } catch (Exception ex) {
+                log.warn("Kiểm tra lại tài khoản Veo {}: {}", a.getName(), ex.getMessage());
+            }
+        }
+    }
+
+    /** Dự án tạm dừng vì hết tài khoản: có tài khoản dùng được (có credit) trở lại thì tự chạy tiếp. */
+    void resumeWaitingProjects() {
+        for (ark.entity.ScriptProject p : projects.findByStatus(ark.entity.ScriptProject.Status.PAUSED)) {
+            if (!ark.service.ScriptRunner.waitingForAccount(p)) continue;
+            var list = pool.candidates(p.getVeoAccounts(), VeoModels.model(p.getVeoModel()));
+            boolean ready = list.stream().anyMatch(a -> !pool.isBenched(a.getId()) && (a.getCredits() == null || a.getCredits() > 0));
+            if (ready) {
+                runner.getObject().resumeWaitingProject(p.getId());
+                log.info("Dự án {}: có tài khoản Google dùng được lại – tự chạy tiếp", p.getName());
+            }
         }
     }
 }

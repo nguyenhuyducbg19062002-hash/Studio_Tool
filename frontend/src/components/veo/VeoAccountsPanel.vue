@@ -216,7 +216,8 @@ async function doImport() {
           <StatusBadge v-else :status="STATUS[row.status].status" :label="STATUS[row.status].label" />
           <div v-if="live[row.id]?.running" class="mt-1 text-xs text-sky-600">đang chạy {{ live[row.id].running }} clip</div>
           <div v-if="live[row.id]?.benchedUntil" class="mt-1 text-xs text-amber-600" :title="live[row.id].benchReason">
-            loại tạm tới {{ formatTime(live[row.id].benchedUntil) }} · <a class="cursor-pointer underline" @click="unbench(row)">dùng lại ngay</a>
+            {{ live[row.id].benchReason || 'loại tạm' }} – tự kiểm tra lại credit mỗi phút, có lại thì dùng tiếp ·
+            <a class="cursor-pointer underline" @click="unbench(row)">dùng lại ngay</a>
           </div>
           <div v-if="logins[row.id]?.state" class="mt-1 text-xs" :class="logins[row.id].active ? 'text-indigo-600' : 'text-slate-500'">{{ logins[row.id].state }}</div>
         </template>
