@@ -52,6 +52,11 @@ public class VeoSettings {
     }
 
     /** host:port của proxy (Chrome không nhận user:pass trên dòng lệnh). */
+    /** Cứ bao nhiêu phút tự làm mới cookie + credit mỗi tài khoản (0 = tắt). Mặc định 3. */
+    public int autoRefreshMinutes() {
+        return clamp(config.getInt("veo_auto_refresh_minutes", 3), 0, 120);
+    }
+
     public String proxy() {
         String[] p = proxyRaw().split(":");
         return p.length >= 2 ? p[0].trim() + ":" + p[1].trim() : null;
@@ -60,6 +65,7 @@ public class VeoSettings {
     public Map<String, Object> view() {
         Map<String, Object> m = new LinkedHashMap<>();
         m.put("captchaBrowsers", captchaBrowsers());
+        m.put("autoRefreshMinutes", autoRefreshMinutes());
         m.put("threadsPerAccount", threadsPerAccount());
         m.put("imageThreadsPerAccount", imageThreadsPerAccount());
         m.put("maxVideoThreads", MAX_VIDEO_THREADS);
@@ -71,6 +77,9 @@ public class VeoSettings {
     }
 
     public Map<String, Object> save(Map<String, Object> body) throws IOException {
+        if (body.get("autoRefreshMinutes") != null) {
+            config.setString("veo_auto_refresh_minutes", String.valueOf(clamp(num(body.get("autoRefreshMinutes")), 0, 120)));
+        }
         if (body.get("captchaBrowsers") != null) config.setString("veo_captcha_browsers", String.valueOf(clamp(num(body.get("captchaBrowsers")), 1, MAX_CAPTCHA_BROWSERS)));
         if (body.get("threadsPerAccount") != null) {
             config.setString("veo_threads_per_account", String.valueOf(clamp(num(body.get("threadsPerAccount")), 1, MAX_VIDEO_THREADS)));

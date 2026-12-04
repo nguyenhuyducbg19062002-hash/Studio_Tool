@@ -175,11 +175,20 @@ public class VeoAccountService {
         return s == null || s.isBlank() ? null : s.trim();
     }
 
+    /** Ghi lỗi gần nhất cho tài khoản (không đổi trạng thái). */
+    public void note(Long id, String error) {
+        accounts.findById(id).ifPresent(a -> {
+            a.setLastError(error);
+            accounts.save(a);
+        });
+    }
+
     public VeoAccountDto toDto(VeoAccount a) {
         return VeoAccountDto.builder().id(a.getId()).name(a.getName()).type(a.getType()).status(a.getStatus())
                 .disabled(a.isDisabled()).cookieSet(cookies.has(a.getId())).email(a.getEmail())
                 .passwordSet(cookies.login(a.getId()).containsKey("password")).totpSet(cookies.login(a.getId()).containsKey("totp")).projectId(a.getProjectId()).credits(a.getCredits())
                 .note(a.getNote()).lastError(a.getLastError()).lastCheckedAt(a.getLastCheckedAt()).createdAt(a.getCreatedAt())
+                .cookieUpdatedAt(cookies.updatedAt(a.getId()))
                 .build();
     }
 }

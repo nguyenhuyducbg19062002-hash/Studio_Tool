@@ -68,6 +68,11 @@ public final class ChromeCdp implements AutoCloseable {
      * @param debug true = bật cổng DevTools (để app đọc cookie / điền form); false = Chrome thường để người dùng dùng
      */
     public static ChromeCdp launch(Path profileDir, String url, String proxy, boolean debug) throws IOException, InterruptedException {
+        return launch(profileDir, url, proxy, debug, false);
+    }
+
+    /** offscreen = cửa sổ nằm ngoài màn hình (tự lấy cookie ngầm, người dùng không thấy). */
+    public static ChromeCdp launch(Path profileDir, String url, String proxy, boolean debug, boolean offscreen) throws IOException, InterruptedException {
         Path exe = findBrowser();
         if (exe == null) throw new IllegalStateException("Không tìm thấy Google Chrome (hoặc Edge) trên máy – cài Google Chrome rồi thử lại");
         Files.createDirectories(profileDir);
@@ -82,6 +87,7 @@ public final class ChromeCdp implements AutoCloseable {
                 "--disable-session-crashed-bubble", "--hide-crash-restore-bubble", "--password-store=basic",
                 "--lang=vi-VN,vi,en-US,en", "--window-size=1200,850"));
         if (debug) args.add("--remote-debugging-port=0");
+        if (offscreen) args.add("--window-position=-32000,-32000");
         if (proxy != null && !proxy.isBlank()) args.add("--proxy-server=http://" + proxy);
         args.add(url);
         Process p = new ProcessBuilder(args).redirectErrorStream(true).redirectOutput(ProcessBuilder.Redirect.DISCARD).start();

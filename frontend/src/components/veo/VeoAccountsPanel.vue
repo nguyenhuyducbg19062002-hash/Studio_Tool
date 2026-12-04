@@ -23,20 +23,31 @@ const STATUS = {
 /** Đang chạy / bị loại tạm theo id (từ bộ chia tài khoản). */
 const live = ref({})
 
-async function load() {
-  loading.value = true
-  error.value = ''
+/** quiet = làm mới ngầm mỗi 5 giây (không hiện vòng xoay); cookie / credit / đăng nhập ngầm hiện theo thời gian thực. */
+async function load(quiet = false) {
+  if (!quiet) loading.value = true
   try {
-    const [list, pool] = await Promise.all([api.get('/veo-accounts', { silent: true }), api.get('/veo/accounts', { silent: true })])
-    rows.value = list
+    const [list, pool, chrome] = await Promise.all([api.get('/veo-accounts', { silent: true }), api.get('/veo/accounts', { silent: true }),
+      api.get('/veo-accounts/chrome', { silent: true }).catch(() => null)])
+    if (JSON.stringify(list) !== JSON.stringify(rows.value)) rows.value = list
     live.value = Object.fromEntries(pool.map((a) => [a.id, a]))
+    if (chrome) logins.value = { ...logins.value, ...chrome }
+    error.value = ''
   } catch (e) {
-    error.value = e.message
+    if (!quiet) error.value = e.message
   } finally {
     loading.value = false
   }
 }
-onMounted(load)
+onMounted(() => load())
+let liveTimer = null
+onMounted(() => (liveTimer = setInterval(() => load(true), 5000)))
+onUnmounted(() => clearInterval(liveTimer))
+const autoMinutes = ref(3)
+onMounted(async () => {
+  const s = await api.get('/veo-flow/settings', { silent: true }).catch(() => null)
+  if (s) autoMinutes.value = s.autoRefreshMinutes
+})
 
 // ---------- Chrome của tài khoản: Đăng nhập (lưu cookie) / Mở Chrome (dùng) ----------
 const logins = ref({})
@@ -168,7 +179,10 @@ async function doImport() {
     <div class="mb-4 flex flex-wrap items-center justify-between gap-3">
       <p class="hint max-w-3xl">
         Tài khoản Google Flow (Pro / Ultra) dùng tạo video Veo. Cookie lưu riêng trên máy này, không hiện lại trên giao diện.
-        Bấm <b>Kiểm tra</b> để app đăng nhập Google Flow bằng cookie, đọc credit và tạo project Flow cho tài khoản.
+        Bấm <b>Đăng nhập</b> một lần: app lấy cookie rồi load credit.
+        <template v-if="autoMinutes > 0">Sau đó app <b>tự làm mới cookie + credit mỗi {{ autoMinutes }} phút</b>; cookie hết hạn thì tự đăng nhập lại ngầm lấy cookie mới nhất
+          (chỉnh ở tab Captcha &amp; cài đặt).</template>
+        <template v-else>Tự làm mới đang tắt (bật ở tab Captcha &amp; cài đặt).</template>
       </p>
       <div class="flex gap-2">
         <el-button :loading="busy === 'checkAll'" :disabled="!rows.length" @click="checkAll">Kiểm tra tất cả</el-button>
@@ -207,9 +221,10 @@ async function doImport() {
           <div v-if="logins[row.id]?.state" class="mt-1 text-xs" :class="logins[row.id].active ? 'text-indigo-600' : 'text-slate-500'">{{ logins[row.id].state }}</div>
         </template>
       </el-table-column>
-      <el-table-column label="Cookie" width="110">
+      <el-table-column label="Cookie" width="150">
         <template #default="{ row }">
           <span :class="row.cookieSet ? 'text-emerald-600' : 'text-rose-600'" class="text-xs font-medium">{{ row.cookieSet ? 'Đã có' : 'Chưa có' }}</span>
+          <div v-if="row.cookieUpdatedAt" class="hint" title="Lần cuối cookie được làm mới">mới {{ formatTime(row.cookieUpdatedAt) }}</div>
           <div v-if="row.email" class="hint truncate" :title="row.email">{{ row.email }}<template v-if="row.passwordSet"> · MK</template><template v-if="row.totpSet"> · 2FA</template></div>
         </template>
       </el-table-column>

@@ -7,7 +7,7 @@ import StatusBadge from '../StatusBadge.vue'
 /** Chrome lấy captcha + cài đặt Veo (số Chrome, số clip mỗi tài khoản, proxy). */
 const browsers = ref([])
 const busy = ref('')
-const form = reactive({ captchaBrowsers: 1, threadsPerAccount: 20, imageThreadsPerAccount: 50, proxy: '', hideCaptcha: true })
+const form = reactive({ autoRefreshMinutes: 3, captchaBrowsers: 1, threadsPerAccount: 20, imageThreadsPerAccount: 50, proxy: '', hideCaptcha: true })
 const fieldError = ref('')
 let timer = null
 
@@ -108,6 +108,11 @@ const save = () => run('save', async () => {
         <p class="hint sm:col-span-2">Như Vidora: tổng luồng = số luồng mỗi tài khoản × số tài khoản Google dùng được. “Chạy song song” của từng dự án
           (Cấu hình chạy) giới hạn thêm số clip của dự án đó gửi cùng lúc. Không giới hạn trần (mặc định 20 video / 50 ảnh như Vidora) –
           để quá cao dễ bị Google báo “gửi quá dồn dập” (app tự nghỉ 2 phút rồi chạy tiếp). Nhiều luồng thì nên tăng số Chrome captcha (mỗi Chrome ~300 MB RAM).</p>
+        <div>
+          <label class="field-label">Tự làm mới cookie + credit (phút)</label>
+          <el-input-number v-model="form.autoRefreshMinutes" :min="0" :max="120" class="!w-full" />
+          <p class="hint mt-1">0 = tắt. Cookie hết hạn thì app tự đăng nhập lại ngầm để lấy cookie mới.</p>
+        </div>
         <div>
           <label class="field-label">Số Chrome lấy captcha</label>
           <el-input-number v-model="form.captchaBrowsers" :min="1" :max="20" class="!w-full" />

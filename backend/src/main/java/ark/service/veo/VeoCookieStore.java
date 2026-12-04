@@ -33,6 +33,15 @@ public class VeoCookieStore {
         return Files.isRegularFile(file(accountId));
     }
 
+    /** Lần cuối cookie được ghi (đăng nhập / Google trả cookie mới); null nếu chưa có. */
+    public java.time.Instant updatedAt(Long accountId) {
+        try {
+            return has(accountId) ? Files.getLastModifiedTime(file(accountId)).toInstant() : null;
+        } catch (IOException e) {
+            return null;
+        }
+    }
+
     public String get(Long accountId) {
         try {
             return has(accountId) ? Files.readString(file(accountId), StandardCharsets.UTF_8).trim() : null;

@@ -30,6 +30,7 @@ public class VeoAccountController {
     private final VeoAccountService service;
     private final FlowSessionService sessions;
     private final VeoLoginService login;
+    private final ark.service.veo.VeoAccountKeeper keeper;
 
     @GetMapping
     public List<VeoAccountDto> list() {
@@ -38,13 +39,23 @@ public class VeoAccountController {
 
     @PostMapping
     public ResponseEntity<VeoAccountDto> create(@Valid @RequestBody VeoAccountRequest req) throws Exception {
-        return ResponseEntity.status(HttpStatus.CREATED).body(service.create(req));
+        VeoAccountDto d = service.create(req);
+        if (d.cookieSet()) keeper.refreshSoon(d.id()); // có cookie → kiểm tra + load credit ngay
+        else if (d.email() != null && d.passwordSet()) login.autoLogin(d.id()); // có email + mật khẩu → tự lấy cookie
+        return ResponseEntity.status(HttpStatus.CREATED).body(d);
+    }
+
+    /** Trạng thái Chrome (đăng nhập / tự lấy cookie / đang mở) của mọi tài khoản. */
+    @GetMapping("/chrome")
+    public Map<Long, Map<String, Object>> chromeAll() {
+        return login.statusAll();
     }
 
     @PutMapping("/{id}")
     public VeoAccountDto update(@PathVariable Long id, @Valid @RequestBody VeoAccountRequest req) throws Exception {
         VeoAccountDto d = service.update(id, req);
         sessions.forget(id); // cookie / loại có thể vừa đổi
+        if (req.getCookie() != null && !req.getCookie().isBlank()) keeper.refreshSoon(id);
         return d;
     }
 

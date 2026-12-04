@@ -29,6 +29,8 @@ import lombok.extern.slf4j.Slf4j;
 @Service
 public class VeoLoginService {
     private static final long TIMEOUT_MS = 10 * 60_000;
+    /** Tự lấy cookie ngầm: quá 3 phút không xong (Google đòi xác minh tay…) thì bỏ, báo người dùng bấm Đăng nhập. */
+    private static final long AUTO_TIMEOUT_MS = 3 * 60_000;
 
     private final Path profilesDir;
     private final String flowUrl;
@@ -52,6 +54,7 @@ public class VeoLoginService {
     /** Chrome đang mở của một tài khoản: login = đang đăng nhập lấy cookie; ngược lại = Chrome để dùng. */
     final class Job {
         final boolean login;
+        volatile boolean auto;
         volatile String state;
         volatile boolean done;
         volatile ChromeCdp chrome;
@@ -73,14 +76,45 @@ public class VeoLoginService {
     public synchronized Map<String, Object> login(Long accountId) {
         accounts.account(accountId);
         Job cur = jobs.get(accountId);
-        if (cur != null && !cur.done && cur.login) return status(accountId);
-        if (cur != null && cur.chrome != null) cur.chrome.close();
+        if (cur != null && !cur.done && cur.login && !cur.auto) return status(accountId);
+        if (cur != null && cur.chrome != null) {
+            cur.done = true; // đang tự lấy ngầm → thay bằng cửa sổ đăng nhập thấy được
+            cur.chrome.close();
+        }
         Job j = new Job(true, "Đang mở Chrome…");
         jobs.put(accountId, j);
         Thread t = new Thread(() -> runLogin(accountId, j), "veo-login-" + accountId);
         t.setDaemon(true);
         t.start();
         return status(accountId);
+    }
+
+    /** Đang mở Chrome (đăng nhập / tự lấy cookie / dùng) cho tài khoản này. */
+    public boolean busy(Long accountId) {
+        Job j = jobs.get(accountId);
+        return j != null && !j.done;
+    }
+
+    /**
+     * Tự lấy cookie mới ngầm (Chrome nằm ngoài màn hình): hồ sơ Chrome còn đăng nhập Google thì chỉ cần mở Flow là có
+     * cookie mới; không thì tự điền email / mật khẩu / 2FA. Đang có Chrome của tài khoản thì thôi.
+     */
+    public synchronized boolean autoLogin(Long accountId) {
+        if (busy(accountId)) return false;
+        Job j = new Job(true, "Đang tự lấy cookie mới (Chrome chạy ngầm)…");
+        j.auto = true;
+        jobs.put(accountId, j);
+        Thread t = new Thread(() -> runLogin(accountId, j), "veo-autologin-" + accountId);
+        t.setDaemon(true);
+        t.start();
+        return true;
+    }
+
+    /** Trạng thái Chrome của mọi tài khoản đang / vừa có việc. */
+    public Map<Long, Map<String, Object>> statusAll() {
+        Map<Long, Map<String, Object>> m = new LinkedHashMap<>();
+        for (Long id : jobs.keySet()) m.put(id, status(id));
+        return m;
     }
 
     private void runLogin(Long accountId, Job j) {
@@ -95,12 +129,14 @@ public class VeoLoginService {
                 : flowUrl + "?pli=1";
         AutoFill fill = new AutoFill(email, password, totp);
         try {
-            j.chrome = ChromeCdp.launch(profile(accountId), start, settings.proxy(), true);
-            j.state = autofill ? "Đang tự đăng nhập " + email + "… (xác minh trên điện thoại / captcha thì làm tay trong Chrome)"
+            j.chrome = ChromeCdp.launch(profile(accountId), start, settings.proxy(), true, j.auto);
+            if (j.auto) j.state = "Đang tự lấy cookie mới (Chrome chạy ngầm)…";
+            else j.state = autofill ? "Đang tự đăng nhập " + email + "… (xác minh trên điện thoại / captcha thì làm tay trong Chrome)"
                     : "Đăng nhập Google trong cửa sổ Chrome vừa mở – đăng nhập xong app tự lưu cookie";
             String lastSaved = null;
             long t0 = System.currentTimeMillis();
-            while (System.currentTimeMillis() - t0 < TIMEOUT_MS) {
+            long limit = j.auto ? AUTO_TIMEOUT_MS : TIMEOUT_MS;
+            while (System.currentTimeMillis() - t0 < limit) {
                 if (j.done) return; // đã huỷ
                 if (!j.chrome.alive()) {
                     j.state = "Đã đóng Chrome trước khi đăng nhập xong";
@@ -113,7 +149,7 @@ public class VeoLoginService {
                     if (url.startsWith(flowUrl.replaceAll("/$", "")) || url.contains("labs.google")) onFlow = true;
                     else if (url.contains("accounts.google.com") && autofill) {
                         String step = fill.step((String) p.get("ws"));
-                        if (step != null) j.state = step;
+                        if (step != null) j.state = (j.auto ? "Tự lấy cookie: " : "") + step;
                     } else if (url.startsWith("chrome://welcome") || url.startsWith("chrome://newtab")) {
                         navigate((String) p.get("ws"), flowUrl + "?pli=1");
                     }
@@ -126,7 +162,8 @@ public class VeoLoginService {
                     j.state = "Đã lấy cookie – đang kiểm tra tài khoản trên Flow…";
                     var d = sessions.check(accountId);
                     if (d.status() == VeoAccount.Status.ACTIVE) {
-                        j.state = "Đăng nhập xong, đã lưu cookie – còn " + (d.credits() == null ? "?" : d.credits()) + " credit";
+                        j.state = (j.auto ? "Đã tự lấy cookie mới" : "Đăng nhập xong, đã lưu cookie") + " – còn "
+                                + (d.credits() == null ? "?" : d.credits()) + " credit";
                         Thread.sleep(1500);
                         return;
                     }
@@ -136,7 +173,12 @@ public class VeoLoginService {
                 }
                 Thread.sleep(1200);
             }
-            j.state = "Hết 10 phút chờ đăng nhập";
+            if (j.auto) {
+                j.state = "Không tự lấy được cookie (Google cần xác minh tay) – bấm Đăng nhập";
+                accounts.note(accountId, "Không tự lấy được cookie mới – bấm Đăng nhập để làm tay");
+            } else {
+                j.state = "Hết 10 phút chờ đăng nhập";
+            }
         } catch (Exception e) {
             j.state = "Lỗi: " + GlobalExceptionHandler.describe(e);
             log.warn("Veo login {}: {}", accountId, e.getMessage());
