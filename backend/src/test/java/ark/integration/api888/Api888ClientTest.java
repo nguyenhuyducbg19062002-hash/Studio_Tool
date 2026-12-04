@@ -107,7 +107,7 @@ class Api888ClientTest {
         assertEquals(4, Api888Service.seconds(Api888Service.model("seedance2.0-933-c5-fast"), 2));
         assertEquals(10, Api888Service.seconds(Api888Service.model("seedance2.0-933"), 8));
         assertEquals(15, Api888Service.seconds(Api888Service.model("seedance2.0-933-economy"), 5));
-        assertEquals(25, Api888Service.seconds(Api888Service.model("seedance2.5-720p-lite"), 25));
+        assertEquals(25, Api888Service.seconds(Api888Service.model("seedance2.5-301010-full"), 25));
         assertEquals("image_urls", Api888Service.model("sd_2.0_mini_special").imageField());
         assertEquals("custom-x", Api888Service.model("custom-x").id());
     }

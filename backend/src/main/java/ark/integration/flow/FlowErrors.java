@@ -152,6 +152,8 @@ public final class FlowErrors {
             new String[] {"Cookie hết hạn", "Tài khoản Google hết phiên đăng nhập", "Vào trang Veo bấm Đăng nhập lại tài khoản (có lưu mật khẩu thì app tự lấy cookie mới)."},
             new String[] {"FLOW_RPC_E_", "Google Flow tạm từ chối yêu cầu", "Không cần sửa prompt – chờ vài phút rồi bấm Tạo lại."},
             new String[] {"Lỗi mạng", "Lỗi mạng khi gọi Google Flow", "Kiểm tra kết nối Internet / proxy rồi bấm Tạo lại."},
+            new String[] {"model_retired", "888API đã ngừng model này",
+                    "Chưa tạo video, không tốn tiền. Vào Cấu hình chạy chọn model 888API khác (danh sách đã cập nhật) rồi bấm Tạo lại."},
             new String[] {"Prompt quá dài", "Prompt dài hơn mức model cho phép",
                     "Chưa tạo video, không tốn tiền. Bấm Chi tiết rút gọn prompt clip này, hoặc đổi sang model nhận prompt dài hơn trong Cấu hình chạy, rồi bấm Tạo lại."},
             new String[] {"cannot exceed", "Prompt dài hơn mức model cho phép",

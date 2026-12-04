@@ -28,5 +28,6 @@ class Api888PromptLimitTest {
         assertTrue(FlowErrors.friendly("Hết 3 lần thử: 888API báo lỗi: generation_failed – POST /: Your prompt cannot exceed 5000 characters.")
                 .title().contains("Prompt dài"));
         assertEquals(5000, Api888Service.model("seedance2.0-fast-720p").promptMax());
+        assertTrue(FlowErrors.friendly("888API: model_retired – 该模型已下架，请改用其他模型").title().contains("ngừng model"));
     }
 }

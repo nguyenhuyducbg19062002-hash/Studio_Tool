@@ -57,14 +57,9 @@ public class Api888Service {
             new Model("seedance2.0-fast-720p", "Seedance 2.0 Fast 720p", 4, 15, null, "720p", SIX, 30, 5000, "images", "1.5 元/条 · mặt người gốc"),
             new Model("seedance2.0满血-720p", "Seedance 2.0 Full 720p", 4, 15, null, "720p", SIX, 30, 0, "images", "3.5 元/条 · mặt người gốc"),
             new Model("sd_2.0_mini_special", "Seedance 2.0 Mini Special", 4, 15, null, "720p", THREE, 9, 5000, "image_urls", "0.15 元/秒"),
-            new Model("seedance2.5-720p-lite", "Seedance 2.5 Lite 720p", 4, 30, null, "720p", SIX, 30, 10000, "images", "3.5 元/条"),
-            new Model("seedance2.5-720p-promo", "Seedance 2.5 Promo 720p", 4, 30, null, "720p", SIX, 30, 0, "images", "4 元/条"),
-            new Model("seedance2.5-flash", "Seedance 2.5 Flash", 4, 30, null, "720p", SIX, 10, 0, "images", "4.5 元/条 · mặt người gốc"),
-            new Model("seedance2.5-930-1080p", "Seedance 2.5 1080p", 5, 30, null, "1080p", SIX, 9, 0, "images", "5.3 元/条 · mặt người gốc"),
+            new Model("seedance2.5-flash-720p", "Seedance 2.5 Flash 720p", 4, 30, null, "720p", SIX, 10, 0, "images", "thay seedance2.5-flash (đã gỡ) · mặt người gốc"),
             new Model("sd2.5-720p-full", "Seedance 2.5 Full 720p", 5, 30, null, "720p", THREE, 30, 0, "images", "6.3 元/条"),
-            new Model("seedance2.5-301010-full", "Seedance 2.5 301010 Full", 5, 30, null, "720p", SIX, 30, 45000, "images", "6.5 元/条"),
-            new Model("seedance2.5-301010-face", "Seedance 2.5 Face", 5, 30, null, "720p", FOUR, 30, 10000, "images",
-                    "7.5 元/条 · dành cho mặt người, chỉ PNG/JPEG ≤10MB"));
+            new Model("seedance2.5-301010-full", "Seedance 2.5 301010 Full", 5, 30, null, "720p", SIX, 30, 45000, "images", "6.5 元/条"));
 
     public static final String DEFAULT_MODEL = "seedance2.0-933-c5-fast";
 

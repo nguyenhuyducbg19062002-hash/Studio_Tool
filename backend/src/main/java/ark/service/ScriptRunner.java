@@ -1363,6 +1363,10 @@ public class ScriptRunner {
                 requeue(clipId, msg);
                 pause(project, "888API từ chối key (" + s + "): " + ae.getMessage() + " – kiểm tra key trong Cài đặt › 888API và quyền model "
                         + (project == null ? "" : project.getApi888Model()) + " trên console, rồi bấm Chạy");
+            } else if (code.contains("MODEL_RETIRED") || code.contains("MODEL_NOT_FOUND") || String.valueOf(ae.getMessage()).contains("已下架")) {
+                requeue(clipId, "888API đã gỡ model " + (project == null ? "" : project.getApi888Model()) + " – đổi model rồi chạy lại");
+                pause(project, "888API đã ngừng model " + (project == null ? "" : project.getApi888Model())
+                        + " (model_retired, chưa tạo video, không tốn tiền) – vào Cấu hình chạy chọn model 888API khác rồi bấm Chạy");
             } else if (code.contains("RELAY_BUSY") || code.contains("RELAY_UNAVAILABLE") || code.contains("UNREACHABLE")) {
                 transient_(clipId, project, msg, true); // 888API bận đọc ảnh – task chưa tạo, gửi lại sau
             } else if (s == 404 || s == 410) {
