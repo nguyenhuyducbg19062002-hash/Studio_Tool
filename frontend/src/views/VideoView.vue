@@ -8,8 +8,26 @@ import PageHeader from '../components/PageHeader.vue'
 import AsyncState from '../components/AsyncState.vue'
 import RefPicker from '../components/RefPicker.vue'
 import JobPanel from '../components/JobPanel.vue'
+import VeoVideoForm from '../components/veo/VeoVideoForm.vue'
 
-/** Seedance: POST /api/v1/videos/generations → job (tạo task, theo dõi, tải video, tự đẩy Virtual Portrait nếu bật). */
+/** Tạo video: Seedance (BytePlus) hoặc Veo / Omni (Google Flow) → job (tạo, theo dõi, tải video vào thư viện). */
+const ENGINE_KEY = 'studio.video.engine'
+/** Nguồn tạo: SEEDANCE (BytePlus) hoặc VEO (Google Flow) – nhớ lựa chọn lần trước của trang này. */
+const engine = ref((() => {
+  try {
+    return localStorage.getItem(ENGINE_KEY) || 'SEEDANCE'
+  } catch {
+    return 'SEEDANCE'
+  }
+})())
+watch(engine, (e) => {
+  try {
+    localStorage.setItem(ENGINE_KEY, e)
+  } catch {
+    // không lưu được thì thôi
+  }
+})
+
 const models = useModelsStore()
 const references = useReferencesStore()
 
@@ -104,11 +122,20 @@ async function submit() {
 
 <template>
   <div class="mx-auto max-w-[1400px] p-6 lg:p-8">
-    <PageHeader title="Tạo video" subtitle="Seedance 1.0 – 2.5 · văn bản, khung hình, tham chiếu đa phương tiện" icon="VideoCamera" />
+    <PageHeader title="Tạo video" :subtitle="engine === 'VEO' ? 'Veo 3 Lite · Veo 0 credit · Omni 1.2 (Google Flow) · từ chữ hoặc ảnh tham chiếu' : 'Seedance 1.0 – 2.5 (BytePlus) · văn bản, khung hình, tham chiếu đa phương tiện'" icon="VideoCamera" />
 
     <AsyncState :loading="models.loading" :error="models.error" @retry="models.ensure()">
       <div class="grid items-start gap-6 xl:grid-cols-[minmax(400px,560px)_1fr]">
-        <form class="card space-y-5 p-6" @submit.prevent="submit">
+        <div class="card space-y-5 p-6">
+          <div class="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-slate-50 p-3 dark:bg-zinc-900/50">
+            <span class="text-sm font-medium">Tạo bằng</span>
+            <el-radio-group v-model="engine">
+              <el-radio-button value="VEO">Veo (Google Flow)</el-radio-button>
+              <el-radio-button value="SEEDANCE">Seedance (BytePlus)</el-radio-button>
+            </el-radio-group>
+          </div>
+          <VeoVideoForm v-if="engine === 'VEO'" @job="(id) => (jobId = id)" />
+        <form v-else class="space-y-5" @submit.prevent="submit">
           <div class="grid gap-4 sm:grid-cols-2">
             <div>
               <label class="field-label">Model</label>
@@ -214,6 +241,7 @@ async function submit() {
             <p class="hint">Seedance 2.x không nhận mặt người thật – dùng asset Virtual Portrait hoặc ảnh do Seedream 5.0 tạo.</p>
           </div>
         </form>
+        </div>
 
         <div>
           <JobPanel v-if="jobId" :job-id="jobId" />

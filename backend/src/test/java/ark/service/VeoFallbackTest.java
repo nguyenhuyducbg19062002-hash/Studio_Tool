@@ -144,6 +144,8 @@ class VeoFallbackTest {
     @Autowired FlowSessionService sessions;
     @Autowired VeoAccountPool pool;
     @Autowired ScriptService scripts;
+    @Autowired ark.service.veo.FlowGenerationService flowPages;
+    @Autowired JobService jobService;
 
     @BeforeEach
     void clean() throws Exception {
@@ -329,6 +331,23 @@ class VeoFallbackTest {
         assertEquals(20, pool.capacity(list, VeoAccountPool.Kind.VIDEO));
         for (int i = 0; i < 20; i++) pool.release(a);
         for (int i = 0; i < 50; i++) pool.release(a, VeoAccountPool.Kind.IMAGE);
+    }
+
+    @Test
+    void imageAndVideoPagesCanUseGoogleFlow() throws Exception {
+        account("acc-A", "PRO", "SID=A");
+        ark.dto.JobDto img = flowPages.image(java.util.Map.of("prompt", "a red apple", "model", "banana-pro", "ratio", "1:1", "count", 2));
+        ark.dto.JobDto vid = flowPages.video(java.util.Map.of("prompt", "a cat walks", "model", "omi-1.2", "ratio", "9:16", "duration", 9));
+        for (ark.dto.JobDto j : List.of(img, vid)) {
+            ark.dto.JobDto now = jobService.get(j.id());
+            for (int i = 0; i < 60 && now.status() == ark.entity.JobRecord.Status.RUNNING; i++) {
+                Thread.sleep(500);
+                now = jobService.get(j.id());
+            }
+            assertEquals(ark.entity.JobRecord.Status.SUCCEEDED, now.status(), now.error() + " " + now.logs());
+            assertEquals(j == img ? 2 : 1, now.files().size());
+        }
+        assertTrue(CALLS.contains("A:ogiZ0b+captcha") && CALLS.contains("A:YhhmEf+captcha"), CALLS.toString());
     }
 
     @Test

@@ -22,6 +22,7 @@ import lombok.RequiredArgsConstructor;
 public class VeoFlowController {
     private final VeoSettings settings;
     private final FlowCaptchaService captcha;
+    private final ark.service.veo.FlowGenerationService generation;
 
     @GetMapping("/settings")
     public Map<String, Object> settings() {
@@ -31,6 +32,20 @@ public class VeoFlowController {
     @PutMapping("/settings")
     public Map<String, Object> save(@RequestBody Map<String, Object> body) throws Exception {
         return settings.save(body);
+    }
+
+    /** Trang Tạo ảnh – chế độ Google Flow (Banana): {prompt, model, ratio, count, refs} → job. */
+    @PostMapping("/images")
+    @org.springframework.web.bind.annotation.ResponseStatus(org.springframework.http.HttpStatus.ACCEPTED)
+    public ark.dto.JobDto image(@RequestBody Map<String, Object> body) {
+        return generation.image(body);
+    }
+
+    /** Trang Tạo video – chế độ Veo (Google Flow): {prompt, model, ratio, duration, refImages} → job. */
+    @PostMapping("/videos")
+    @org.springframework.web.bind.annotation.ResponseStatus(org.springframework.http.HttpStatus.ACCEPTED)
+    public ark.dto.JobDto video(@RequestBody Map<String, Object> body) {
+        return generation.video(body);
     }
 
     @GetMapping("/captcha")
