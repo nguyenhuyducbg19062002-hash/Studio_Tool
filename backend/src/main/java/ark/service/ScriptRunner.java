@@ -869,6 +869,14 @@ public class ScriptRunner {
     // ---------- 888API ----------
 
     private static final long API888_POLL_MS = 8_000;
+    /** Số lần liền 888API trả fail_to_fetch_task khi xem tiến độ (mỗi lần chờ 30s ≈ 10 phút) trước khi tính 1 lần thử. */
+    static final int API888_FETCH_RETRIES = 20;
+
+    /** 888API không lấy được trạng thái task từ dịch vụ tạo video (HTTP 400 fail_to_fetch_task). */
+    static boolean isFetchFail(ark.integration.api888.Api888Exception e) {
+        String c = e.code() == null ? "" : e.code();
+        return c.equalsIgnoreCase("fail_to_fetch_task") || String.valueOf(e.getMessage()).contains("fail_to_fetch_task");
+    }
 
     /** 888API không đọc được link ảnh tham chiếu dù đã đổi link mới vài lần (task chưa tạo, không tốn tiền). */
     static final class Api888RefUnreadable extends IllegalStateException {
@@ -911,14 +919,17 @@ public class ScriptRunner {
             taskId = submitApi888Relinking(client, clip, project, m, say);
             String t = API888_PREFIX + taskId;
             updateClip(clipId, c -> c.setTaskId(t));
+            log.info("Clip {} ({}): gửi task 888API {} model {}", clipId, clip.getCode(), taskId, m.id());
         } else {
             taskId = clip.getTaskId().substring(API888_PREFIX.length());
             say.accept("Theo dõi tiếp task 888API " + taskId);
         }
 
-        long nextPoll = 0;
+        // Task vừa gửi: chờ một nhịp rồi mới hỏi tiến độ – hỏi ngay thì 888API hay trả fail_to_fetch_task (chưa lấy được task)
+        long nextPoll = clip.getTaskId() == null ? System.currentTimeMillis() + API888_POLL_MS : 0;
         int netErrors = 0;
         int notFound = 0;
+        int fetchFails = 0;
         String url = null;
         while (true) {
             if (cancelRequested.contains(clipId)) {
@@ -937,6 +948,17 @@ public class ScriptRunner {
                         say.accept("888API chưa thấy task (" + e.status() + "), xem lại sau 30s…");
                         nextPoll = System.currentTimeMillis() + 30_000;
                         continue;
+                    }
+                    // fail_to_fetch_task khi XEM tiến độ: 888API chưa lấy được trạng thái từ dịch vụ tạo video – task vẫn có thể
+                    // đang chạy (đã tính tiền) → xem lại cùng task, không gửi task mới
+                    if (isFetchFail(e) && ++fetchFails <= API888_FETCH_RETRIES) {
+                        say.accept("888API chưa lấy được trạng thái task (fail_to_fetch_task, lần " + fetchFails + "/"
+                                + API888_FETCH_RETRIES + "), xem lại sau 30s…");
+                        nextPoll = System.currentTimeMillis() + 30_000;
+                        continue;
+                    }
+                    if (isFetchFail(e)) {
+                        log.warn("Clip {} ({}): task 888API {} – {} lần liền fail_to_fetch_task", clipId, clip.getCode(), taskId, fetchFails - 1);
                     }
                     if (e.status() != 429 && e.status() < 500) throw e;
                     int wait = e.retryAfterSeconds() != null ? Math.max(5, e.retryAfterSeconds()) : 30;
@@ -1370,9 +1392,9 @@ public class ScriptRunner {
             } else if (code.contains("RELAY_BUSY") || code.contains("RELAY_UNAVAILABLE") || code.contains("UNREACHABLE")) {
                 transient_(clipId, project, msg, true); // 888API bận đọc ảnh – task chưa tạo, gửi lại sau
             } else if (code.contains("FAIL_TO_FETCH_TASK")) {
-                // 888API không lấy được kết quả từ dịch vụ tạo video ("生成服务未提供具体失败原因") – task hỏng phía 888API,
-                // không phải lỗi của prompt / ảnh → gửi task mới, tính 1 lần thử
-                transient_(clipId, project, "888API: dịch vụ tạo video lỗi không rõ lý do (fail_to_fetch_task) – " + msg, true);
+                // 888API mãi không lấy được trạng thái task ("生成服务未提供具体失败原因"; runApi888 đã xem lại ~10 phút).
+                // Task có thể vẫn đang chạy và đã tính tiền → GIỮ mã task, lần thử sau xem tiếp đúng task đó, không gửi task mới
+                transient_(clipId, project, "888API chưa lấy được trạng thái task sau ~10 phút (fail_to_fetch_task) – xem tiếp cùng task: " + msg, false);
             } else if (s == 404 || s == 410) {
                 transient_(clipId, project, msg, true); // task không còn → gửi task mới
             } else if (s >= 500) {
