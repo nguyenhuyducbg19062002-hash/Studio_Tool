@@ -150,6 +150,15 @@ const imageMaker = computed(() => {
 /** Model viết prompt ảnh (đã lưu) – luôn là model ngôn ngữ của BytePlus. */
 const promptWriterName = computed(() => models.text.find((m) => m.id === project.value?.promptModel)?.name || project.value?.promptModel || '')
 const PROVIDER_LABEL = { BYTEPLUS: 'BytePlus', BOTSD: 'BOTSD', API888: '888API', BOYESIR: 'boyesir' }
+/** Nguồn · model theo cấu hình đã lưu của dự án (cùng dạng với clip.sentVia của backend) – để tô vàng clip gửi bằng model khác. */
+const currentVia = computed(() => {
+  const p = project.value
+  if (!p) return ''
+  if (p.engine === 'VEO') return `Veo · ${p.veoModel}`
+  const prv = p.provider || 'BYTEPLUS'
+  const model = { API888: p.api888Model, BOTSD: p.botsdModel, BOYESIR: p.boyesirModel }[prv] ?? p.model
+  return `${PROVIDER_LABEL[prv]} · ${model}`
+})
 /** Nơi task của clip đã được gửi (theo tiền tố mã task). */
 const taskSource = (t) => (!t ? null : t.startsWith('veo:') ? 'Veo' : t.startsWith('botsd:') ? 'BOTSD' : t.startsWith('888:') ? '888API' : t.startsWith('boyesir:') ? 'boyesir' : 'BytePlus')
 
@@ -1632,7 +1641,13 @@ function downloadZip(what) {
                     <StatusBadge v-if="row.status === 'PENDING' && row.missingRefs.length" status="missing" label="Chờ ảnh" />
                     <StatusBadge v-else :status="CLIP_STATUS[row.status].status" :label="CLIP_STATUS[row.status].label" />
                     <div v-if="row.attempt" class="mt-1 text-[11px] text-slate-400">lần thử {{ row.attempt }}</div>
-                    <div v-if="row.taskId && taskSource(row.taskId) !== PROVIDER_LABEL[prov]" class="mt-1 text-[11px] text-amber-600" title="Clip này đã gửi ở nguồn khác với nguồn hiện tại của dự án – app theo dõi tiếp ở đúng nguồn đã gửi">
+                    <div
+                      v-if="row.sentVia"
+                      class="mt-1 font-mono text-[11px]"
+                      :class="row.sentVia !== currentVia ? 'text-amber-600' : 'text-slate-500 dark:text-zinc-400'"
+                      :title="row.sentVia !== currentVia ? `Clip gửi bằng ${row.sentVia}, khác cấu hình hiện tại (${currentVia}) – lần tạo lại sẽ dùng cấu hình hiện tại` : 'Nguồn · model đã gửi clip này'"
+                    >▸ {{ row.sentVia }}</div>
+                    <div v-else-if="row.taskId && taskSource(row.taskId) !== PROVIDER_LABEL[prov]" class="mt-1 text-[11px] text-amber-600" title="Clip này đã gửi ở nguồn khác với nguồn hiện tại của dự án – app theo dõi tiếp ở đúng nguồn đã gửi">
                       gửi qua {{ taskSource(row.taskId) }}
                     </div>
                     <div v-if="row.runSelected && (row.status === 'PENDING' || row.status === 'GENERATING')" class="mt-1 text-[11px] font-medium text-indigo-500">● trong lượt chạy riêng</div>

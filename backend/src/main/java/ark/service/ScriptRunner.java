@@ -427,7 +427,8 @@ public class ScriptRunner {
             String taskId = clip.getTaskId();
             if (taskId == null) {
                 VideoGenerator.Params p = params(clip, project, model, say);
-                say.accept("Đang gửi task lên Seedance…");
+                say.accept("Đang gửi task lên Seedance (BytePlus " + model.id() + ")…");
+                markSent(clipId, "BytePlus · " + model.id());
                 taskId = VideoGenerator.submit(client, p, say);
                 String t = taskId;
                 updateClip(clipId, c -> c.setTaskId(t));
@@ -501,7 +502,10 @@ public class ScriptRunner {
             }
 
             public void taskSubmitted(String taskId) {
-                updateClip(clipId, c -> c.setTaskId(taskId));
+                updateClip(clipId, c -> {
+                    c.setTaskId(taskId);
+                    c.setSentVia("Veo · " + project.getVeoModel());
+                });
             }
 
             public Path target() throws IOException {
@@ -586,6 +590,7 @@ public class ScriptRunner {
         if (clip.getTaskId() == null) {
             Map<String, Object> payload = botsdPayload(clip, project, m);
             say.accept("Đang gửi task lên BOTSD (" + m.name() + ", " + payload.get("seconds") + "s)…");
+            markSent(clipId, "BOTSD · " + m.id());
             jobId = submitBotsd(payload, say);
             String t = BOTSD_PREFIX + jobId;
             updateClip(clipId, c -> c.setTaskId(t));
@@ -797,6 +802,7 @@ public class ScriptRunner {
         if (clip.getTaskId() == null) {
             Map<String, Object> body = boyesir.payload(boyesirRequest(clip, project, m), say);
             say.accept("Đang gửi task lên boyesir (" + m.id() + ", " + body.get("duration") + "s)…");
+            markSent(clipId, "boyesir · " + m.id());
             taskId = submitBoyesir(client, body);
             String t = BOYESIR_PREFIX + taskId;
             updateClip(clipId, c -> c.setTaskId(t));
@@ -901,6 +907,11 @@ public class ScriptRunner {
         if (m.find()) return Integer.parseInt(m.group(1));
         m = java.util.regex.Pattern.compile("(?i)(?:image|reference|ref)\\s*#?\\s*(\\d+)").matcher(msg);
         return m.find() ? Integer.parseInt(m.group(1)) : null;
+    }
+
+    /** Ghi nguồn + model vừa gửi (hiện ở cột Trạng thái / tiến độ để biết clip đi model nào, kể cả khi gửi bị từ chối). */
+    private void markSent(Long clipId, String via) {
+        updateClip(clipId, c -> c.setSentVia(via));
     }
 
     /** 888API từ chối tạo task (fail_to_fetch_task khi gửi): chưa có task, gửi lại ngay vô ích → báo lỗi, gợi ý đổi model. */
@@ -1065,6 +1076,7 @@ public class ScriptRunner {
         for (int round = 0; ; round++) {
             Map<String, Object> body = api888Payload(clip, project, m, say);
             say.accept("Đang gửi task lên 888API (" + m.id() + ", " + body.get("duration") + "s)…");
+            markSent(clip.getId(), "888API · " + m.id());
             try {
                 return submitApi888(client, body);
             } catch (ark.integration.api888.Api888Exception e) {

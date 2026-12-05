@@ -18,4 +18,6 @@ public record ScriptClipDto(Long id, String code, int seq, String sceneTitle, St
                             /** Clip nằm trong lượt chạy "chỉ clip đã chọn". */
                             boolean runSelected,
                             /** Nền tảng đang dùng cho clip (VEO / SEEDANCE) và lý do đã chuyển từ Veo sang Seedance. */
-                            String engine, String fallbackReason) {}
+                            String engine, String fallbackReason,
+                            /** Nguồn + model đã gửi clip lần gần nhất, vd "888API · seedance2.0-933" (null = chưa gửi). */
+                            String sentVia) {}

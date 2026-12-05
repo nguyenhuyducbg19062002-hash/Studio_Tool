@@ -974,7 +974,26 @@ public class ScriptService {
                 .startedAt(c.getStartedAt()).finishedAt(c.getFinishedAt())
                 .blockAnalysis(parseAnalysis(c.getBlockAnalysis())).analyzing(blockAnalyzer.isAnalyzing(c.getId()))
                 .runSelected(c.isRunSelected())
-                .engine(runner.engineOf(c)).fallbackReason(c.getFallbackReason()).build();
+                .engine(runner.engineOf(c)).fallbackReason(c.getFallbackReason())
+                .sentVia(sentVia(c)).build();
+    }
+
+    /** Nguồn + model đã gửi clip lần gần nhất; clip làm trước khi có ghi nhận này thì suy từ model của file video. */
+    private String sentVia(ScriptClip c) {
+        if (c.getSentVia() != null) return c.getSentVia();
+        if (c.getFileId() == null) return null;
+        String m = files.findById(c.getFileId()).map(ark.entity.GeneratedFile::getModel).orElse(null);
+        return sentViaOfFileModel(m);
+    }
+
+    /** "888-seedance2.0-933" → "888API · seedance2.0-933"; "veo-…" → "Veo · …"; còn lại (BytePlus) giữ nguyên model. */
+    static String sentViaOfFileModel(String m) {
+        if (m == null || m.isBlank()) return null;
+        if (m.startsWith("888-")) return "888API · " + m.substring(4);
+        if (m.startsWith("veo-")) return "Veo · " + m.substring(4);
+        if (m.startsWith("botsd-")) return "BOTSD · " + m.substring(6);
+        if (m.startsWith("boyesir-")) return "boyesir · " + m.substring(8);
+        return "BytePlus · " + m;
     }
 
     private static Object parseAnalysis(String json) {

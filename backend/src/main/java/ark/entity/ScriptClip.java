@@ -97,6 +97,10 @@ public class ScriptClip {
     @Column(length = 80)
     private String taskId;
 
+    /** Nguồn + model đã gửi lần gần nhất (hiện ở cột tiến độ để kiểm soát), vd "888API · seedance2.0-933". */
+    @Column(length = 160)
+    private String sentVia;
+
     @Column(length = 2000)
     private String error;
 
