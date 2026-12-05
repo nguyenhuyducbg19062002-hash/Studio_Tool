@@ -1,7 +1,7 @@
 {
   "name": "byteplus-ark-frontend",
   "private": true,
-  "version": "1.0.0",
+  "version": "2.1.1",
   "type": "module",
   "scripts": {
     "predev": "node ../scripts/free-port.cjs 5183 node.exe",

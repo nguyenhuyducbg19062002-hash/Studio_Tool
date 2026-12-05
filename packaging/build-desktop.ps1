@@ -53,7 +53,7 @@ Copy-Item (Join-Path $PSScriptRoot 'dist\*') $stage
 Write-Host "Đã tạo: $stage" -ForegroundColor Green
 
 Step 'Nén file zip để gửi đi'
-$zip = Join-Path $out ('StudioTool-win64-' + (Get-Date -Format 'yyyyMMdd') + '.zip')
+$zip = Join-Path $out ('StudioTool-' + $version + '-win64.zip')
 $tar = Join-Path $env:SystemRoot 'System32\tar.exe'
 if (Test-Path $tar) {
     & $tar -a -c -f $zip -C $out $appName
