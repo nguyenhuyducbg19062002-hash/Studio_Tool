@@ -903,6 +903,13 @@ public class ScriptRunner {
         return m.find() ? Integer.parseInt(m.group(1)) : null;
     }
 
+    /** 888API từ chối tạo task (fail_to_fetch_task khi gửi): chưa có task, gửi lại ngay vô ích → báo lỗi, gợi ý đổi model. */
+    static final class Api888SubmitRejected extends IllegalStateException {
+        Api888SubmitRejected(String m) {
+            super(m);
+        }
+    }
+
     /** Lỗi khi gửi task 888API mà không chắc máy chủ đã nhận (không tự gửi lại – tránh trừ tiền 2 lần). */
     static final class Api888Uncertain extends IllegalStateException {
         Api888Uncertain(String m) {
@@ -1152,6 +1159,14 @@ public class ScriptRunner {
         try {
             r = client.create(body);
         } catch (ark.integration.api888.Api888Exception e) {
+            if (isFetchFail(e)) {
+                // 888API từ chối TẠO task (không trả mã task → chưa tạo video, không tốn tiền). Gặp ở các model Seedance 2.5
+                // (seedance2.5-flash-720p, sd2.5-720p-full) trong khi 2.0 chạy bình thường; gửi lại ngay vẫn bị → báo lỗi luôn
+                throw new Api888SubmitRejected("888API không tạo được task với model " + body.get("model")
+                        + " (fail_to_fetch_task – dịch vụ tạo video phía 888API lỗi, không nói lý do; chưa tạo video, không tốn tiền)."
+                        + " Đổi model 888API khác (vd Seedance 2.0) trong Cấu hình chạy rồi bấm Tạo lại, hoặc gửi request id cho 888API: "
+                        + e.getMessage());
+            }
             if (e.status() == 500 || e.status() == 502 || e.status() == 504) {
                 throw new Api888Uncertain("Không chắc 888API đã nhận clip (HTTP " + e.status() + " khi gửi: " + e.getMessage()
                         + ") – xem Nhật ký trên 888api.xin/console, tránh trả tiền 2 lần, rồi bấm Chạy");
@@ -1296,7 +1311,7 @@ public class ScriptRunner {
             handleVeoError(clipId, project, e);
             return;
         }
-        if (e instanceof Api888RefUnreadable) {
+        if (e instanceof Api888RefUnreadable || e instanceof Api888SubmitRejected) {
             finish(clipId, ScriptClip.Status.FAILED, msg, true);
             return;
         }
