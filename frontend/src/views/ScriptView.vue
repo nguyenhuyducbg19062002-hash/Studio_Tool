@@ -438,6 +438,8 @@ const sortedRefs = computed(() => {
   else if (refFilter.value === 'review') list = list.filter((r) => refState(r) === 'review')
   return [...list.filter((r) => r.imageStatus === 'REVIEW'), ...list.filter((r) => r.imageStatus !== 'REVIEW')]
 })
+/** Mã tạo ảnh bị Lỗi (hết lượt thử, Google chặn…) – tạo lại cả loạt bằng một nút. */
+const failedRefs = computed(() => (refs.data.value || []).filter((r) => r.imageStatus === 'FAILED').map((r) => r.code))
 const flashRef = ref('')
 /** Bấm mã trong dải tổng quan → cuộn tới thẻ ảnh của mã đó (bỏ lọc nếu thẻ đang bị ẩn). */
 async function jumpToRef(code) {
@@ -865,7 +867,7 @@ async function generateRefs(codes = [], overwrite = false) {
   await act('gen' + (codes[0] || ''), async () => {
     refs.data.value = await api.post(`/script-projects/${currentId.value}/references/generate`, { codes, overwrite })
   })
-  ElMessage.success(codes.length ? `Đã đưa ${codes.join(', ')} vào hàng đợi tạo ảnh` : 'Đã đưa các mã còn thiếu vào hàng đợi tạo ảnh')
+  ElMessage.success(codes.length ? `Đã đưa ${codes.length > 5 ? codes.length + ' mã' : codes.join(', ')} vào hàng đợi tạo ảnh` : 'Đã đưa các mã còn thiếu vào hàng đợi tạo ảnh')
 }
 /** Duyệt ảnh AI: backend đổi tên thành MÃ.đuôi trong thư mục ảnh tham chiếu của dự án (tự tạo thư mục) và gán cho mã. */
 async function approveRef(r) {
@@ -1711,8 +1713,11 @@ function downloadZip(what) {
               <span class="hint">Đổi model ở <b>Cấu hình chạy</b> › Chung.</span>
             </div>
             <div class="mb-4 flex flex-wrap items-center gap-3">
-              <el-button type="primary" :disabled="!canMakeImages || !project.refsMissing || project.imagesPending > 0" :title="canMakeImages ? '' : NEED_KEY" :loading="busy === 'gen'" @click="generateRefs()">
+              <el-button type="primary" :disabled="!canMakeImages || !project.refsMissing" :title="canMakeImages ? '' : NEED_KEY" :loading="busy === 'gen'" @click="generateRefs()">
                 <el-icon><MagicStick /></el-icon>&nbsp;Tạo ảnh còn thiếu bằng {{ imageMaker.model }} ({{ project.refsMissing }})
+              </el-button>
+              <el-button v-if="failedRefs.length" type="danger" plain :disabled="!canMakeImages" :title="canMakeImages ? 'Đưa lại mọi mã đang Lỗi vào hàng đợi tạo ảnh: ' + failedRefs.join(', ') : NEED_KEY" :loading="busy === 'gen' + failedRefs[0]" @click="generateRefs(failedRefs, true)">
+                <el-icon><RefreshRight /></el-icon>&nbsp;Tạo lại ảnh lỗi ({{ failedRefs.length }})
               </el-button>
               <el-button v-if="aiTargets.length || busy === 'aiAll'" type="primary" plain :disabled="!hasBytePlusKey" :title="hasBytePlusKey ? '' : NEED_KEY" :loading="busy === 'aiAll'" @click="aiWriteAll">
                 <el-icon><EditPen /></el-icon>&nbsp;{{ busy === 'aiAll' ? `AI đang viết prompt ${aiProgress}` : `Viết prompt ảnh bằng AI (${aiTargets.length})` }}

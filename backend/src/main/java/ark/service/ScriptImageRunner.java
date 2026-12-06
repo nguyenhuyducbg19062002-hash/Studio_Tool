@@ -55,6 +55,8 @@ import lombok.extern.slf4j.Slf4j;
 public class ScriptImageRunner {
     public static final String DEFAULT_IMAGE_MODEL = "seedream-5-0-260128";
     private static final long COOLDOWN_SECONDS = 60;
+    /** Google Flow chặn tạm (THROTTLED / bận): ngưng gửi ảnh mới của dự án trong khoảng này rồi tự tạo lại. */
+    static final long BUSY_COOLDOWN_SECONDS = 30;
     /** Thư mục con (trong thư mục ảnh tham chiếu của dự án) chứa ảnh AI chờ duyệt / ảnh cũ đã thay. */
     public static final String REVIEW_DIR = "_cho-duyet";
     public static final String ARCHIVE_DIR = "_cu";
@@ -501,6 +503,17 @@ public class ScriptImageRunner {
         if (e instanceof ark.integration.flow.FlowException fe) {
             ark.integration.flow.FlowErrors.Explanation x = ark.integration.flow.FlowErrors.explain(fe);
             String why = "Google Flow: " + x.title() + (x.hint().isEmpty() ? "" : " – " + x.hint()) + " (" + fe.getMessage() + ")";
+            if (fe.kind() == ark.integration.flow.FlowErrors.Kind.BUSY) {
+                // Google chặn tạm vì gửi dồn dập (THROTTLED…): không tính vào số lần thử, tạm ngưng gửi ảnh mới của dự án
+                // rồi tự tạo lại. Trước đây thử lại ngay, 3 lần là thành Lỗi và phải bấm tay (IDEA _05_12_01, 06/12/2026).
+                if (project != null) cooldown.put(project.getId(), Instant.now().plusSeconds(BUSY_COOLDOWN_SECONDS));
+                update(refId, r -> {
+                    r.setImageStatus(ImageStatus.PENDING);
+                    r.setImageError("Google đang chặn tạm vì gửi nhiều ảnh cùng lúc – tự tạo lại sau " + BUSY_COOLDOWN_SECONDS
+                            + "s (nên hạ Chạy song song)");
+                });
+                return;
+            }
             if (fe.retryable()) retryOrFail(refId, max, why);
             else fail(refId, why);
             return;
