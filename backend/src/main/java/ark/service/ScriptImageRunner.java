@@ -119,8 +119,14 @@ public class ScriptImageRunner {
             if (active.containsKey(r.getId())) continue;
             if (r.getIdentityCode() != null) {
                 ScriptReference base = all.get(r.getIdentityCode());
-                boolean baseBusy = base != null && base.isAwaitingImage();
-                if (baseBusy) continue; // chờ ảnh gốc được tạo + duyệt để giữ khuôn mặt
+                // Ảnh biến thể (CHAR-X-2…) chỉ tạo khi ảnh gốc ĐÃ DUYỆT và còn file. Trước đây chỉ chờ khi ảnh gốc đang
+                // tạo/chờ duyệt: ảnh gốc bị Flow THROTTLED → rơi khỏi hàng → biến thể tạo không kèm mặt → ra người khác
+                // (IDEA _05_12_01, 06/12/2026: 10 ảnh biến thể sai mặt, 74 clip hỏng).
+                if (base != null && !baseReady(base)) {
+                    String note = "Chờ ảnh gốc " + base.getCode() + " được tạo và duyệt (để giữ khuôn mặt)";
+                    if (!note.equals(r.getImageError())) update(r.getId(), x -> x.setImageError(note));
+                    continue;
+                }
             }
             active.put(r.getId(), projectId);
             if (references.moveImageIf(r.getId(), ImageStatus.PENDING, ImageStatus.GENERATING) == 0) {
@@ -142,6 +148,16 @@ public class ScriptImageRunner {
             project = projects.findById(r.getProjectId()).orElseThrow();
             if (r.getImagePrompt() == null || r.getImagePrompt().isBlank()) {
                 throw new IllegalArgumentException("Chưa có prompt ảnh cho mã " + r.getCode());
+            }
+            if (r.getIdentityCode() != null) { // kiểm lại lúc chạy: ảnh gốc có thể vừa bị bỏ duyệt / tạo lại
+                ScriptReference base = references.findByProjectIdAndCode(r.getProjectId(), r.getIdentityCode()).orElse(null);
+                if (base != null && !baseReady(base)) {
+                    update(refId, x -> {
+                        x.setImageStatus(ImageStatus.PENDING);
+                        x.setImageError("Chờ ảnh gốc " + base.getCode() + " được tạo và duyệt (để giữ khuôn mặt)");
+                    });
+                    return;
+                }
             }
             if (project.isVeo()) { // dự án Veo: ảnh tham chiếu tạo bằng Banana trên Google Flow
                 makeWithFlow(r, project, say);
@@ -445,6 +461,12 @@ public class ScriptImageRunner {
         Path t = dir.resolve(base + "." + ext);
         for (int v = 2; Files.exists(t); v++) t = dir.resolve(base + "_" + v + "." + ext);
         return t;
+    }
+
+    /** Ảnh gốc đã duyệt và còn dùng được (file trên máy hoặc URL ModelArk còn hạn). */
+    private boolean baseReady(ScriptReference base) {
+        return base.getFileId() != null && (identityFile(base.getProjectId(), base.getCode()) != null
+                || identityImage(base.getProjectId(), base.getCode()) != null);
     }
 
     /** Ảnh của mã gốc: URL gốc còn hạn (đầu ra tin cậy của ModelArk) hoặc file trên máy. */
