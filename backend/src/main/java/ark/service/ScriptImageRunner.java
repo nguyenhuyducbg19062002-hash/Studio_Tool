@@ -122,8 +122,9 @@ public class ScriptImageRunner {
                 // Ảnh biến thể (CHAR-X-2…) chỉ tạo khi ảnh gốc ĐÃ DUYỆT và còn file. Trước đây chỉ chờ khi ảnh gốc đang
                 // tạo/chờ duyệt: ảnh gốc bị Flow THROTTLED → rơi khỏi hàng → biến thể tạo không kèm mặt → ra người khác
                 // (IDEA _05_12_01, 06/12/2026: 10 ảnh biến thể sai mặt, 74 clip hỏng).
-                if (base != null && !baseReady(base)) {
-                    String note = "Chờ ảnh gốc " + base.getCode() + " được tạo và duyệt (để giữ khuôn mặt)";
+                if (base == null || !baseReady(base)) {
+                    String note = base == null ? "Không có ảnh gốc " + r.getIdentityCode() + " trong dự án — không tạo biến thể (sẽ ra người khác)"
+                            : "Chờ ảnh gốc " + base.getCode() + " được tạo và duyệt (để giữ khuôn mặt)";
                     if (!note.equals(r.getImageError())) update(r.getId(), x -> x.setImageError(note));
                     continue;
                 }
@@ -151,10 +152,11 @@ public class ScriptImageRunner {
             }
             if (r.getIdentityCode() != null) { // kiểm lại lúc chạy: ảnh gốc có thể vừa bị bỏ duyệt / tạo lại
                 ScriptReference base = references.findByProjectIdAndCode(r.getProjectId(), r.getIdentityCode()).orElse(null);
-                if (base != null && !baseReady(base)) {
+                if (base == null || !baseReady(base)) {
+                    String code = r.getIdentityCode();
                     update(refId, x -> {
                         x.setImageStatus(ImageStatus.PENDING);
-                        x.setImageError("Chờ ảnh gốc " + base.getCode() + " được tạo và duyệt (để giữ khuôn mặt)");
+                        x.setImageError("Chờ ảnh gốc " + code + " được tạo và duyệt (để giữ khuôn mặt)");
                     });
                     return;
                 }
@@ -465,6 +467,9 @@ public class ScriptImageRunner {
 
     /** Ảnh gốc đã duyệt và còn dùng được (file trên máy hoặc URL ModelArk còn hạn). */
     private boolean baseReady(ScriptReference base) {
+        // 07/12/2026: ảnh gốc đang tạo lại / chờ duyệt bản mới thì chưa sẵn sàng, dù còn file cũ (biến thể sẽ lấy mặt cũ, lệch mặt mới)
+        ImageStatus st = base.getImageStatus();
+        if (st == ImageStatus.PENDING || st == ImageStatus.GENERATING || st == ImageStatus.REVIEW) return false;
         return base.getFileId() != null && (identityFile(base.getProjectId(), base.getCode()) != null
                 || identityImage(base.getProjectId(), base.getCode()) != null);
     }

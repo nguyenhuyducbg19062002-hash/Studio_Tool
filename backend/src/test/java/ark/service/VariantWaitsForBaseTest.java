@@ -87,4 +87,30 @@ class VariantWaitsForBaseTest {
         assertEquals(ImageStatus.PENDING, after.getImageStatus());
         assertTrue(after.getImageError() != null && after.getImageError().startsWith("Chờ ảnh gốc CHAR-ZORA-1"), after.getImageError());
     }
+    /** 07/12/2026: mã gốc không có trong dự án → biến thể không được tạo (trước đây tạo luôn, không kèm mặt). */
+    @Test
+    void variantWithoutBaseInProjectIsNotGenerated() {
+        ScriptProject p = new ScriptProject();
+        p.setName("Test2");
+        p.setFolder("test2");
+        p.setModel("dreamina-seedance-2-0-mini-260615");
+        p.setResolution("720p");
+        p.setRatio("16:9");
+        Long pid = projects.save(p).getId();
+
+        ScriptReference variant = new ScriptReference();
+        variant.setProjectId(pid);
+        variant.setCode("CHAR-CALEB-2");
+        variant.setKind(ScriptReference.Kind.CHARACTER);
+        variant.setIdentityCode("CHAR-CALEB-1");
+        variant.setImagePrompt("variant");
+        variant.setImageStatus(ImageStatus.PENDING);
+        Long vid = references.save(variant).getId();
+
+        imageRunner.dispatch();
+
+        ScriptReference after = references.findById(vid).orElseThrow();
+        assertEquals(ImageStatus.PENDING, after.getImageStatus());
+        assertTrue(after.getImageError() != null && after.getImageError().startsWith("Không có ảnh gốc CHAR-CALEB-1"), after.getImageError());
+    }
 }
