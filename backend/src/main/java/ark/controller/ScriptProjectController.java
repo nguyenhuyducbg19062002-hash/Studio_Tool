@@ -221,7 +221,7 @@ public class ScriptProjectController {
 
     @GetMapping("/script-projects/{id}/references")
     public List<ScriptReferenceDto> references(@PathVariable Long id) {
-        service.project(id);
+        folders.syncImagesIfChanged(service.project(id)); // ảnh thêm / xoá trong thư mục → tự gán, khỏi bấm Quét lại
         return service.references(id);
     }
 

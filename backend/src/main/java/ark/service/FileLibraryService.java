@@ -229,7 +229,14 @@ public class FileLibraryService {
         if (!from.toAbsolutePath().normalize().equals(target.toAbsolutePath().normalize())) {
             Files.move(from, target, java.nio.file.StandardCopyOption.REPLACE_EXISTING);
         }
-        f.setPath(relative(target));
+        String rel = relative(target);
+        // Bản ghi khác còn giữ đường dẫn này (file cũ vừa bị ghi đè, hoặc thư mục dự án bị đổi tên / thay bộ giao mới nên
+        // bản ghi trỏ vào file không còn) → bỏ bản ghi cũ, nếu không trùng khoá đường dẫn và không duyệt được ảnh.
+        repository.findByPath(rel).filter(o -> !o.getId().equals(f.getId())).ifPresent(o -> {
+            repository.delete(o);
+            repository.flush();
+        });
+        f.setPath(rel);
         Long owner = ownerOf(f.getPath());
         if (owner != null) f.setProjectId(owner);
         return repository.save(f);

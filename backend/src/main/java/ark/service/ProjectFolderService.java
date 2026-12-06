@@ -177,6 +177,35 @@ public class ProjectFolderService {
         return out;
     }
 
+    private boolean pendingOnDisk(ark.entity.ScriptReference r) {
+        if (r.getPendingFileId() == null) return false;
+        ark.entity.GeneratedFile f = fileLibrary.existing(List.of(r.getPendingFileId())).stream().findFirst().orElse(null);
+        return f != null && Files.isRegularFile(fileLibrary.pathOf(f));
+    }
+
+    /** Lần quét ảnh gần nhất theo dự án: [giờ sửa thư mục ảnh tham chiếu, lúc quét] – để quét tự động khi thư mục đổi. */
+    private final Map<Long, long[]> lastImageSync = new java.util.concurrent.ConcurrentHashMap<>();
+
+    /**
+     * Quét tự động khi xem danh sách mã: thư mục ảnh tham chiếu có đổi (thêm / xoá / đổi tên ảnh) hoặc đã quá 60 giây
+     * → gán lại ảnh có sẵn trong thư mục, khỏi phải bấm "Quét lại". Lỗi chỉ ghi log.
+     */
+    public synchronized void syncImagesIfChanged(ScriptProject p) {
+        if (!p.isFolderProject()) return;
+        try {
+            Path dir = refDirOf(p);
+            long mt = Files.isDirectory(dir) ? Files.getLastModifiedTime(dir).toMillis() : -1;
+            long now = System.currentTimeMillis();
+            long[] last = lastImageSync.get(p.getId());
+            if (last != null && last[0] == mt && now - last[1] < 60_000) return;
+            lastImageSync.put(p.getId(), new long[] {mt, now});
+            int[] r = syncImages(p);
+            if (r[0] > 0 || r[1] > 0) log.info("Dự án {}: tự quét ảnh tham chiếu – gán {} mã, bỏ {} ảnh đã xoá", p.getId(), r[0], r[1]);
+        } catch (Exception e) {
+            log.warn("Tự quét ảnh tham chiếu dự án {} lỗi: {}", p.getId(), GlobalExceptionHandler.describe(e));
+        }
+    }
+
     /** @return [số mã được gán ảnh trong thư mục, số mã mà ảnh đã bị xoá khỏi máy → bỏ ảnh (thiếu ảnh)] */
     private int[] syncImages(ScriptProject p) throws IOException {
         Path dir = refDirOf(p);
@@ -185,6 +214,14 @@ public class ProjectFolderService {
         Path normDir = dir.toAbsolutePath().normalize();
         int n = 0, cleared = 0;
         for (ark.entity.ScriptReference r : references.findByProjectIdOrderByKindAscCodeAsc(p.getId())) {
+            // Chờ duyệt mà ảnh chờ duyệt không còn trên máy (thư mục dự án bị đổi tên / thay bộ giao mới) → bỏ trạng thái
+            // chờ duyệt để mã nhận ảnh có sẵn trong thư mục, không kẹt "Chờ duyệt" với ảnh hỏng
+            if (r.getImageStatus() == ark.entity.ScriptReference.ImageStatus.REVIEW && dirReadable && !pendingOnDisk(r)) {
+                r.setPendingFileId(null);
+                r.setImageStatus(ark.entity.ScriptReference.ImageStatus.NONE);
+                r.setImageError(null);
+                references.save(r);
+            }
             if (r.isAwaitingImage()) continue; // đang tạo / chờ duyệt ảnh AI
             Disk best = images.stream().filter(d -> AssetLibraryService.nameMatchesCode(d.path().getFileName().toString(), r.getCode()))
                     .max(java.util.Comparator.comparing(Disk::modified)).orElse(null);
