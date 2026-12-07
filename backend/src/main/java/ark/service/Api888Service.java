@@ -41,7 +41,25 @@ public class Api888Service {
      * (null = mọi giá trị từ min tới max); promptMax 0 = không rõ (để máy chủ kiểm tra).
      */
     public record Model(String id, String name, int min, int max, List<Integer> durations, String resolution,
-                        List<String> ratios, int maxImages, int promptMax, String imageField, String note) {}
+                        List<String> ratios, int maxImages, int promptMax, String imageField, String note,
+                        /** "2.0" | "2.5" | "" — dòng Seedance, cho nút lọc nhanh */ String family,
+                        /** LIVE = đang có trong bảng giá 888API · OFF = không còn trong bảng giá (gỡ / bảo trì) · "" = chưa lấy được bảng giá */ String status,
+                        /** chữ để tìm (tags + mô tả gốc của 888API) */ String search) {
+        public Model(String id, String name, int min, int max, List<Integer> durations, String resolution,
+                     List<String> ratios, int maxImages, int promptMax, String imageField, String note) {
+            this(id, name, min, max, durations, resolution, ratios, maxImages, promptMax, imageField, note, familyOf(id), "", "");
+        }
+
+        Model withLive(String status, String note, String search) {
+            return new Model(id, name, min, max, durations, resolution, ratios, maxImages, promptMax, imageField, note, family, status, search);
+        }
+    }
+
+    /** "seedance2.5-720p-mix", "sd-2.5-f2-480", "官转sd2.5Flash-条" → "2.5"; "seedance2.0-933" → "2.0". */
+    public static String familyOf(String id) {
+        java.util.regex.Matcher m = java.util.regex.Pattern.compile("(?i)(?:seedance|sd)[ _-]?(\\d\\.\\d)").matcher(id == null ? "" : id);
+        return m.find() ? m.group(1) : "";
+    }
 
     static final List<String> SIX = List.of("16:9", "9:16", "4:3", "3:4", "1:1", "21:9");
     static final List<String> THREE = List.of("16:9", "9:16", "1:1");
@@ -63,9 +81,91 @@ public class Api888Service {
 
     public static final String DEFAULT_MODEL = "seedance2.0-933-c5-fast";
 
-    /** Model trong danh sách, hoặc model tự nhập (giới hạn chung: 4–15s, 6 tỉ lệ, 9 ảnh, trường images). */
+    // ---------- danh sách model trực tiếp từ bảng giá 888API ----------
+
+    /** bảng giá đã ghép (lưu tạm 10 phút); rỗng = chưa lấy được → dùng MODELS */
+    private static volatile List<Model> live = List.of();
+    private static volatile Instant liveAt = Instant.EPOCH;
+
+    /**
+     * Danh sách model video cho ô chọn: model đang có trong bảng giá công khai 888API (không cần key) trước, rồi các model
+     * cũ trong MODELS không còn trong bảng giá (đánh dấu OFF, để dự án cũ vẫn thấy model của mình). Model đã có trong MODELS
+     * giữ đúng giới hạn đã kiểm (thời lượng, trường ảnh, số ký tự prompt); model mới lấy giới hạn từ specs của bảng giá.
+     * Lỗi mạng: dùng bản cũ, chưa có bản nào thì trả MODELS.
+     */
+    public List<Model> models(boolean fresh) {
+        if (!fresh && !live.isEmpty() && liveAt.isAfter(Instant.now().minus(Duration.ofMinutes(10)))) return live;
+        try {
+            List<Model> list = mergeLive(new Api888Client(config.api888BaseUrl(), "").pricing());
+            if (!list.isEmpty()) {
+                live = list;
+                liveAt = Instant.now();
+            }
+        } catch (Exception e) {
+            log.warn("888API: không lấy được bảng giá – {}", e.getMessage());
+        }
+        return live.isEmpty() ? MODELS : live;
+    }
+
+    /** Bảng giá /api/pricing → danh sách model video (đang bán trước, model cũ đã gỡ sau). */
+    public static List<Model> mergeLive(Map<String, Object> pricing) {
+        Map<String, Model> known = new LinkedHashMap<>();
+        for (Model m : MODELS) known.put(m.id(), m);
+        List<Model> on = new ArrayList<>();
+        java.util.Set<String> seen = new java.util.HashSet<>();
+        for (Object o : Json.list(pricing, "data")) {
+            String id = Json.str(o, "model_name");
+            Object specs = Json.path(o, "specs");
+            if (id == null || id.isBlank() || !"video".equals(Json.str(specs, "type")) || !seen.add(id)) continue;
+            String desc = Json.str(o, "description");
+            String search = ((Json.str(o, "tags") == null ? "" : Json.str(o, "tags")) + " " + (desc == null ? "" : desc)).trim();
+            String note = liveNote(o, desc);
+            Model k = known.get(id);
+            on.add(k != null ? k.withLive("LIVE", note, search) : fromSpecs(id, specs, note, search));
+        }
+        if (on.isEmpty()) return List.of();
+        List<Model> out = new ArrayList<>(on);
+        for (Model k : MODELS) if (!seen.contains(k.id())) out.add(k.withLive("OFF", "không còn trong bảng giá 888API (gỡ / bảo trì) · " + k.note(), ""));
+        return out;
+    }
+
+    /** Model mới (chưa có trong MODELS): giới hạn lấy từ specs. */
+    static Model fromSpecs(String id, Object specs, String note, String search) {
+        List<Integer> secs = new ArrayList<>();
+        for (Object d : Json.list(specs, "durations")) if (d instanceof Number n) secs.add(n.intValue());
+        java.util.Collections.sort(secs);
+        int min = secs.isEmpty() ? 4 : secs.get(0), max = secs.isEmpty() ? 15 : secs.get(secs.size() - 1);
+        boolean range = secs.isEmpty() || secs.size() == max - min + 1;
+        List<String> res = new ArrayList<>();
+        for (Object r : Json.list(specs, "resolutions")) if (r != null) res.add(r.toString().toLowerCase(java.util.Locale.ROOT));
+        String resolution = res.contains("720p") ? "720p" : res.isEmpty() ? "720p" : res.get(0);
+        List<String> ratios = new ArrayList<>();
+        for (Object r : Json.list(specs, "ratios")) if (r != null) ratios.add(r.toString());
+        Object mi = Json.path(specs, "max_images"), mp = Json.path(specs, "max_prompt");
+        return new Model(id, id, min, max, range ? null : List.copyOf(secs), resolution, ratios.isEmpty() ? SIX : List.copyOf(ratios),
+                mi instanceof Number n ? n.intValue() : 9, mp instanceof Number n ? n.intValue() : 0, "images", note,
+                familyOf(id), "LIVE", search);
+    }
+
+    /** "0.24 元/秒 · mặt người gốc" | "4.5 元/条 · chỉ 3D, không nhận người thật" */
+    static String liveNote(Object o, String desc) {
+        String d = desc == null ? "" : desc;
+        Object price = Json.path(o, "model_price");
+        List<String> parts = new ArrayList<>();
+        if (price instanceof Number p) {
+            String v = java.math.BigDecimal.valueOf(p.doubleValue()).stripTrailingZeros().toPlainString();
+            parts.add(v + (d.contains("元/秒") ? " 元/秒" : " 元/条"));
+        }
+        if ("native".equals(Json.str(Json.path(o, "specs"), "face_support")) || d.contains("不卡脸") || d.contains("原生人脸")) parts.add("mặt người gốc");
+        if (d.contains("不支持真人")) parts.add("chỉ 3D, không nhận người thật");
+        return String.join(" · ", parts);
+    }
+
+    /** Model trong danh sách (bảng giá trực tiếp, rồi MODELS), hoặc model tự nhập (giới hạn chung: 4–15s, 6 tỉ lệ, 9 ảnh, trường images). */
     public static Model model(String id) {
         String m = id == null || id.isBlank() ? DEFAULT_MODEL : id.trim();
+        java.util.Optional<Model> l = live.stream().filter(x -> x.id().equals(m)).findFirst();
+        if (l.isPresent()) return l.get();
         return MODELS.stream().filter(x -> x.id().equals(m)).findFirst()
                 .orElse(new Model(m, m, 4, 15, null, "720p", SIX, 9, 0, "images", "model tự nhập"));
     }

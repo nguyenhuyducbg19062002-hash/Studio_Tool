@@ -96,14 +96,39 @@ const botsdModelName = (id) => BOTSD_MODELS.find((m) => m.id === id)?.name || id
 // Nguồn thứ ba: 888API (888api.xin) – danh sách model lấy từ backend (giới hạn thời lượng / tỉ lệ / số ảnh)
 const api888Models = ref([])
 const api888Model = computed(() => api888Models.value.find((m) => m.id === settings.api888Model))
-async function loadApi888Models() {
-  if (api888Models.value.length) return
+const api888Loading = ref(false)
+async function loadApi888Models(fresh = false) {
+  if (api888Models.value.length && !fresh) return
+  api888Loading.value = true
   try {
-    api888Models.value = await api.get('/settings/api888/models', { silent: true })
+    api888Models.value = await api.get('/settings/api888/models' + (fresh ? '?fresh=true' : ''), { silent: true })
   } catch {
-    api888Models.value = []
+    if (!fresh) api888Models.value = []
+  } finally {
+    api888Loading.value = false
   }
 }
+// Tìm model 888API: "2.5", "seedance 2.5", "sedance 2.5", "cedancer 2.5", "sd2.5" → chỉ dòng Seedance 2.5; chữ còn lại (720p, mix, flash…) phải có trong mã / ghi chú / mô tả
+const api888Query = ref('')
+const api888Family = ref('') // nút lọc nhanh: '' | '2.0' | '2.5'
+const SEEDANCE_WORD = /(?:s|c)e{1,2}dancer?|\bsd\b/g
+const api888Text = (m) => [m.id, m.name, m.note, m.search].join(' ').toLowerCase().replace(SEEDANCE_WORD, 'sd').replace(/[\s_-]+/g, '')
+function api888Match(m, query) {
+  let q = (query || '').toLowerCase().trim()
+  if (!q) return true
+  const seedanceWord = new RegExp(SEEDANCE_WORD.source).test(q)
+  q = q.replace(SEEDANCE_WORD, ' ')
+  const v = q.match(/(\d)\s*[.,]\s*(\d)/)
+  if (v) {
+    if (m.family !== `${v[1]}.${v[2]}`) return false
+    q = q.replace(v[0], ' ')
+  } else if (seedanceWord && !m.family) return false
+  const text = api888Text(m)
+  return q.split(/\s+/).filter(Boolean).every((t) => text.includes(t.replace(/[_-]+/g, '')))
+}
+const api888Filtered = computed(() => api888Models.value.filter((m) =>
+  (!api888Family.value || m.family === api888Family.value) && api888Match(m, api888Query.value)))
+const api888LiveCount = computed(() => api888Models.value.filter((m) => m.status === 'LIVE').length)
 watch(() => settings.provider, (p) => p === 'API888' && loadApi888Models(), { immediate: true })
 // Nguồn thứ tư: boyesir.com – model + giá lấy trực tiếp từ bảng giá của boyesir
 const boyesirModels = ref([])
@@ -1277,11 +1302,21 @@ function downloadZip(what) {
                     <div class="pt-1.5 text-sm">{{ api888Model?.resolution || '720p' }} <span class="hint">(cố định theo model)</span></div>
                   </div>
                   <div class="sm:col-span-3">
-                    <label class="field-label">Model 888API</label>
+                    <div class="flex flex-wrap items-center gap-2 mb-1">
+                      <label class="field-label !mb-0">Model 888API</label>
+                      <el-radio-group v-model="api888Family" size="small">
+                        <el-radio-button value="">Tất cả</el-radio-button>
+                        <el-radio-button value="2.0">Seedance 2.0</el-radio-button>
+                        <el-radio-button value="2.5">Seedance 2.5</el-radio-button>
+                      </el-radio-group>
+                      <el-button size="small" text :loading="api888Loading" @click="loadApi888Models(true)">Làm mới danh sách</el-button>
+                      <span class="hint">{{ api888LiveCount ? api888LiveCount + ' model đang bán (bảng giá 888API)' : 'chưa lấy được bảng giá – đang dùng danh sách có sẵn' }}</span>
+                    </div>
                     <el-select v-model="settings.api888Model" class="w-full" filterable allow-create default-first-option
-                      placeholder="Chọn hoặc gõ mã model">
-                      <el-option v-for="m in api888Models" :key="m.id" :label="m.id" :value="m.id">
-                        <span>{{ m.id }}</span>
+                      :filter-method="(q) => (api888Query = q)" @visible-change="(v) => v || (api888Query = '')"
+                      placeholder="Chọn hoặc gõ để tìm: 2.5, seedance 2.5 720p, mix, flash…">
+                      <el-option v-for="m in api888Filtered" :key="m.id" :label="m.id" :value="m.id">
+                        <span :class="m.status === 'OFF' ? 'line-through opacity-60' : ''">{{ m.id }}</span>
                         <span class="hint ml-2">{{ m.durations ? m.durations.join('/') : m.min + '–' + m.max }}s · {{ m.resolution }} · ≤{{ m.maxImages }} ảnh · {{ m.note }}</span>
                         <span class="ml-2 text-xs font-medium text-emerald-600">{{ fitLabel('API888', m.id) }}</span>
                       </el-option>

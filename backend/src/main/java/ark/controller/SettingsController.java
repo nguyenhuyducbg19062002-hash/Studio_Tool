@@ -82,8 +82,9 @@ public class SettingsController {
     }
 
     @GetMapping("/api888/models")
-    public java.util.List<ark.service.Api888Service.Model> api888Models() {
-        return ark.service.Api888Service.MODELS;
+    public java.util.List<ark.service.Api888Service.Model> api888Models(
+            @org.springframework.web.bind.annotation.RequestParam(defaultValue = "false") boolean fresh) {
+        return api888.models(fresh); // bảng giá trực tiếp 888API (không cần key), lưu tạm 10 phút
     }
 
     /** Lưu API key boyesir {key} (để trống / còn dạng che = giữ key cũ); trả về kết quả kiểm tra key. */

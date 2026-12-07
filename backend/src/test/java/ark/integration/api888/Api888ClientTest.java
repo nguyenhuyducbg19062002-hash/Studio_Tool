@@ -112,6 +112,48 @@ class Api888ClientTest {
         assertEquals("custom-x", Api888Service.model("custom-x").id());
     }
 
+    @Test
+    void livePricingMergesWithKnownModels() {
+        String json = "{\"data\":["
+                + "{\"model_name\":\"seedance2.5-720p-mix\",\"description\":\"720P，5–30 秒，0.24 元/秒。\",\"tags\":\"seedance2.5,video,720p\",\"model_price\":0.24,"
+                + "\"specs\":{\"type\":\"video\",\"durations\":[5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,29,30],\"resolutions\":[\"720p\"],\"ratios\":[\"16:9\",\"9:16\"],\"max_images\":30}},"
+                + "{\"model_name\":\"seedance2.0-933-c5-fast\",\"description\":\"x\",\"model_price\":2.8,\"specs\":{\"type\":\"video\",\"face_support\":\"native\",\"durations\":[4,5]}},"
+                + "{\"model_name\":\"gpt-image-2.5\",\"model_price\":0.05,\"specs\":{\"type\":\"image\"}},"
+                + "{\"model_name\":\"MF-seedance-2.5-1080p\",\"description\":\"不支持真人素材。仅支持 30 秒\",\"model_price\":4.5,\"specs\":{\"type\":\"video\",\"durations\":[30],\"resolutions\":[\"1080P\"]}}"
+                + "]}";
+        @SuppressWarnings("unchecked")
+        java.util.Map<String, Object> pricing = (java.util.Map<String, Object>) ark.integration.byteplus.Json.parse(json);
+        java.util.List<Api888Service.Model> list = Api888Service.mergeLive(pricing);
+        Api888Service.Model mix = list.get(0);
+        assertEquals("seedance2.5-720p-mix", mix.id());
+        assertEquals("2.5", mix.family());
+        assertEquals("LIVE", mix.status());
+        assertEquals(5, mix.min());
+        assertEquals(30, mix.max());
+        assertEquals(null, mix.durations());
+        assertEquals(30, mix.maxImages());
+        assertTrue(mix.note().startsWith("0.24 元/秒"));
+        // model đã kiểm giữ giới hạn cũ (4–15s, 8000 ký tự), chỉ đổi ghi chú / trạng thái
+        Api888Service.Model c5 = list.get(1);
+        assertEquals(15, c5.max());
+        assertEquals(8000, c5.promptMax());
+        assertEquals("2.0", c5.family());
+        assertTrue(c5.note().contains("mặt người gốc"));
+        // ảnh không vào danh sách video; model 3D ghi rõ
+        assertFalse(list.stream().anyMatch(m -> m.id().startsWith("gpt-image")));
+        Api888Service.Model mf = list.get(2);
+        assertEquals(30, mf.min());
+        assertEquals(30, mf.max());
+        assertEquals(30, Api888Service.seconds(mf, 8));
+        assertEquals("1080p", mf.resolution());
+        assertTrue(mf.note().contains("chỉ 3D"));
+        // model cũ không còn trong bảng giá → OFF, ở cuối
+        assertTrue(list.stream().anyMatch(m -> m.id().equals("sd2.5-720p-full") && "OFF".equals(m.status())));
+        assertEquals("2.5", Api888Service.familyOf("sd-2.5-f2-480"));
+        assertEquals("2.5", Api888Service.familyOf("官转sd2.5Flash-条"));
+        assertEquals("", Api888Service.familyOf("veo-3"));
+    }
+
     private static void send(HttpExchange ex, int status, String body) throws IOException {
         byte[] b = body.getBytes(StandardCharsets.UTF_8);
         ex.sendResponseHeaders(status, b.length == 0 ? -1 : b.length);

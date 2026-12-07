@@ -75,6 +75,13 @@ public final class Api888Client {
         return get("/v1/models", Duration.ofSeconds(30));
     }
 
+    /** Bảng giá công khai (không cần key): {data:[{model_name, description, specs:{type, durations, resolutions, ratios, max_images…}, tags, model_price}]} – model đang bảo trì không có trong bảng. */
+    public Map<String, Object> pricing() throws IOException, InterruptedException {
+        HttpRequest.Builder b = HttpRequest.newBuilder(URI.create(baseUrl + "/api/pricing")).header("Accept", "application/json");
+        if (key != null && !key.isBlank()) b = auth(b);
+        return handle(http.send(b.timeout(Duration.ofSeconds(30)).GET().build(), HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8)));
+    }
+
     /**
      * Tải video đã xong vào target (ghi file tạm rồi đổi tên). url = link trong phản hồi task (null → /v1/videos/{id}/content).
      * Theo tối đa 5 redirect; sang máy chủ khác thì bỏ key.
