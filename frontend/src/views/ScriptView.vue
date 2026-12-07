@@ -110,10 +110,29 @@ async function loadApi888Models(fresh = false) {
 }
 // Tìm model 888API: "2.5", "seedance 2.5", "sedance 2.5", "cedancer 2.5", "sd2.5" → chỉ dòng Seedance 2.5; chữ còn lại (720p, mix, flash…) phải có trong mã / ghi chú / mô tả
 const api888Query = ref('')
-const api888Family = ref('') // nút lọc nhanh: '' | '2.0' | '2.5' | 'minimax' | 'wan'
-/** model thuộc nút lọc: Seedance theo dòng 2.0/2.5, MiniMax (H3) / Wan theo mã + tags của bảng giá */
-const api888InFamily = (m, f) => !f || (f === 'minimax' ? /minimax|(^|[^a-z])h3/i.test(`${m.id} ${m.search || ''}`)
-  : f === 'wan' ? /wan/i.test(m.id) : m.family === f)
+const api888Family = ref('') // nút lọc nhanh theo dòng model
+const api888Res = ref('') // nút lọc nhanh theo độ phân giải
+/** các nút dòng model: Seedance theo family 2.0/2.5, còn lại dò theo mã + tags bảng giá */
+const API888_FAMILIES = [
+  { value: '2.0', label: 'Seedance 2.0' },
+  { value: '2.5', label: 'Seedance 2.5' },
+  { value: 'minimax', label: 'MiniMax', re: /minimax|(^|[^a-z])h3/i },
+  { value: 'wan', label: 'Wan', re: /wan|(^|[^a-z])w3/i },
+  { value: 'sora', label: 'Sora', re: /sora/i },
+  { value: 'veo', label: 'Veo', re: /veo/i },
+  { value: 'kling', label: 'Kling', re: /kling/i },
+]
+const API888_RES = ['480p', '720p', '768p', '1080p', '2k', '4k']
+const api888InFamily = (m, f) => {
+  if (!f) return true
+  const fam = API888_FAMILIES.find((x) => x.value === f)
+  return fam?.re ? fam.re.test(`${m.id} ${m.search || ''}`) : m.family === f
+}
+const api888InRes = (m, r) => !r || new RegExp(`(^|[^0-9a-z])${r}`, 'i').test(`${m.id} ${m.resolution || ''} ${m.search || ''}`)
+/** chỉ hiện nút có model trong danh sách hiện tại */
+const api888FamilyButtons = computed(() => API888_FAMILIES.filter((f) => api888Models.value.some((m) => api888InFamily(m, f.value))))
+const api888ResButtons = computed(() => API888_RES.filter((r) => api888Models.value.some((m) => api888InFamily(m, api888Family.value) && api888InRes(m, r))))
+watch(api888Family, () => { if (api888Res.value && !api888ResButtons.value.includes(api888Res.value)) api888Res.value = '' })
 const SEEDANCE_WORD = /(?:s|c)e{1,2}dancer?|\bsd\b/g
 const api888Text = (m) => [m.id, m.name, m.note, m.search].join(' ').toLowerCase().replace(SEEDANCE_WORD, 'sd').replace(/[\s_-]+/g, '')
 function api888Match(m, query) {
@@ -130,7 +149,7 @@ function api888Match(m, query) {
   return q.split(/\s+/).filter(Boolean).every((t) => text.includes(t.replace(/[_-]+/g, '')))
 }
 const api888Filtered = computed(() => api888Models.value.filter((m) =>
-  api888InFamily(m, api888Family.value) && api888Match(m, api888Query.value)))
+  api888InFamily(m, api888Family.value) && api888InRes(m, api888Res.value) && api888Match(m, api888Query.value)))
 const api888LiveCount = computed(() => api888Models.value.filter((m) => m.status === 'LIVE').length)
 watch(() => settings.provider, (p) => p === 'API888' && loadApi888Models(), { immediate: true })
 // Nguồn thứ tư: boyesir.com – model + giá lấy trực tiếp từ bảng giá của boyesir
@@ -1309,10 +1328,11 @@ function downloadZip(what) {
                       <label class="field-label !mb-0">Model 888API</label>
                       <el-radio-group v-model="api888Family" size="small">
                         <el-radio-button value="">Tất cả</el-radio-button>
-                        <el-radio-button value="2.0">Seedance 2.0</el-radio-button>
-                        <el-radio-button value="2.5">Seedance 2.5</el-radio-button>
-                        <el-radio-button value="minimax">MiniMax</el-radio-button>
-                        <el-radio-button value="wan">Wan</el-radio-button>
+                        <el-radio-button v-for="f in api888FamilyButtons" :key="f.value" :value="f.value">{{ f.label }}</el-radio-button>
+                      </el-radio-group>
+                      <el-radio-group v-if="api888ResButtons.length > 1" v-model="api888Res" size="small">
+                        <el-radio-button value="">Mọi độ phân giải</el-radio-button>
+                        <el-radio-button v-for="r in api888ResButtons" :key="r" :value="r">{{ r.toUpperCase().replace('P', 'p') }}</el-radio-button>
                       </el-radio-group>
                       <el-button size="small" text :loading="api888Loading" @click="loadApi888Models(true)">Làm mới danh sách</el-button>
                       <span class="hint">{{ api888LiveCount ? api888LiveCount + ' model đang bán (bảng giá 888API)' : 'chưa lấy được bảng giá – đang dùng danh sách có sẵn' }}</span>
