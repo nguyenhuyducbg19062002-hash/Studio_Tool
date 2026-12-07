@@ -81,11 +81,94 @@ public class Api888Service {
 
     public static final String DEFAULT_MODEL = "seedance2.0-933-c5-fast";
 
+    // ---------- model ảnh 888API (tạo ảnh tham chiếu) ----------
+
+    /** Mã model ảnh 888API trong ô "Tạo ảnh tham chiếu" của dự án: "888:" + model_name (phân biệt với Seedream của BytePlus). */
+    public static final String IMAGE_PREFIX = "888:";
+
+    /** Model ảnh 888API cho ảnh tham chiếu (bảng giá 888api.xin 07/12/2026). maxRefs = số ảnh tham chiếu tối đa. */
+    public static final List<ark.integration.byteplus.Models.ImageModel> IMAGE_MODELS = List.of(
+            img("gpt-image-2", "888API · GPT Image 2 (ChatGPT) – 0.05 元/ảnh", List.of("2K", "4K"), "2K", 14),
+            img("gpt-image-2-1k", "888API · GPT Image 2 1K (ChatGPT) – 0.04 元/ảnh", List.of("1K"), "1K", 14),
+            img("gpt-image-2.6", "888API · GPT Image 2.6 (ChatGPT) – 0.036 元/ảnh", List.of("1K"), "1K", 10),
+            img("gpt-image-2.6-4k", "888API · GPT Image 2.6 4K (ChatGPT) – 0.096 元/ảnh", List.of("4K"), "4K", 10),
+            img("gpt-image-2.5-4k", "888API · GPT Image 2.5 4K (ChatGPT) – 0.09 元/ảnh", List.of("4K"), "4K", 10),
+            img("seedream-5.5", "888API · Seedream 5.5 – 0.08 元/ảnh", List.of("2K"), "2K", 10),
+            img("gemini-3-pro-image-preview", "888API · Gemini 3 Pro Image – 0.12 元/ảnh", List.of("1K", "2K", "4K"), "2K", 10),
+            img("gemini-3.1-flash-image-preview", "888API · Gemini 3.1 Flash Image – 0.10 元/ảnh", List.of("1K", "2K", "4K"), "2K", 10));
+
+    private static ark.integration.byteplus.Models.ImageModel img(String id, String name, List<String> sizes, String def, int maxRefs) {
+        return new ark.integration.byteplus.Models.ImageModel(IMAGE_PREFIX + id, name, sizes, def, false, maxRefs, false);
+    }
+
+    public static boolean isImageModel(String id) {
+        return id != null && id.startsWith(IMAGE_PREFIX);
+    }
+
+    /** Kích thước WxH model nhận theo tỉ lệ + mức (specs.sizes của bảng giá; không có thì bảng dự phòng 16:9, cuối cùng null = để máy chủ chọn). */
+    public String imageSize(String modelId, String ratio, String level) {
+        String id = modelId.startsWith(IMAGE_PREFIX) ? modelId.substring(IMAGE_PREFIX.length()) : modelId;
+        try {
+            models(false); // nạp / làm mới bảng giá (lưu tạm 10 phút)
+        } catch (Exception ignored) {
+            // dùng bảng dự phòng
+        }
+        return sizeFrom(livePricing, id, ratio, level);
+    }
+
+    static String sizeFrom(Map<String, Object> pricing, String id, String ratio, String level) {
+        Object specs = null;
+        for (Object o : Json.list(pricing, "data")) if (id.equals(Json.str(o, "model_name"))) specs = Json.path(o, "specs");
+        Object byRatio = Json.path(Json.path(specs, "sizes"), ratio);
+        if (byRatio instanceof Map<?, ?> m && !m.isEmpty()) {
+            Object v = m.get(level);
+            if (v == null) v = m.values().iterator().next();
+            return v.toString();
+        }
+        if (!"16:9".equals(ratio)) return null;
+        return switch (id + "|" + level) {
+            case "gpt-image-2|2K" -> "2048x1152";
+            case "gpt-image-2-1k|1K" -> "1536x864";
+            case "gpt-image-2.6|1K" -> "1672x941";
+            case "seedream-5.5|2K" -> "2560x1440";
+            default -> level.equals("4K") ? "3840x2160" : null;
+        };
+    }
+
+    /**
+     * Tạo một ảnh bằng model ảnh 888API, lưu vào target. Có ảnh tham chiếu → /v1/images/edits (gửi file trên máy),
+     * không có → /v1/images/generations. Gọi đồng bộ, không tự gửi lại khi lỗi (tạo ảnh tính tiền).
+     */
+    public void makeImage(String modelId, String prompt, String ratio, String level, List<Path> refs, Path target,
+                          Consumer<String> say) throws IOException, InterruptedException {
+        String id = modelId.startsWith(IMAGE_PREFIX) ? modelId.substring(IMAGE_PREFIX.length()) : modelId;
+        String size = imageSize(modelId, ratio, level);
+        Api888Client c = client();
+        say.accept("888API " + id + (size == null ? "" : " " + size) + (refs.isEmpty() ? "" : " · " + refs.size() + " ảnh tham chiếu")
+                + " – đang tạo ảnh (có thể mất vài phút)…");
+        Map<String, Object> res;
+        if (refs.isEmpty()) {
+            Map<String, Object> body = new LinkedHashMap<>();
+            body.put("model", id);
+            body.put("prompt", prompt);
+            body.put("n", 1);
+            if (size != null) body.put("size", size);
+            body.put("response_format", "url");
+            res = c.generateImage(body);
+        } else {
+            res = c.editImage(id, prompt, size, refs);
+        }
+        say.accept("888API đã tạo xong – đang tải ảnh về…");
+        c.saveImage(res, target);
+    }
+
     // ---------- danh sách model trực tiếp từ bảng giá 888API ----------
 
     /** bảng giá đã ghép (lưu tạm 10 phút); rỗng = chưa lấy được → dùng MODELS */
     private static volatile List<Model> live = List.of();
     private static volatile Instant liveAt = Instant.EPOCH;
+    /** bảng giá gốc lần lấy gần nhất (kích thước ảnh theo tỉ lệ cho model ảnh) */
+    private static volatile Map<String, Object> livePricing = Map.of();
 
     /**
      * Danh sách model video cho ô chọn: model đang có trong bảng giá công khai 888API (không cần key) trước, rồi các model
@@ -96,8 +179,10 @@ public class Api888Service {
     public List<Model> models(boolean fresh) {
         if (!fresh && !live.isEmpty() && liveAt.isAfter(Instant.now().minus(Duration.ofMinutes(10)))) return live;
         try {
-            List<Model> list = mergeLive(new Api888Client(config.api888BaseUrl(), "").pricing());
+            Map<String, Object> pricing = new Api888Client(config.api888BaseUrl(), "").pricing();
+            List<Model> list = mergeLive(pricing);
             if (!list.isEmpty()) {
+                livePricing = pricing;
                 live = list;
                 liveAt = Instant.now();
             }

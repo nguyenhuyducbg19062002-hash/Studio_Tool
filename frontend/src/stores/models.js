@@ -6,6 +6,8 @@ export const useModelsStore = defineStore('models', {
   state: () => ({ data: null, loading: false, error: null }),
   getters: {
     image: (s) => s.data?.image || [],
+    /** ô Tạo ảnh tham chiếu của dự án kịch bản: Seedream (BytePlus) + model ảnh 888API (mã "888:…") */
+    scriptImage: (s) => s.data?.scriptImage || s.data?.image || [],
     video: (s) => s.data?.video || [],
     text: (s) => s.data?.text || [],
     videoModes: (s) => s.data?.videoModes || [],

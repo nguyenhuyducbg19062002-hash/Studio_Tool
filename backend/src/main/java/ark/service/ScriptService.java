@@ -185,7 +185,13 @@ public class ScriptService {
         if ("FOLDER".equals(p.getRefSaveMode()) && p.getRefSaveDir() == null) {
             throw new IllegalArgumentException("Chọn “Thư mục riêng” thì phải nhập đường dẫn thư mục");
         }
-        if (req.getImageModel() != null) p.setImageModel(Models.image(req.getImageModel()).id());
+        if (req.getImageModel() != null) {
+            String im0 = req.getImageModel();
+            if (Api888Service.isImageModel(im0)) {
+                if (Api888Service.IMAGE_MODELS.stream().noneMatch(x -> x.id().equals(im0))) throw new IllegalArgumentException("Model ảnh 888API không rõ: " + im0);
+                p.setImageModel(im0);
+            } else p.setImageModel(Models.image(im0).id());
+        }
         if (req.getPromptModel() != null) p.setPromptModel(Models.text(req.getPromptModel()).id());
         Models.ImageModel im = ScriptImageRunner.model(p);
         String size = req.getImageSize() != null ? req.getImageSize() : p.getImageSize();

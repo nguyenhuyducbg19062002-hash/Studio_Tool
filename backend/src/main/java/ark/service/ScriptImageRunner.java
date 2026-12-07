@@ -68,6 +68,7 @@ public class ScriptImageRunner {
     private final FileLibraryService fileLibrary;
     private final ScriptRunner videoRunner;
     private final ark.service.veo.VeoImageMaker veoImages;
+    private final Api888Service api888;
 
     private final ExecutorService pool = Executors.newCachedThreadPool(); // giới hạn bằng "song song" của dự án
     /** refId → projectId đang tạo trong tiến trình này. */
@@ -89,6 +90,7 @@ public class ScriptImageRunner {
     public static Models.ImageModel model(ScriptProject p) {
         String id = p.getImageModel() == null ? DEFAULT_IMAGE_MODEL : p.getImageModel();
         for (Models.ImageModel m : Models.IMAGE) if (m.id().equals(id)) return m;
+        for (Models.ImageModel m : Api888Service.IMAGE_MODELS) if (m.id().equals(id)) return m;
         return Models.image(DEFAULT_IMAGE_MODEL);
     }
 
@@ -165,6 +167,10 @@ public class ScriptImageRunner {
             }
             if (project.isVeo()) { // dự án Veo: ảnh tham chiếu tạo bằng Banana trên Google Flow
                 makeWithFlow(r, project, say);
+                return;
+            }
+            if (Api888Service.isImageModel(model(project).id())) { // model ảnh 888API (GPT Image / Gemini / Seedream 5.5)
+                makeWith888(r, project, say);
                 return;
             }
             ImageGenerator.Params p = new ImageGenerator.Params();
@@ -250,8 +256,55 @@ public class ScriptImageRunner {
         }
         Path target = unique(pendingDir(project), r.getCode() + "_" + java.time.LocalDateTime.now().format(STAMP), "jpg");
         veoImages.make(project, prompt, refs, target, say);
-        GeneratedFile f = fileLibrary.recordFor(project.getId(), new SavedOutput(target, null),
-                ark.service.veo.VeoImageMaker.modelLabel(project), r.getImagePrompt(), null);
+        toReview(r, project, target, ark.service.veo.VeoImageMaker.modelLabel(project), say);
+    }
+
+    /** Tạo ảnh tham chiếu bằng model ảnh 888API (gửi file ảnh gốc / ảnh mặt trên máy) rồi đưa vào mục chờ duyệt. */
+    private void makeWith888(ScriptReference r, ScriptProject project, Consumer<String> say) throws Exception {
+        Models.ImageModel m = model(project);
+        List<Path> refs = new ArrayList<>();
+        String prompt = r.getImagePrompt();
+        if (r.getIdentityCode() != null) {
+            Path base = identityFile(r.getProjectId(), r.getIdentityCode());
+            if (base != null) {
+                refs.add(base);
+                prompt = withNote(prompt, OUTFIT_NOTE, true);
+            } else say.accept("Ảnh gốc " + r.getIdentityCode() + " chưa có – tạo không kèm tham chiếu khuôn mặt");
+        } else {
+            Path face = faceFile(r);
+            if (face != null) {
+                refs.add(face);
+                prompt = withNote(prompt, FACE_NOTE, false);
+            }
+        }
+        String level = project.getImageSize() != null && m.sizes().contains(project.getImageSize()) ? project.getImageSize() : m.defaultSize();
+        // ảnh tham chiếu (bảng nhân vật / bối cảnh) luôn ngang 16:9 như bố cục trong prompt ảnh
+        Path target = unique(pendingDir(project), r.getCode() + "_" + java.time.LocalDateTime.now().format(STAMP), "png");
+        api888.makeImage(m.id(), prompt, "16:9", level, refs, target, say);
+        String real = imageExt(target); // 888API có thể trả JPEG / WebP dù đặt tên .png
+        if (!"png".equals(real)) {
+            Path fixed = unique(target.getParent(), target.getFileName().toString().replaceAll("\\.png$", ""), real);
+            Files.move(target, fixed, StandardCopyOption.REPLACE_EXISTING);
+            target = fixed;
+        }
+        toReview(r, project, target, m.id(), say);
+    }
+
+    /** Đuôi theo nội dung file: png / jpg / webp (không rõ thì png). */
+    static String imageExt(Path p) throws IOException {
+        byte[] h = new byte[12];
+        try (java.io.InputStream in = Files.newInputStream(p)) {
+            int n = in.readNBytes(h, 0, 12);
+            if (n >= 3 && (h[0] & 0xff) == 0xFF && (h[1] & 0xff) == 0xD8 && (h[2] & 0xff) == 0xFF) return "jpg";
+            if (n >= 12 && h[0] == 'R' && h[1] == 'I' && h[2] == 'F' && h[3] == 'F' && h[8] == 'W' && h[9] == 'E' && h[10] == 'B' && h[11] == 'P') return "webp";
+        }
+        return "png";
+    }
+
+    /** Ảnh vừa tạo → ghi vào thư viện, gán làm ảnh chờ duyệt của mã (xoá ảnh chờ duyệt cũ), dự án bật tự duyệt thì duyệt luôn. */
+    private void toReview(ScriptReference r, ScriptProject project, Path target, String modelLabel, Consumer<String> say) {
+        Long refId = r.getId();
+        GeneratedFile f = fileLibrary.recordFor(project.getId(), new SavedOutput(target, null), modelLabel, r.getImagePrompt(), null);
         Long oldPending = r.getPendingFileId();
         update(refId, x -> {
             x.setPendingFileId(f.getId());
@@ -550,6 +603,21 @@ public class ScriptImageRunner {
                 return;
             }
             fail(refId, msg + (code.contains("sensitive") || code.contains("risk") ? " → sửa prompt rồi tạo lại" : ""));
+            return;
+        }
+        if (e instanceof ark.integration.api888.Api888Exception ae) {
+            if (ae.status() == 429) { // gửi quá nhanh: chưa tạo ảnh → chờ rồi tự tạo lại, không tính lần thử
+                long wait = ae.retryAfterSeconds() != null ? Math.max(10, ae.retryAfterSeconds()) : COOLDOWN_SECONDS;
+                if (project != null) cooldown.put(project.getId(), Instant.now().plusSeconds(wait));
+                update(refId, x -> {
+                    x.setImageStatus(ImageStatus.PENDING);
+                    x.setImageError("888API báo gửi quá nhanh (429) – chờ " + wait + "s rồi tạo lại");
+                });
+                return;
+            }
+            // Tạo ảnh 888API tính tiền và có thể đã tạo dù báo lỗi (5xx / hết giờ) → không tự gửi lại, để người dùng bấm Tạo lại
+            fail(refId, "888API: " + ae.getMessage() + (ae.status() == 401 || ae.status() == 402 || ae.status() == 403
+                    ? " – kiểm tra key / số dư ở Cài đặt › 888API" : ae.status() >= 500 ? " – có thể đã tạo, kiểm tra lịch sử 888API rồi bấm Tạo lại" : ""));
             return;
         }
         if (e instanceof IllegalArgumentException || e instanceof IllegalStateException) {

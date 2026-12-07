@@ -35,6 +35,10 @@ public class GenerationController {
         Map<String, Object> m = new LinkedHashMap<>();
         m.put("video", Models.VIDEO);
         m.put("image", Models.IMAGE);
+        // ô "Tạo ảnh tham chiếu" của dự án kịch bản: Seedream (BytePlus) + model ảnh 888API (GPT Image, Gemini, Seedream 5.5)
+        List<Object> scriptImage = new ArrayList<>(Models.IMAGE);
+        scriptImage.addAll(ark.service.Api888Service.IMAGE_MODELS);
+        m.put("scriptImage", scriptImage);
         m.put("text", Models.TEXT);
         m.put("videoModes", modes);
         m.put("ratios", Models.RATIOS);

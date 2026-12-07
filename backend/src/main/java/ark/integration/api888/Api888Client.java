@@ -54,6 +54,81 @@ public final class Api888Client {
         return handle(http.send(req, HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8)));
     }
 
+    /**
+     * Tạo ảnh từ chữ (đồng bộ): POST /v1/images/generations {model, prompt, n, size, response_format:"url"} → {data:[{url}|{b64_json}]}.
+     * Tài liệu: ảnh 4K có thể mất lâu (chờ tối đa 40 phút); hết giờ / đứt kết nối không chứng minh là chưa tạo → không tự gửi lại.
+     */
+    public Map<String, Object> generateImage(Map<String, Object> body) throws IOException, InterruptedException {
+        HttpRequest req = auth(HttpRequest.newBuilder(URI.create(baseUrl + "/v1/images/generations")))
+                .timeout(Duration.ofMinutes(40))
+                .header("Content-Type", "application/json; charset=utf-8")
+                .POST(HttpRequest.BodyPublishers.ofString(Json.write(body), StandardCharsets.UTF_8))
+                .build();
+        return handle(http.send(req, HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8)));
+    }
+
+    /**
+     * Tạo ảnh theo ảnh tham chiếu (đồng bộ): POST /v1/images/edits multipart – model, prompt, size, n, response_format và file
+     * ảnh trên máy (1 ảnh: trường "image", nhiều ảnh: lặp "image[]"). Không cần link công khai.
+     */
+    public Map<String, Object> editImage(String model, String prompt, String size, java.util.List<Path> images)
+            throws IOException, InterruptedException {
+        String boundary = "----ark888" + java.util.UUID.randomUUID().toString().replace("-", "");
+        java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();
+        java.util.function.BiConsumer<String, String> field = (k, v) -> out.writeBytes(("--" + boundary
+                + "\r\nContent-Disposition: form-data; name=\"" + k + "\"\r\n\r\n" + v + "\r\n").getBytes(StandardCharsets.UTF_8));
+        field.accept("model", model);
+        field.accept("prompt", prompt);
+        if (size != null && !size.isBlank()) field.accept("size", size);
+        field.accept("n", "1");
+        field.accept("response_format", "url");
+        String name = images.size() == 1 ? "image" : "image[]";
+        for (Path p : images) {
+            String file = p.getFileName().toString().replaceAll("[^A-Za-z0-9._-]", "_");
+            String mime = file.toLowerCase(java.util.Locale.ROOT).endsWith(".png") ? "image/png"
+                    : file.toLowerCase(java.util.Locale.ROOT).endsWith(".webp") ? "image/webp" : "image/jpeg";
+            out.writeBytes(("--" + boundary + "\r\nContent-Disposition: form-data; name=\"" + name + "\"; filename=\"" + file
+                    + "\"\r\nContent-Type: " + mime + "\r\n\r\n").getBytes(StandardCharsets.UTF_8));
+            out.writeBytes(Files.readAllBytes(p));
+            out.writeBytes("\r\n".getBytes(StandardCharsets.UTF_8));
+        }
+        out.writeBytes(("--" + boundary + "--\r\n").getBytes(StandardCharsets.UTF_8));
+        HttpRequest req = auth(HttpRequest.newBuilder(URI.create(baseUrl + "/v1/images/edits")))
+                .timeout(Duration.ofMinutes(40))
+                .header("Content-Type", "multipart/form-data; boundary=" + boundary)
+                .POST(HttpRequest.BodyPublishers.ofByteArray(out.toByteArray()))
+                .build();
+        return handle(http.send(req, HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8)));
+    }
+
+    /**
+     * Lưu ảnh đầu tiên của phản hồi tạo ảnh vào target: data[0].b64_json (giải mã) hoặc data[0].url (tải về; khác máy chủ thì
+     * không kèm key). Tải lỗi được thử lại tối đa 3 lần (chỉ tải lại, không tạo lại ảnh).
+     */
+    public void saveImage(Map<String, Object> result, Path target) throws IOException, InterruptedException {
+        Object first = Json.list(result, "data").isEmpty() ? null : Json.list(result, "data").get(0);
+        String b64 = Json.str(first, "b64_json");
+        String url = Json.str(first, "url");
+        Files.createDirectories(target.getParent());
+        if (b64 != null && !b64.isBlank()) {
+            String data = b64.contains(",") && b64.startsWith("data:") ? b64.substring(b64.indexOf(',') + 1) : b64;
+            Files.write(target, java.util.Base64.getMimeDecoder().decode(data));
+            return;
+        }
+        if (url == null || url.isBlank()) throw new IOException("888API không trả ảnh (thiếu data[0].url / b64_json): " + cut(Json.write(result)));
+        IOException last = null;
+        for (long w : new long[] {0, 3000, 8000}) {
+            if (w > 0) Thread.sleep(w);
+            try {
+                download(null, url, target);
+                return;
+            } catch (IOException e) {
+                last = e;
+            }
+        }
+        throw last;
+    }
+
     /** Mã task trong phản hồi tạo: id, một số phản hồi dùng task_id. */
     public static String taskId(Map<String, Object> created) {
         String id = Json.str(created, "id");

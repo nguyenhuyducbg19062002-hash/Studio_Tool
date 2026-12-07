@@ -110,7 +110,10 @@ async function loadApi888Models(fresh = false) {
 }
 // Tìm model 888API: "2.5", "seedance 2.5", "sedance 2.5", "cedancer 2.5", "sd2.5" → chỉ dòng Seedance 2.5; chữ còn lại (720p, mix, flash…) phải có trong mã / ghi chú / mô tả
 const api888Query = ref('')
-const api888Family = ref('') // nút lọc nhanh: '' | '2.0' | '2.5'
+const api888Family = ref('') // nút lọc nhanh: '' | '2.0' | '2.5' | 'minimax' | 'wan'
+/** model thuộc nút lọc: Seedance theo dòng 2.0/2.5, MiniMax (H3) / Wan theo mã + tags của bảng giá */
+const api888InFamily = (m, f) => !f || (f === 'minimax' ? /minimax|(^|[^a-z])h3/i.test(`${m.id} ${m.search || ''}`)
+  : f === 'wan' ? /wan/i.test(m.id) : m.family === f)
 const SEEDANCE_WORD = /(?:s|c)e{1,2}dancer?|\bsd\b/g
 const api888Text = (m) => [m.id, m.name, m.note, m.search].join(' ').toLowerCase().replace(SEEDANCE_WORD, 'sd').replace(/[\s_-]+/g, '')
 function api888Match(m, query) {
@@ -127,7 +130,7 @@ function api888Match(m, query) {
   return q.split(/\s+/).filter(Boolean).every((t) => text.includes(t.replace(/[_-]+/g, '')))
 }
 const api888Filtered = computed(() => api888Models.value.filter((m) =>
-  (!api888Family.value || m.family === api888Family.value) && api888Match(m, api888Query.value)))
+  api888InFamily(m, api888Family.value) && api888Match(m, api888Query.value)))
 const api888LiveCount = computed(() => api888Models.value.filter((m) => m.status === 'LIVE').length)
 watch(() => settings.provider, (p) => p === 'API888' && loadApi888Models(), { immediate: true })
 // Nguồn thứ tư: boyesir.com – model + giá lấy trực tiếp từ bảng giá của boyesir
@@ -170,7 +173,7 @@ const imageMaker = computed(() => {
   const p = project.value
   if (!p) return { model: '', source: '' }
   if (p.engine === 'VEO') return { model: FLOW_IMAGE_MODELS.find((m) => m.id === p.veoImageModel)?.name || p.veoImageModel || 'Banana 2.1', source: 'Google Flow' }
-  return { model: models.image.find((m) => m.id === p.imageModel)?.name || p.imageModel, source: 'BytePlus' }
+  return { model: models.scriptImage.find((m) => m.id === p.imageModel)?.name || p.imageModel, source: String(p.imageModel || '').startsWith('888:') ? '888API' : 'BytePlus' }
 })
 /** Model viết prompt ảnh (đã lưu) – luôn là model ngôn ngữ của BytePlus. */
 const promptWriterName = computed(() => models.text.find((m) => m.id === project.value?.promptModel)?.name || project.value?.promptModel || '')
@@ -411,7 +414,7 @@ const api888HostNote = computed(() => {
   }
   return 'Ảnh tải lên Litterbox (link công khai, tự xoá sau 72 giờ); Litterbox lỗi thì tự chuyển sang pomf2.lain.la / uguu.se (link ~3 giờ).'
 })
-const imageModel = computed(() => models.image.find((m) => m.id === settings.imageModel))
+const imageModel = computed(() => models.scriptImage.find((m) => m.id === settings.imageModel))
 const IMAGE_STATUS = {
   PENDING: { status: 'queued', label: 'Chờ tạo ảnh' },
   GENERATING: { status: 'running', label: 'Đang tạo ảnh' },
@@ -1308,6 +1311,8 @@ function downloadZip(what) {
                         <el-radio-button value="">Tất cả</el-radio-button>
                         <el-radio-button value="2.0">Seedance 2.0</el-radio-button>
                         <el-radio-button value="2.5">Seedance 2.5</el-radio-button>
+                        <el-radio-button value="minimax">MiniMax</el-radio-button>
+                        <el-radio-button value="wan">Wan</el-radio-button>
                       </el-radio-group>
                       <el-button size="small" text :loading="api888Loading" @click="loadApi888Models(true)">Làm mới danh sách</el-button>
                       <span class="hint">{{ api888LiveCount ? api888LiveCount + ' model đang bán (bảng giá 888API)' : 'chưa lấy được bảng giá – đang dùng danh sách có sẵn' }}</span>
@@ -1403,9 +1408,14 @@ function downloadZip(what) {
               <!-- Ảnh tham chiếu của dự án Seedance: Seedream (API key BytePlus) -->
               <div v-if="settings.engine !== 'VEO'" class="mt-4 grid gap-4 sm:grid-cols-3 lg:grid-cols-6">
                 <div class="sm:col-span-2">
-                  <label class="field-label">Tạo ảnh tham chiếu – Seedream (BytePlus)</label>
+                  <label class="field-label">Tạo ảnh tham chiếu – Seedream (BytePlus) hoặc 888API (GPT Image / Gemini)</label>
                   <el-select v-model="settings.imageModel" class="w-full">
-                    <el-option v-for="m in models.image" :key="m.id" :label="m.name" :value="m.id" />
+                    <el-option-group label="BytePlus (API key BytePlus)">
+                      <el-option v-for="m in models.scriptImage.filter((x) => !x.id.startsWith('888:'))" :key="m.id" :label="m.name" :value="m.id" />
+                    </el-option-group>
+                    <el-option-group label="888API (API key 888API – ChatGPT / Gemini / Seedream 5.5)">
+                      <el-option v-for="m in models.scriptImage.filter((x) => x.id.startsWith('888:'))" :key="m.id" :label="m.name" :value="m.id" />
+                    </el-option-group>
                   </el-select>
                 </div>
                 <div>
