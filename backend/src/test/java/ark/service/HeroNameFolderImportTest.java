@@ -138,6 +138,27 @@ class HeroNameFolderImportTest {
         assertTrue(byCode.get("PROP-BLUE-SCARF").getImagePrompt().contains("blue cotton scarf"));
     }
 
+    /** IDEA 40 (10/12/2026): cột mã tên "Clip ID" thay cho "Segment ID" – trước đây app báo "Không thấy file Excel danh sách cảnh". */
+    @Test
+    void opensClipIdHeader() throws Exception {
+        Path root = Files.createTempDirectory("Idea 40 ");
+        try (XSSFWorkbook wb = new XSSFWorkbook(); OutputStream out = Files.newOutputStream(root.resolve("all-video-prompts.xlsx"))) {
+            Sheet s = wb.createSheet("seedance");
+            row(s, 0, "STT", "Clip ID", "Thời lượng", "ID reference", "Prompt Seedance");
+            row(s, 1, "1", "EP01-S1-A", "21", "@Image 1 = CHAR-MARCUS\n@Image 2 = PROP-MUSTANG@hood-open",
+                    "1. @Image 1 is Marcus Reed beside @Image 2.");
+            row(s, 2, "2", "EP01-S1-B", "19", "@Image 1 = CHAR-MARCUS@tech", "2. @Image 1 is Marcus Reed.");
+            wb.write(out);
+        }
+        ProjectFolderService.OpenResult r = folders.open(root.toString(), null);
+        List<ScriptClip> cs = clips.findByProjectIdOrderBySeq(r.project().id());
+        assertEquals(List.of("EP01-S1-A", "EP01-S1-B"), cs.stream().map(ScriptClip::getCode).toList());
+        assertEquals("CHAR-MARCUS,PROP-MUSTANG@hood-open", cs.get(0).getRefCodes());
+        assertEquals(21, cs.get(0).getDuration());
+        assertEquals("Tập 1 · Cảnh 1", cs.get(0).getSceneTitle());
+        assertTrue(cs.get(0).getPrompt().startsWith("@Image 1 is Marcus Reed"));
+    }
+
     @Test
     void sceneFromSegmentId() {
         assertEquals("Tập 1 · Cảnh 1", ScriptImportService.sceneOf("EP01-S1-A"));

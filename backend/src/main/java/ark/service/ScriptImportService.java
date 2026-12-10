@@ -556,8 +556,8 @@ public class ScriptImportService {
                               List<String> warnings) {
         int header = headerWith(s, fmt, eval, ScriptImportService::isSegmentHeader);
         Map<String, Integer> col = headers(s.getRow(header), fmt, eval);
-        // Mã clip: cột "Segment ID" (EP01-S1-A, bộ hero-name) nếu có, không thì "STT segment" (1 → 001)
-        Integer cCode = find(col, "SEGMENT ID") != null ? find(col, "SEGMENT ID") : findContains(col, "STT");
+        // Mã clip: cột "Segment ID" / "Clip ID" (EP01-S1-A, bộ hero-name) nếu có, không thì "STT segment" (1 → 001)
+        Integer cCode = clipIdColumn(col) != null ? clipIdColumn(col) : findContains(col, "STT");
         Integer cPrompt = findContains(col, "PROMPT"), cRefs = findContains(col, "REFERENCE IDS", "ID REFERENCE");
         Integer cDur = findContains(col, "THỜI LƯỢNG", "DURATION"), cVi = findContains(col, "TÓM TẮT"), cNote = findContains(col, "CHÚ THÍCH");
         if (cCode == null || cPrompt == null) {
@@ -743,11 +743,17 @@ public class ScriptImportService {
 
     /**
      * Sheet danh sách cảnh: bộ "KET QUA" (STT segment | Reference IDs) hoặc bộ hero-name (sheet "seedance":
-     * STT | Segment ID | Thời lượng | ID reference | Prompt Seedance).
+     * STT | Segment ID | Thời lượng | ID reference | Prompt Seedance). Cột mã có thể tên "Clip ID" (IDEA 40, 10/12/2026).
      */
     static boolean isSegmentHeader(Map<String, Integer> h) {
         return h.containsKey("REFERENCE IDS") || h.containsKey("STT SEGMENT")
-                || (h.containsKey("SEGMENT ID") && h.keySet().stream().anyMatch(k -> k.contains("ID REFERENCE") || k.contains("REFERENCE ID")));
+                || (clipIdColumn(h) != null && h.keySet().stream().anyMatch(k -> k.contains("ID REFERENCE") || k.contains("REFERENCE ID")));
+    }
+
+    /** Cột mã clip của bộ hero-name: "Segment ID" hoặc "Clip ID" (cùng nghĩa); null nếu không có. */
+    static Integer clipIdColumn(Map<String, Integer> h) {
+        Integer c = h.get("SEGMENT ID");
+        return c != null ? c : h.get("CLIP ID");
     }
 
     private static Integer find(Map<String, Integer> col, String exact) {

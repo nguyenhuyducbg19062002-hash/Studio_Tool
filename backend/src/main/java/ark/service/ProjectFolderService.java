@@ -387,7 +387,7 @@ public class ProjectFolderService {
 
         List<String> problems = new ArrayList<>();
         if (scenes.isEmpty()) {
-            problems.add("Không thấy file Excel danh sách cảnh (cần cột “STT segment” + “Reference IDs”, hoặc “Segment ID” + “ID reference”, hoặc sheet KỊCH BẢN)");
+            problems.add("Không thấy file Excel danh sách cảnh (cần cột “STT segment” + “Reference IDs”, hoặc “Segment ID” / “Clip ID” + “ID reference”, hoặc sheet KỊCH BẢN)");
         } else if (sceneFile == null) {
             problems.add("Có " + scenes.size() + " file Excel danh sách cảnh – chọn file dùng cho dự án");
         }
