@@ -177,9 +177,13 @@ const providerRaw = computed(() => settings.provider === 'BOTSD' || settings.pro
 // ---------- tính năng theo nguồn video (theo tài liệu từng API) ----------
 /** Có API key BytePlus: cần cho tạo ảnh AI (Seedream), AI viết prompt, phân tích chặn – dù chọn nguồn video nào. */
 const hasBytePlusKey = computed(() => !!appSettings.settings?.apiKeySet)
-/** Tạo ảnh tham chiếu được: dự án Veo dùng Google Flow (không cần key BytePlus), Seedance cần key BytePlus. */
-const canMakeImages = computed(() => project.value?.engine === 'VEO' || hasBytePlusKey.value)
+/** Model ảnh của dự án là 888API (GPT Image / Gemini / Seedream 5.5) – tạo ảnh bằng key 888API, không cần BytePlus. */
+const image888 = computed(() => String(project.value?.imageModel || '').startsWith('888:'))
+/** Tạo ảnh tham chiếu được: Veo dùng Google Flow, model ảnh 888API dùng key 888API, còn lại (Seedream) cần key BytePlus. */
+const canMakeImages = computed(() => project.value?.engine === 'VEO'
+  || (image888.value ? !!appSettings.settings?.api888KeySet : hasBytePlusKey.value))
 const NEED_KEY = 'Cần API key BytePlus (Cài đặt) – tạo ảnh AI / AI viết prompt luôn chạy bằng BytePlus'
+const NEED_IMG_KEY = computed(() => image888.value ? 'Cần API key 888API (Cài đặt › 888API) để tạo ảnh bằng model 888API' : NEED_KEY)
 /** Nguồn đã lưu của dự án (tab Clip / Ảnh tham chiếu); form cấu hình dùng settings.provider. */
 const prov = computed(() => project.value?.provider || 'BYTEPLUS')
 const isBytePlus = computed(() => prov.value === 'BYTEPLUS')
@@ -1778,10 +1782,10 @@ function downloadZip(what) {
               <span class="hint">Đổi model ở <b>Cấu hình chạy</b> › Chung.</span>
             </div>
             <div class="mb-4 flex flex-wrap items-center gap-3">
-              <el-button type="primary" :disabled="!canMakeImages || !project.refsMissing" :title="canMakeImages ? '' : NEED_KEY" :loading="busy === 'gen'" @click="generateRefs()">
+              <el-button type="primary" :disabled="!canMakeImages || !project.refsMissing" :title="canMakeImages ? '' : NEED_IMG_KEY" :loading="busy === 'gen'" @click="generateRefs()">
                 <el-icon><MagicStick /></el-icon>&nbsp;Tạo ảnh còn thiếu bằng {{ imageMaker.model }} ({{ project.refsMissing }})
               </el-button>
-              <el-button v-if="failedRefs.length" type="danger" plain :disabled="!canMakeImages" :title="canMakeImages ? 'Đưa lại mọi mã đang Lỗi vào hàng đợi tạo ảnh: ' + failedRefs.join(', ') : NEED_KEY" :loading="busy === 'gen' + failedRefs[0]" @click="generateRefs(failedRefs, true)">
+              <el-button v-if="failedRefs.length" type="danger" plain :disabled="!canMakeImages" :title="canMakeImages ? 'Đưa lại mọi mã đang Lỗi vào hàng đợi tạo ảnh: ' + failedRefs.join(', ') : NEED_IMG_KEY" :loading="busy === 'gen' + failedRefs[0]" @click="generateRefs(failedRefs, true)">
                 <el-icon><RefreshRight /></el-icon>&nbsp;Tạo lại ảnh lỗi ({{ failedRefs.length }})
               </el-button>
               <el-button v-if="aiTargets.length || busy === 'aiAll'" type="primary" plain :disabled="!hasBytePlusKey" :title="hasBytePlusKey ? '' : NEED_KEY" :loading="busy === 'aiAll'" @click="aiWriteAll">
@@ -1905,7 +1909,7 @@ function downloadZip(what) {
                     <div v-if="r.imageError" class="line-clamp-2 text-[11px]" :class="r.imageStatus === 'FAILED' ? 'text-rose-600' : 'text-slate-500'" :title="r.imageError">{{ r.imageError }}</div>
                     <div v-if="r.imageStatus === 'REVIEW'" class="flex flex-wrap gap-1 rounded-lg bg-indigo-50 p-2 dark:bg-indigo-500/10">
                       <el-button size="small" type="success" :loading="busy === 'approve' + r.code" @click="approveRef(r)"><el-icon><Select /></el-icon>&nbsp;Duyệt</el-button>
-                      <el-button size="small" type="primary" plain :disabled="!canMakeImages" :title="canMakeImages ? '' : NEED_KEY" :loading="busy === 'gen' + r.code" @click="generateRefs([r.code], true)"><el-icon><RefreshRight /></el-icon>&nbsp;Tạo lại</el-button>
+                      <el-button size="small" type="primary" plain :disabled="!canMakeImages" :title="canMakeImages ? '' : NEED_IMG_KEY" :loading="busy === 'gen' + r.code" @click="generateRefs([r.code], true)"><el-icon><RefreshRight /></el-icon>&nbsp;Tạo lại</el-button>
                       <el-button size="small" text type="danger" :loading="busy === 'reject' + r.code" @click="rejectRef(r)">Bỏ ảnh mới</el-button>
                     </div>
                     <div class="flex flex-wrap gap-1 pt-2">
@@ -1913,7 +1917,7 @@ function downloadZip(what) {
                         <el-button size="small" :loading="busy === 'ref' + r.code"><el-icon><Upload /></el-icon>&nbsp;Tải lên</el-button>
                       </el-upload>
                       <el-button size="small" @click="pickerFor = r.code"><el-icon><Files /></el-icon>&nbsp;Thư viện</el-button>
-                      <el-button v-if="r.imageStatus !== 'REVIEW'" size="small" type="primary" plain :disabled="!canMakeImages || r.imageStatus === 'PENDING' || r.imageStatus === 'GENERATING'" :title="canMakeImages ? '' : NEED_KEY" :loading="busy === 'gen' + r.code" @click="generateRefs([r.code], true)">
+                      <el-button v-if="r.imageStatus !== 'REVIEW'" size="small" type="primary" plain :disabled="!canMakeImages || r.imageStatus === 'PENDING' || r.imageStatus === 'GENERATING'" :title="canMakeImages ? '' : NEED_IMG_KEY" :loading="busy === 'gen' + r.code" @click="generateRefs([r.code], true)">
                         <el-icon><MagicStick /></el-icon>&nbsp;{{ r.file ? 'Tạo lại AI' : 'Tạo AI' }}
                       </el-button>
                       <el-button size="small" text @click="openPrompt(r)">Prompt</el-button>
@@ -1944,7 +1948,7 @@ function downloadZip(what) {
         <el-button class="float-left" :disabled="!hasBytePlusKey" :title="hasBytePlusKey ? '' : NEED_KEY" :loading="busy === 'aiDraft'" @click="aiDraft"><el-icon><EditPen /></el-icon>&nbsp;AI viết lại (Language)</el-button>
         <el-button @click="promptFor = null">Huỷ</el-button>
         <el-button :loading="busy === 'prompt'" :disabled="!promptDraft.trim()" @click="savePrompt(false)">Lưu</el-button>
-        <el-button type="primary" :loading="busy === 'prompt'" :disabled="!promptDraft.trim() || !canMakeImages" :title="canMakeImages ? '' : NEED_KEY" @click="savePrompt(true)">Lưu &amp; tạo ảnh</el-button>
+        <el-button type="primary" :loading="busy === 'prompt'" :disabled="!promptDraft.trim() || !canMakeImages" :title="canMakeImages ? '' : NEED_IMG_KEY" @click="savePrompt(true)">Lưu &amp; tạo ảnh</el-button>
       </template>
     </el-dialog>
 

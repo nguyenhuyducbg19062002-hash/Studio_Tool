@@ -667,8 +667,12 @@ public class ScriptService {
             if (veoPool.candidates(proj.getVeoAccounts(), ark.service.veo.VeoModels.model(ark.service.veo.VeoModels.DEFAULT_MODEL)).isEmpty()) {
                 throw new IllegalStateException("Dự án Veo tạo ảnh tham chiếu bằng Google Flow – chưa có tài khoản Google dùng được (trang Veo)");
             }
+        } else if (Api888Service.isImageModel(ScriptImageRunner.model(proj).id())) {
+            // model ảnh 888API (GPT Image / Gemini / Seedream 5.5): cần key 888API + nơi để ảnh, KHÔNG cần key BytePlus
+            String why = api888.notReady();
+            if (why != null) throw new IllegalStateException(why);
         } else if (config.apiKey().isEmpty()) {
-            throw new IllegalStateException("Chưa có API key – nhập trong trang Cài đặt trước");
+            throw new IllegalStateException("Chưa có API key BytePlus – nhập trong trang Cài đặt trước (hoặc chọn model ảnh 888API trong Cấu hình dự án)");
         }
         Set<String> used = clips.findByProjectIdOrderBySeq(id).stream().flatMap(c -> c.refList().stream()).collect(Collectors.toSet());
         Set<String> wanted = codes == null || codes.isEmpty() ? null : Set.copyOf(codes);
