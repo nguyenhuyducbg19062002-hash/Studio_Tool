@@ -40,8 +40,8 @@ public class ScriptClip {
     @Column(nullable = false)
     private Long projectId;
 
-    /** Mã clip trong kịch bản: 001, 002, 019A… */
-    @Column(nullable = false, length = 20)
+    /** Mã clip trong kịch bản: 001, 002, 019A… hoặc mã ghép nhiều cảnh như "EP03-S4-B+EP03-S5-A+EP04-S1-A". */
+    @Column(nullable = false, length = 200)
     private String code;
 
     /** Thứ tự trong file Excel. */

@@ -9,7 +9,7 @@ param([switch]$NoInstall)
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
 $appName = 'Studio Tool'
-$version = '2.1.3'   # tăng khi phát hành bản mới (tên file Setup + mục gỡ cài đặt)
+$version = '2.1.4'   # tăng khi phát hành bản mới (tên file Setup + mục gỡ cài đặt)
 
 function Step($msg) { Write-Host "`n==> $msg" -ForegroundColor Cyan }
 

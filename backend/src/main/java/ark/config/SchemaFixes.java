@@ -28,6 +28,21 @@ public class SchemaFixes {
     @EventListener(ApplicationReadyEvent.class)
     public void dropStaleEnumChecks() {
         dropCheck("SCRIPT_REFERENCE", "IMAGE_STATUS", "REVIEW");
+        widenVarchar("SCRIPT_CLIP", "CODE", 200);
+    }
+
+    /** ddl-auto=update không nới độ dài cột đã có (vd mã clip ghép nhiều cảnh dài hơn 20 ký tự cũ). */
+    private void widenVarchar(String table, String column, int length) {
+        try {
+            List<Integer> cur = jdbc.queryForList(
+                    "select CHARACTER_MAXIMUM_LENGTH from INFORMATION_SCHEMA.COLUMNS where TABLE_NAME = ? and COLUMN_NAME = ?",
+                    Integer.class, table, column);
+            if (cur.isEmpty() || cur.get(0) == null || cur.get(0) >= length) return;
+            jdbc.execute("alter table " + table + " alter column " + column + " set data type varchar(" + length + ")");
+            log.info("Widened {}.{} from {} to {}", table, column, cur.get(0), length);
+        } catch (Exception e) {
+            log.warn("Cannot widen {}.{}: {}", table, column, e.getMessage());
+        }
     }
 
     private void dropCheck(String table, String column, String requiredValue) {
