@@ -25,6 +25,7 @@ import lombok.extern.slf4j.Slf4j;
  */
 @Slf4j
 @Service
+@org.springframework.context.annotation.DependsOn("appChromeCleaner") // huỷ bean này trước AppChromeCleaner (đóng driver rồi mới dọn Chrome)
 public class FlowCaptchaService {
     public static final String SITE_KEY = "6LdsFiUsAAAAAIjVDZcuLhaHiDn5nnHVXVRQGeMV";
     public static final String ACTION_VIDEO = "VIDEO_GENERATION";

@@ -577,8 +577,16 @@ public class ScriptImageRunner {
     }
 
 
+    /** Xoá số lần "Google chặn tạm" liền nhau của mã (người dùng bấm Tạo lại). */
+    public void resetBusy(Long refId) {
+        if (refId != null) busyCount.remove(refId);
+    }
+
     private void handleError(Long refId, ScriptProject project, Exception e) {
         String msg = GlobalExceptionHandler.describe(e);
+        boolean busy = e instanceof ark.integration.flow.FlowException bfe && bfe.kind() == ark.integration.flow.FlowErrors.Kind.BUSY;
+        // chuỗi "chặn tạm liền nhau" đứt khi gặp lỗi khác (trừ bị ngắt) → lần chặn sau đếm lại từ 1
+        if (!busy && !(e instanceof InterruptedException)) busyCount.remove(refId);
         log.warn("Reference image {} error: {}", refId, msg);
         int max = project == null ? 3 : project.getMaxAttempts();
         if (e instanceof InterruptedException) {

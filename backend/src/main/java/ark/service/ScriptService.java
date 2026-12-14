@@ -687,6 +687,7 @@ public class ScriptService {
             r.setImageStatus(ScriptReference.ImageStatus.PENDING);
             r.setImageAttempt(0);
             r.setImageError(null);
+            imageRunner.resetBusy(r.getId()); // bấm Tạo lại = bắt đầu lại từ đầu, không mang số lần "Google chặn tạm" cũ
             references.save(r);
             n++;
         }

@@ -90,9 +90,10 @@ public final class DesktopLauncher {
             "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\{08F58D08-5DB7-463C-B73D-B965950AC1CC}_is1";
 
     /**
-     * Bản này được mở từ một thư mục KHÁC thư mục cài chính thức (lối tắt / ghim taskbar cũ, bản sao chép tay…) → mở bản đã cài
-     * (luôn là bản cập nhật gần nhất) rồi thoát. Trước đây cài bản mới vào %LOCALAPPDATA% nhưng lối tắt cũ vẫn chạy bản ở D:\…
-     * nên "cập nhật xong vẫn là bản cũ".
+     * Bản này được mở từ một thư mục KHÁC thư mục cài chính thức (lối tắt / ghim taskbar cũ, bản sao chép tay…) mà bản đã cài
+     * KHÔNG cũ hơn bản này → mở bản đã cài rồi thoát. Trước đây cài bản mới vào %LOCALAPPDATA% nhưng lối tắt cũ vẫn chạy bản ở D:\…
+     * nên "cập nhật xong vẫn là bản cũ". Bản này mới hơn bản đã cài (giải nén zip bản mới rồi "Chạy thử", thư mục build-desktop…)
+     * → chạy chính bản này, không mở bản cài cũ.
      * @return true nếu đã chuyển sang bản cài chính thức (bản này cần thoát)
      */
     static boolean redirectToInstalledCopy(String[] args) {
@@ -106,6 +107,7 @@ public final class DesktopLauncher {
         Path javaw = installed.resolve("runtime").resolve("bin").resolve("javaw.exe");
         Path jar = installed.resolve("app").resolve("studio-tool-backend.jar");
         if (!Files.isRegularFile(javaw) || !Files.isRegularFile(jar)) return false;
+        if (!installedIsAtLeastThis(jar)) return false;
         List<String> cmd = new ArrayList<>(List.of(javaw.toString(), "-Dark.desktop=true", "-Dfile.encoding=UTF-8", "-Xmx2g",
                 "-Dark.noRedirect=true", "-jar", jar.toString()));
         cmd.addAll(List.of(args));
@@ -115,6 +117,31 @@ public final class DesktopLauncher {
         } catch (IOException e) {
             return false; // không mở được bản cài → vẫn chạy bản này
         }
+    }
+
+    /** Bản đã cài (đọc build-info trong jar) không cũ hơn bản đang chạy. Không đọc được → coi như cũ (chạy bản này). */
+    static boolean installedIsAtLeastThis(Path installedJar) {
+        java.util.Properties p = new java.util.Properties();
+        try (java.util.zip.ZipFile z = new java.util.zip.ZipFile(installedJar.toFile())) {
+            java.util.zip.ZipEntry e = z.getEntry("META-INF/build-info.properties");
+            if (e == null) e = z.getEntry("BOOT-INF/classes/META-INF/build-info.properties");
+            if (e == null) return false;
+            try (java.io.InputStream in = z.getInputStream(e)) {
+                p.load(in);
+            }
+        } catch (IOException e) {
+            return false;
+        }
+        return notOlder(p.getProperty("build.version"), p.getProperty("build.time"), AppVersion.version(),
+                java.util.Objects.toString(AppVersion.buildTime(), ""));
+    }
+
+    /** Bản (version a, build lúc ta) không cũ hơn bản (b, tb)? Cùng số phiên bản thì so thời điểm build (ISO-8601). */
+    static boolean notOlder(String a, String ta, String b, String tb) {
+        if (a == null) return false;
+        if (ark.service.UpdateService.isNewer(b, a)) return false;
+        if (ark.service.UpdateService.isNewer(a, b)) return true;
+        return ta != null && ta.compareTo(tb == null ? "" : tb) >= 0;
     }
 
     /** Thư mục cài chính thức (mục gỡ cài đặt của Setup.exe / install-desktop.ps1), null nếu chưa cài. */

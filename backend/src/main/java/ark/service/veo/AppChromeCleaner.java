@@ -3,10 +3,8 @@ package ark.service.veo;
 import java.nio.file.Path;
 
 import org.springframework.beans.factory.annotation.Value;
-import org.springframework.boot.context.event.ApplicationReadyEvent;
+import org.springframework.boot.context.event.ApplicationStartedEvent;
 import org.springframework.context.event.EventListener;
-import org.springframework.core.Ordered;
-import org.springframework.core.annotation.Order;
 import org.springframework.stereotype.Component;
 
 import jakarta.annotation.PreDestroy;
@@ -16,13 +14,14 @@ import lombok.extern.slf4j.Slf4j;
  * Tắt app thì tắt mọi Chrome do app mở (Chrome captcha, Chrome đăng nhập, Chrome "Mở Chrome" của tài khoản) – nhận ra
  * bằng thư mục hồ sơ nằm trong thư mục Veo của app, Chrome riêng của người dùng không bị đụng tới.
  * <ul>
- * <li>Lúc thoát: đóng hết (sau khi các dịch vụ đã tự đóng Chrome của mình).</li>
- * <li>Lúc mở app: dọn Chrome sót lại khi lần trước app bị tắt ngang (crash / tắt tiến trình).</li>
+ * <li>Lúc thoát: đóng hết, sau khi các dịch vụ đã tự đóng Chrome của mình – FlowCaptchaService / VeoLoginService có
+ * {@code @DependsOn("appChromeCleaner")} nên Spring huỷ chúng TRƯỚC bean này (@Order không quyết định thứ tự huỷ).</li>
+ * <li>Lúc mở app: dọn Chrome sót lại khi lần trước app bị tắt ngang (crash / tắt tiến trình) – ở ApplicationStartedEvent, luôn
+ * chạy trước mọi listener ApplicationReadyEvent (ScriptRunner.recover… có thể mở Chrome captcha ngay).</li>
  * </ul>
  */
 @Slf4j
 @Component
-@Order(Ordered.HIGHEST_PRECEDENCE) // tạo trước → huỷ sau cùng, sau FlowCaptchaService / VeoLoginService
 public class AppChromeCleaner {
     private final Path veoDir;
 
@@ -34,7 +33,7 @@ public class AppChromeCleaner {
         this.veoDir = Path.of(veoDir);
     }
 
-    @EventListener(ApplicationReadyEvent.class)
+    @EventListener(ApplicationStartedEvent.class)
     public void cleanLeftovers() {
         if (!enabled) return;
         int n = ChromeLauncher.killStale(veoDir);

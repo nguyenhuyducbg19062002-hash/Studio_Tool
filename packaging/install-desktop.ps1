@@ -25,15 +25,18 @@ if ($Source -ne $target) {
     $cleanup = Join-Path $Source 'cleanup-old-installs.ps1'
     if (-not (Test-Path $cleanup)) { $cleanup = Join-Path $PSScriptRoot 'cleanup-old-installs.ps1' }
     if (Test-Path $cleanup) { & $cleanup -Stop }
-    if (Test-Path $target) {
-        for ($i = 0; $i -lt 5 -and (Test-Path $target); $i++) {
-            Remove-Item $target -Recurse -Force -ErrorAction SilentlyContinue
-            if (Test-Path $target) { Start-Sleep -Seconds 2 }
+    # Chỉ thay đúng các mục của Studio Tool (runtime, app, ark.ico… – những gì có trong bản mới), KHÔNG xoá cả thư mục:
+    # thư mục cài lấy từ registry có thể là thư mục chung người dùng tự chọn (vd D:\Tools) còn chứa chương trình khác.
+    New-Item -ItemType Directory -Force $target | Out-Null
+    foreach ($item in Get-ChildItem -LiteralPath $Source -Force) {
+        $old = Join-Path $target $item.Name
+        for ($i = 0; $i -lt 5 -and (Test-Path -LiteralPath $old); $i++) {
+            Remove-Item -LiteralPath $old -Recurse -Force -ErrorAction SilentlyContinue
+            if (Test-Path -LiteralPath $old) { Start-Sleep -Seconds 2 }
         }
-        if (Test-Path $target) { throw "Không xoá được bản cũ ở $target (file đang bị giữ) – khởi động lại máy rồi cài lại." }
+        if (Test-Path -LiteralPath $old) { throw "Không xoá được bản cũ ở $old (file đang bị giữ) – khởi động lại máy rồi cài lại." }
+        Copy-Item -LiteralPath $item.FullName -Destination $old -Recurse
     }
-    New-Item -ItemType Directory -Force (Split-Path $target) | Out-Null
-    Copy-Item $Source $target -Recurse
 }
 
 $javaw = Join-Path $target 'runtime\bin\javaw.exe'

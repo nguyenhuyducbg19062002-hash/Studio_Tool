@@ -63,6 +63,12 @@ public class UpdateService {
     private volatile long downloaded;
     private volatile String error;
     private volatile Path readyFile;
+    /** Phiên bản của readyFile (file Setup đã tải xong). */
+    private volatile String readyVersion;
+    private volatile Instant installStartedAt;
+
+    /** Setup chạy quá lâu mà app vẫn sống (Setup bị chặn / treo) → coi như lỗi, cho bấm cài lại. */
+    static final Duration INSTALL_TIMEOUT = Duration.ofMinutes(10);
 
     /** Địa chỉ đọc bản phát hành mới nhất + tiền tố URL file được phép tải (đổi được để thử nghiệm với máy chủ giả). */
     private final String apiUrl;
@@ -108,6 +114,8 @@ public class UpdateService {
         }
         if (r.statusCode() != 200) throw new IOException("GitHub trả về HTTP " + r.statusCode());
         latest = parseRelease(json.readTree(r.body()), downloadPrefix);
+        // đã tải xong bản cũ hơn (vd 2.1.6) mà GitHub giờ có bản mới hơn (2.1.7) → hiện lại nút Tải về, không cài nhầm bản cũ
+        if (state == State.READY && latest != null && !readyFor(latest)) state = State.IDLE;
         if (latest != null && isNewer(latest.version(), AppVersion.version()) && state == State.IDLE) {
             log.info("Update available: {} -> {}", AppVersion.version(), latest.version());
         }
@@ -134,7 +142,7 @@ public class UpdateService {
     }
 
     /** a mới hơn b? So từng phần số: 2.1.10 > 2.1.9; "dev" (chạy từ mã nguồn) coi như cũ nhất. */
-    static boolean isNewer(String a, String b) {
+    public static boolean isNewer(String a, String b) {
         int[] x = parse(a), y = parse(b);
         for (int i = 0; i < Math.max(x.length, y.length); i++) {
             int p = i < x.length ? x[i] : 0, q = i < y.length ? y[i] : 0;
@@ -158,6 +166,7 @@ public class UpdateService {
     }
 
     public Status status() {
+        expireInstall();
         Release l = latest;
         boolean available = l != null && isNewer(l.version(), AppVersion.version());
         DesktopShell s = shell.getIfAvailable();
@@ -175,8 +184,16 @@ public class UpdateService {
     public synchronized Status download() {
         Release l = latest;
         if (l == null || !isNewer(l.version(), AppVersion.version())) throw new IllegalStateException("Không có bản mới để tải");
+        expireInstall();
         if (state == State.DOWNLOADING || state == State.INSTALLING) return status();
-        if (state == State.READY && readyFile != null && Files.isRegularFile(readyFile)) return status();
+        // đã tải xong đúng bản mới nhất → khỏi tải lại; tải bản cũ hơn (vd 2.1.6 rồi GitHub có 2.1.7) → tải bản mới
+        if (readyFor(l)) {
+            if (state == State.ERROR) { // cài lỗi (Setup bị chặn…) → file vẫn dùng được, bấm Tải lại = sẵn sàng cài lại
+                state = State.READY;
+                error = null;
+            }
+            return status();
+        }
         state = State.DOWNLOADING;
         downloaded = 0;
         error = null;
@@ -216,6 +233,7 @@ public class UpdateService {
             }
             Files.move(part, target, StandardCopyOption.REPLACE_EXISTING);
             readyFile = target;
+            readyVersion = l.version();
             state = State.READY;
             log.info("Update {} downloaded: {} ({} bytes, sha256 {})", l.version(), target, downloaded, got);
         } catch (Exception e) {
@@ -252,14 +270,47 @@ public class UpdateService {
      */
     public synchronized Status install() throws IOException {
         if (!canInstall()) throw new IllegalStateException("Chỉ bản app desktop Windows mới tự cài được – tải file Setup ở trang GitHub");
+        expireInstall();
         if (state != State.READY || readyFile == null || !Files.isRegularFile(readyFile)) {
             throw new IllegalStateException("Chưa tải xong bản mới");
         }
-        new ProcessBuilder(readyFile.toString(), "/SILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/RESTARTAPP=1",
-                "/LOG=" + DesktopLauncher.home().resolve("logs").resolve("update-setup.log"))
-                .directory(readyFile.getParent().toFile()).start();
+        Release l = latest;
+        if (l != null && isNewer(l.version(), AppVersion.version()) && !readyFor(l)) {
+            // file đã tải là bản cũ hơn bản mới nhất → tải lại, không cài nhầm bản cũ
+            state = State.IDLE;
+            return download();
+        }
+        Path logFile = DesktopLauncher.home().resolve("logs").resolve("update-setup.log");
+        Process p = new ProcessBuilder(readyFile.toString(), "/SILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/RESTARTAPP=1",
+                "/LOG=" + logFile).directory(readyFile.getParent().toFile()).start();
         state = State.INSTALLING;
+        installStartedAt = Instant.now();
+        // Setup chạy được thì tự tắt app này trước khi thoát; Setup thoát mà app vẫn sống → cài không thành (bị chặn / huỷ / lỗi)
+        p.onExit().thenAccept(done -> {
+            synchronized (this) {
+                if (state != State.INSTALLING) return;
+                error = "Cài bản mới không thành (mã thoát " + done.exitValue() + ") – phần mềm diệt virus có thể đã chặn file Setup."
+                        + " Bấm Tải lại rồi Cài đặt để thử lại, hoặc xem " + logFile;
+                state = State.ERROR;
+                log.warn("Update installer exited {} without restarting the app", done.exitValue());
+            }
+        });
         log.info("Update installer started: {}", readyFile);
         return status();
+    }
+
+    /** readyFile là file Setup đã tải xong của đúng bản l. */
+    private boolean readyFor(Release l) {
+        return l != null && readyFile != null && Files.isRegularFile(readyFile) && l.version().equals(readyVersion)
+                && readyFile.getFileName().toString().equals(l.assetName());
+    }
+
+    /** INSTALLING quá INSTALL_TIMEOUT mà app vẫn chạy → ERROR (trước đây kẹt mãi, ẩn nút tải / cài). */
+    private synchronized void expireInstall() {
+        Instant t = installStartedAt;
+        if (state == State.INSTALLING && t != null && t.plus(INSTALL_TIMEOUT).isBefore(Instant.now())) {
+            error = "Cài bản mới quá " + INSTALL_TIMEOUT.toMinutes() + " phút chưa xong – bấm Tải lại rồi Cài đặt để thử lại";
+            state = State.ERROR;
+        }
     }
 }

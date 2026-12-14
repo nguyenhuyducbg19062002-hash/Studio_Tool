@@ -27,6 +27,7 @@ import lombok.extern.slf4j.Slf4j;
  */
 @Slf4j
 @Service
+@org.springframework.context.annotation.DependsOn("appChromeCleaner") // huỷ bean này trước AppChromeCleaner (đóng driver rồi mới dọn Chrome)
 public class VeoLoginService {
     private static final long TIMEOUT_MS = 10 * 60_000;
     /** Tự lấy cookie ngầm: quá 3 phút không xong (Google đòi xác minh tay…) thì bỏ, báo người dùng bấm Đăng nhập. */

@@ -79,12 +79,26 @@ foreach ($f in $appLinks) {
     } catch { }
 }
 
+# Các mục do Studio Tool đặt trong thư mục cài (Setup.exe, bản zip, install-desktop.ps1). Chỉ xoá đúng các mục này: thư mục
+# lối tắt trỏ tới có thể là thư mục chung (giải nén zip thẳng vào D:\Tools…) còn chứa file khác của người dùng.
+$appItems = @('runtime', 'app', 'ark.ico', 'HUONG DAN.txt', 'cleanup-old-installs.ps1', 'install-desktop.ps1',
+    'uninstall-desktop.ps1', 'Cai dat Studio Tool.bat', 'Chay thu (khong cai).bat')
+
 # 3. Xoá bản cũ ở thư mục khác (có thử lại – file vừa tắt có thể còn bị giữ vài giây)
 foreach ($d in $oldDirs) {
     if ($d -ieq $NewDir -or -not (Test-InstallDir $d)) { continue }
-    for ($i = 0; $i -lt 5 -and (Test-Path -LiteralPath $d); $i++) {
-        Remove-Item -LiteralPath $d -Recurse -Force -ErrorAction SilentlyContinue
-        if (Test-Path -LiteralPath $d) { Start-Sleep -Seconds 2 }
+    $targets = @($appItems | ForEach-Object { Join-Path $d $_ }) +
+        @(Get-ChildItem -LiteralPath $d -Filter 'unins*' -File -ErrorAction SilentlyContinue | ForEach-Object { $_.FullName })
+    for ($i = 0; $i -lt 5; $i++) {
+        $left = @($targets | Where-Object { Test-Path -LiteralPath $_ })
+        if (-not $left.Count) { break }
+        foreach ($t in $left) { Remove-Item -LiteralPath $t -Recurse -Force -ErrorAction SilentlyContinue }
+        if (@($targets | Where-Object { Test-Path -LiteralPath $_ }).Count) { Start-Sleep -Seconds 2 }
     }
-    if (Test-Path -LiteralPath $d) { Write-Host "Chưa xoá hết bản cũ: $d" } else { Write-Host "Đã xoá bản cũ: $d" }
+    if (@($targets | Where-Object { Test-Path -LiteralPath $_ }).Count) { Write-Host "Chưa xoá hết bản cũ: $d"; continue }
+    # thư mục chỉ có Studio Tool → giờ trống, xoá luôn; còn file khác của người dùng → để nguyên
+    if (-not @(Get-ChildItem -LiteralPath $d -Force -ErrorAction SilentlyContinue).Count) {
+        Remove-Item -LiteralPath $d -Force -ErrorAction SilentlyContinue
+    }
+    Write-Host "Đã xoá bản cũ: $d"
 }

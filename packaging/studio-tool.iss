@@ -50,6 +50,7 @@ en.AutoClose=Studio Tool (bản cũ) đang chạy.%n%nBấm OK để trình cài
 en.Cleaning=Đang tắt bản cũ / dọn bản cũ…
 en.InstallingJar=Đang chép Studio Tool (phần mềm diệt virus có thể quét khoảng 1 phút)…
 en.JarFailed=Không chép được file app (studio-tool-backend.jar) – phần mềm diệt virus đang giữ / chặn file.%n%nHãy tạm tắt Avast (hoặc thêm thư mục cài vào ngoại lệ) rồi chạy lại file cài đặt.
+en.JarKeptOld=%n%nBản cũ vẫn được giữ lại và dùng được – app sẽ báo lại "Có bản mới" để cập nhật lần sau.
 
 #ifndef TestBuild
 [Tasks]
@@ -68,9 +69,9 @@ Source: "cleanup-old-installs.ps1"; Flags: dontcopy
 Source: "cleanup-old-installs.ps1"; DestDir: "{app}"; Flags: ignoreversion
 
 [InstallDelete]
-; cập nhật: xoá Java / jar cũ để không lẫn file của bản trước
+; cập nhật: xoá Java cũ để không lẫn file của bản trước. KHÔNG xoá {app}\app: jar cũ giữ nguyên tới khi InstallJar chép đè
+; được jar mới – chép lỗi (diệt virus giữ file quá lâu) thì vẫn còn bản cũ chạy được, không mất app.
 Type: filesandordirs; Name: "{app}\runtime"
-Type: filesandordirs; Name: "{app}\app"
 
 #ifndef TestBuild
 [Icons]
@@ -90,7 +91,7 @@ Type: filesandordirs; Name: "{app}"
 #endif
 
 [Run]
-Filename: "{app}\runtime\bin\javaw.exe"; Parameters: "{#JavaArgs}"; WorkingDir: "{app}"; Description: "{cm:LaunchApp}"; Flags: nowait postinstall skipifsilent
+Filename: "{app}\runtime\bin\javaw.exe"; Parameters: "{#JavaArgs}"; WorkingDir: "{app}"; Description: "{cm:LaunchApp}"; Flags: nowait postinstall skipifsilent; Check: JarInstalled
 ; app tự cập nhật (Setup /SILENT /RESTARTAPP=1): mở lại app ở cuối CurStepChanged(ssPostInstall) – KHÔNG để ở đây vì
 ; mục [Run] không có postinstall chạy TRƯỚC ssPostInstall, lúc đó jar chưa được chép (InstallJar) → app không mở được
 
@@ -158,18 +159,26 @@ begin
   RunCleanup(ExpandConstant('{tmp}\cleanup-old-installs.ps1'), '-Stop');
 end;
 
-{ Chép jar vào thư mục cài \app, thử lại tới ~3 phút trong lúc phần mềm diệt virus còn đang quét / giữ file }
+function JarInstalled(): Boolean;
+begin
+  Result := FileExists(ExpandConstant('{app}\app\studio-tool-backend.jar'));
+end;
+
+{ Chép jar vào thư mục cài \app (đè jar cũ), thử lại tới ~3 phút trong lúc phần mềm diệt virus còn đang quét / giữ file.
+  Không chép được: jar cũ (nếu có) vẫn còn nguyên → app vẫn mở được bản cũ. Báo lỗi bằng SuppressibleMsgBox: tự cập nhật
+  chạy /SUPPRESSMSGBOXES nên không có hộp thoại chặn Setup chờ người bấm (MsgBox thường không bị tham số này tắt). }
 procedure InstallJar();
 var
-  Src, Dst: String;
+  Src, Dst, Msg: String;
   I, Code: Integer;
-  Ok: Boolean;
+  Ok, HadOld: Boolean;
 begin
   WizardForm.StatusLabel.Caption := ExpandConstant('{cm:InstallingJar}');
   ExtractTemporaryFile('studio-tool-backend.jar');
   Src := ExpandConstant('{tmp}\studio-tool-backend.jar');
   Dst := ExpandConstant('{app}\app\studio-tool-backend.jar');
   ForceDirectories(ExpandConstant('{app}\app'));
+  HadOld := FileExists(Dst);
   Ok := False;
   for I := 1 to 90 do
   begin
@@ -181,7 +190,12 @@ begin
     Sleep(2000);
   end;
   if not Ok then
-    MsgBox(ExpandConstant('{cm:JarFailed}'), mbError, MB_OK);
+  begin
+    Msg := ExpandConstant('{cm:JarFailed}');
+    if HadOld then Msg := Msg + ExpandConstant('{cm:JarKeptOld}');
+    Log('InstallJar: copy failed after 90 tries, old jar kept = ' + IntToStr(Ord(HadOld)));
+    SuppressibleMsgBox(Msg, mbError, MB_OK, IDOK);
+  end;
   { javaw.exe vừa cài cũng bị quét: mở ngay thì "Access is denied" → chạy thử "javaw -version" tới khi được (tối đa ~1 phút)
     để nút "Mở Studio Tool" ở cuối không lỗi }
   for I := 1 to 30 do
@@ -206,7 +220,7 @@ begin
   begin
     InstallJar();
     RunCleanup(ExpandConstant('{app}\cleanup-old-installs.ps1'), '-NewDir "' + ExpandConstant('{app}') + '"');
-    if RelaunchRequested() then
+    if RelaunchRequested() and JarInstalled() then
       Exec(ExpandConstant('{app}\runtime\bin\javaw.exe'),
         '-Dark.desktop=true -Dfile.encoding=UTF-8 -Xmx2g -jar "' + ExpandConstant('{app}\app\studio-tool-backend.jar') + '"',
         ExpandConstant('{app}'), SW_SHOWNORMAL, ewNoWait, Code);

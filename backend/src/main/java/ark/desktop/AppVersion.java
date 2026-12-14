@@ -25,6 +25,11 @@ public final class AppVersion {
         return P.getProperty("build.version", "dev");
     }
 
+    /** Thời điểm build (ISO-8601), null khi chạy từ mã nguồn. */
+    public static String buildTime() {
+        return P.getProperty("build.time");
+    }
+
     /** Mã bản build duy nhất: phiên bản + thời điểm build. */
     public static String build() {
         return version() + "+" + P.getProperty("build.time", "dev");

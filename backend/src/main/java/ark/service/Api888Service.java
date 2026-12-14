@@ -326,15 +326,37 @@ public class Api888Service {
 
     /** Bỏ link đã tải lên của ảnh này (888API không đọc được) → lần gửi sau tải lại, lấy link mới. */
     public void forgetUrl(Long fileId) {
+        String badHost = null;
+        for (var e : urls.entrySet()) {
+            if (e.getKey().startsWith(fileId + "|")) badHost = hostOf(e.getValue().url());
+        }
         urls.keySet().removeIf(k -> k.startsWith(fileId + "|"));
-        unreadable.merge(fileId, 1, Integer::sum);
+        String bad = badHost;
+        unreadable.compute(fileId, (k, old) -> {
+            boolean fresh = old != null && old.at().isAfter(Instant.now().minus(UNREADABLE_TTL));
+            return new Unreadable(fresh ? old.count() + 1 : 1, bad != null ? bad : fresh ? old.badHost() : null, Instant.now());
+        });
     }
 
+    /** Chỗ để ảnh của một link đã tải lên (tên như trong {@link #rotation}). */
+    static String hostOf(String url) {
+        if (url == null) return null;
+        if (url.contains("catbox.moe")) return "Litterbox";
+        if (url.contains("lain.la")) return "pomf2.lain.la";
+        if (url.contains("uguu.se")) return "uguu.se";
+        return "TOS";
+    }
+
+    private record Unreadable(int count, String badHost, Instant at) {}
+
+    /** Quá thời gian này không hỏng thêm → coi như link của ảnh đọc được lại, lần sau đi đường thường (Litterbox trước). */
+    static final Duration UNREADABLE_TTL = Duration.ofHours(6);
+
     /**
-     * fileId → số lần 888API không đọc được link của ảnh này. Lần tải lại sau bắt đầu từ chỗ để ảnh kế tiếp (Litterbox → lain.la →
-     * uguu.se → TOS), không tải lại đúng chỗ vừa hỏng (10/12/2026, IDEA 40: 7/10 clip lỗi vì 3 lần đều là link Litterbox).
+     * fileId → số lần 888API không đọc được link của ảnh này (+ chỗ để ảnh vừa hỏng). Lần tải lại sau bắt đầu từ chỗ để ảnh kế tiếp
+     * (Litterbox → lain.la → uguu.se → TOS), chỗ vừa hỏng xếp cuối (10/12/2026, IDEA 40: 7/10 clip lỗi vì 3 lần đều là link Litterbox).
      */
-    private final Map<Long, Integer> unreadable = new ConcurrentHashMap<>();
+    private final Map<Long, Unreadable> unreadable = new ConcurrentHashMap<>();
 
     public String imageHost() {
         return config.api888ImageHost();
@@ -351,11 +373,21 @@ public class Api888Service {
             if (h != null && !h.url().contains("catbox.moe") && h.expires().isAfter(Instant.now().plus(Duration.ofHours(1)))) return h.url();
             String url;
             Instant expires;
-            int skip = unreadable.getOrDefault(f.getId(), 0);
+            Unreadable bad = unreadable.get(f.getId());
+            if (bad != null && bad.at().isBefore(Instant.now().minus(UNREADABLE_TTL))) {
+                unreadable.remove(f.getId(), bad);
+                bad = null;
+            }
+            int skip = bad == null ? 0 : bad.count();
             if ("LITTERBOX".equals(host) && skip > 0) {
                 // 888API vừa không đọc được link của ảnh này: lần này dùng chỗ để ảnh khác
                 Path path = fileLibrary.pathOf(f);
                 List<Fallback> order = rotation(skip, f);
+                // chỗ vừa hỏng (và Litterbox nếu đang sập) xuống cuối – chỉ dùng khi mọi chỗ khác đều lỗi
+                List<String> last = new ArrayList<>();
+                if (Instant.now().isBefore(litterboxDownUntil)) last.add("Litterbox");
+                if (bad.badHost() != null) last.add(bad.badHost());
+                order = demote(order, Fallback::name, last);
                 StringBuilder errs = new StringBuilder("888API không đọc được link cũ");
                 url = null;
                 expires = null;
@@ -365,6 +397,8 @@ public class Api888Service {
                         url = fb.upload().apply(path);
                         expires = Instant.now().plus(fb.life());
                         break;
+                    } catch (InterruptedException ie) {
+                        throw ie; // người dùng bấm Dừng → huỷ luôn, không tải tiếp chỗ khác rồi gửi clip (tốn credit)
                     } catch (Exception e2) {
                         errs.append("; ").append(fb.name()).append(": ").append(e2.getMessage());
                     }
@@ -471,6 +505,14 @@ public class Api888Service {
         ring.addAll(FALLBACKS);
         if (assetLibrary.hasKeys()) ring.add(new Fallback("TOS", p -> tosUpload(f), Duration.ofHours(48)));
         return rotate(ring, skip);
+    }
+
+    /** Đưa các chỗ có tên trong {@code names} xuống cuối danh sách (giữ thứ tự còn lại). */
+    static <T> List<T> demote(List<T> order, java.util.function.Function<T, String> name, List<String> names) {
+        List<T> head = new ArrayList<>(), tail = new ArrayList<>();
+        for (T fb : order) (names.contains(name.apply(fb)) ? tail : head).add(fb);
+        head.addAll(tail);
+        return head;
     }
 
     /** Vòng chỗ để ảnh bắt đầu từ chỗ thứ skip (mod số chỗ). */
