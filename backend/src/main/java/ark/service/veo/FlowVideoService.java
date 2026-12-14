@@ -46,6 +46,7 @@ public class FlowVideoService {
     private final FlowSessionService sessions;
     private final FlowCaptchaService captcha;
     private final VeoUploadRepository uploads;
+    private final FlowRpcGate gate;
 
     /** Yêu cầu tạo một video. model: veo_3_lite / veo_3_1_t2v_lite_low_priority / omi-1.2. */
     public record Request(String prompt, String model, String ratio, int seconds, List<Path> images) {}
@@ -75,7 +76,8 @@ public class FlowVideoService {
         if (cancelled.getAsBoolean()) throw new InterruptedException("cancel");
         say.accept("Gửi lệnh tạo video lên Flow (" + modelKey + ")…");
         Object res = submit(accountId, rpc, FlowCaptchaService.ACTION_VIDEO, token -> Json.write(
-                FlowVideoRequests.video(r.prompt(), modelKey, aspect, imageIds, requestId, workflowId, project, token, batchId)));
+                FlowVideoRequests.video(r.prompt(), modelKey, aspect, imageIds, requestId, workflowId, project, token, batchId)),
+                cancelled, say);
         List<String> known = new ArrayList<>(imageIds);
         known.addAll(List.of(project, requestId, workflowId, batchId));
         String videoId = FlowVideoRequests.videoId(res, known);
@@ -177,19 +179,38 @@ public class FlowVideoService {
         return id;
     }
 
-    /** RPC gửi (tạo video / tải ảnh): lấy captcha mới ngay trước khi gửi. */
-    private Object submit(Long accountId, String rpc, String action, Function<String, String> params) throws Exception {
+    /**
+     * RPC gửi (tạo video / tải ảnh): chờ tới lượt của tài khoản (giãn cách, nghỉ khi bị chặn tạm), lấy captcha mới rồi gửi.
+     */
+    private Object submit(Long accountId, String rpc, String action, Function<String, String> params, BooleanSupplier cancelled,
+                          Consumer<String> say) throws Exception {
+        gate.beforeSend(accountId, FlowCaptchaService.ACTION_VIDEO.equals(action) ? FlowRpcGate.Lane.VIDEO : FlowRpcGate.Lane.IMAGE,
+                cancelled, s -> say.accept("Google đang chặn tạm vì gửi dồn dập – chờ " + s + "s rồi gửi…"));
         String token = captcha.token(action);
         try {
-            return call(accountId, rpc, params.apply(token), null);
+            Object res = call(accountId, rpc, params.apply(token), null);
+            gate.succeeded(accountId);
+            return res;
         } catch (FlowException e) {
+            if (e.kind() == FlowErrors.Kind.BUSY) {
+                long ms = gate.refused(accountId);
+                log.warn("Google Flow từ chối tạm ({}) tài khoản {} – nghỉ {}s", e.code(), accountId, ms / 1000);
+            }
             if (e.code().contains("UNUSUAL_ACTIVITY")) {
-                // Google nghi gửi dồn dập: như Vidora – mở lại Chrome captcha (dữ liệu trang mới) trước lần gửi sau
-                log.warn("Google Flow báo UNUSUAL_ACTIVITY – làm mới Chrome captcha");
-                captcha.restartAll();
+                // Google nghi gửi dồn dập: như Vidora – mở lại Chrome captcha (dữ liệu trang mới); nhiều luồng cùng lỗi thì chỉ mở lại một lần
+                captcha.restartAllDebounced();
             }
             throw e;
         }
+    }
+
+    private Object submit(Long accountId, String rpc, String action, Function<String, String> params) throws Exception {
+        return submit(accountId, rpc, action, params, null, m -> {});
+    }
+
+    /** Số ms tài khoản còn phải nghỉ vì Google chặn tạm. */
+    public long cooldownLeft(Long accountId) {
+        return gate.cooldownLeft(accountId);
     }
 
     /** RPC chỉ đọc. */

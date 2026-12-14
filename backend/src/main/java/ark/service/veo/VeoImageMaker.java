@@ -27,6 +27,11 @@ public class VeoImageMaker {
     private final VeoAccountPool pool;
     private final FlowVideoService flow;
 
+    /** Số tài khoản Google dự án dùng để tạo ảnh (để giới hạn số ảnh gửi cùng lúc); ít nhất 1. */
+    public int accountCount(ScriptProject project) {
+        return Math.max(1, pool.candidates(project.getVeoAccounts(), VeoModels.model(VeoModels.DEFAULT_MODEL)).size());
+    }
+
     /** Tạo ảnh và lưu vào target (đuôi .jpg). Lỗi: FlowException (nội dung / tạm thời) hoặc VeoGaveUp (hết tài khoản). */
     public void make(ScriptProject project, String prompt, List<Path> refs, Path target, Consumer<String> say) throws Exception {
         List<VeoAccount> list = pool.candidates(project.getVeoAccounts(), VeoModels.model(VeoModels.DEFAULT_MODEL));

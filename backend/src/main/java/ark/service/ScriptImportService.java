@@ -53,6 +53,8 @@ public class ScriptImportService {
     /** Mã nhân vật trần (không có hậu tố trang phục) xuất hiện trong prompt, vd "CHAR_STR". */
     private static final Pattern BARE_CHAR = Pattern.compile("\\bCHAR_[A-Z]{2,}\\b(?!_)");
     private static final Pattern CODE = Pattern.compile("^[A-Za-z0-9][A-Za-z0-9_@-]{0,99}$");
+    /** Mã clip: như mã tham chiếu, thêm dấu + cho clip ghép 2 đoạn ("EP07-S1-B+EP07-S2-A"; IDEA 40, 10/12/2026: 11/148 clip bị bỏ). */
+    private static final Pattern CLIP_CODE = Pattern.compile("^[A-Za-z0-9][A-Za-z0-9_@+-]{0,99}$");
     /** Mã nhân vật dạng gạch ngang có số bộ trang phục: CHAR-DANIEL-2 → nhân vật CHAR-DANIEL, bộ 2. */
     private static final Pattern HYPHEN_CHAR = Pattern.compile("^(CHAR-[A-Za-z0-9-]+?)-(\\d+)$");
     /** "1. GENERATION GOAL …" → bỏ số thứ tự đầu prompt. */
@@ -425,7 +427,7 @@ public class ScriptImportService {
             if (code.isEmpty()) continue;
             String prompt = text(row, cPrompt, fmt, eval).trim();
             List<String> w = new ArrayList<>();
-            if (!CODE.matcher(code).matches()) {
+            if (!CLIP_CODE.matcher(code).matches()) {
                 warnings.add("Dòng " + (r + 1) + ": mã clip không hợp lệ \"" + code + "\" – bỏ qua");
                 continue;
             }
@@ -572,7 +574,7 @@ public class ScriptImportService {
             String code = segmentCode(text(row, cCode, fmt, eval));
             if (code.isEmpty()) continue;
             String prompt = LEADING_NUM.matcher(text(row, cPrompt, fmt, eval).trim()).replaceFirst("");
-            if (!CODE.matcher(code).matches()) {
+            if (!CLIP_CODE.matcher(code).matches()) {
                 warnings.add("Dòng " + (r + 1) + ": STT segment không hợp lệ \"" + code + "\" – bỏ qua");
                 continue;
             }

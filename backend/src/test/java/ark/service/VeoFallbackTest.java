@@ -132,6 +132,7 @@ class VeoFallbackTest {
     }
 
     @MockBean FlowCaptchaService captcha;
+    @MockBean ark.service.veo.FlowRpcGate gate; // không chờ giãn cách / nghỉ thật trong test
     @SpyBean FlowVideoService videos;
 
     @Autowired ScriptProjectRepository projects;

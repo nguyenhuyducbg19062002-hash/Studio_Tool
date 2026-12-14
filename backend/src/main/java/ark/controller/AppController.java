@@ -32,6 +32,16 @@ public class AppController {
         return ResponseEntity.noContent().build();
     }
 
+    /** Setup.exe bản mới gọi để tắt app đang chạy trước khi cập nhật (backend chỉ nghe 127.0.0.1). */
+    @PostMapping("/quit")
+    public ResponseEntity<Void> quit(
+            @org.springframework.web.bind.annotation.RequestHeader(value = "X-Studio-Installer", required = false) String installer) {
+        // header riêng → trang web lạ không gửi được (bị chặn ở bước CORS preflight), chỉ trình cài / script gọi được
+        if (!"1".equals(installer)) return ResponseEntity.status(403).build();
+        shell.ifAvailable(DesktopShell::quitForUpdate);
+        return ResponseEntity.noContent().build();
+    }
+
     @PostMapping("/closing")
     public ResponseEntity<Void> closing() {
         shell.ifAvailable(DesktopShell::closing);

@@ -208,6 +208,12 @@ public class DesktopShell {
         if (tray != null) tray.displayMessage(title, msg, TrayIcon.MessageType.INFO);
     }
 
+    /** Trình cài bản mới yêu cầu thoát (đóng DB gọn gàng) trước khi ghi đè file – không hỏi lại. */
+    public void quitForUpdate() {
+        log.info("Installer requested exit (update)");
+        quit();
+    }
+
     private void quit() {
         if (tray != null) SystemTray.getSystemTray().remove(tray);
         new Thread(() -> System.exit(SpringApplication.exit(context, () -> 0)), "ark-exit").start();

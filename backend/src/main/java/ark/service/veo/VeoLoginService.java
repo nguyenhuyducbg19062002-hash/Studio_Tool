@@ -422,8 +422,9 @@ public class VeoLoginService {
 
     @PreDestroy
     void closeAll() {
+        // Tắt app thì đóng cả Chrome "Mở Chrome" người dùng đang xem (09/12/2026: trước đây để lại, sót Chrome sau khi thoát)
         jobs.values().forEach(j -> {
-            if (j.chrome != null && j.login) j.chrome.close(); // Chrome đang dùng thì để người dùng tự đóng
+            if (j.chrome != null) j.chrome.close();
         });
     }
 }

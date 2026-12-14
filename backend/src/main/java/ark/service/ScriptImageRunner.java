@@ -57,6 +57,12 @@ public class ScriptImageRunner {
     private static final long COOLDOWN_SECONDS = 60;
     /** Google Flow chặn tạm (THROTTLED / bận): ngưng gửi ảnh mới của dự án trong khoảng này rồi tự tạo lại. */
     static final long BUSY_COOLDOWN_SECONDS = 30;
+    /** Nghỉ tăng dần khi Google chặn liên tục: 30s → 60s → 120s → tối đa 300s. */
+    static final long BUSY_COOLDOWN_MAX_SECONDS = 300;
+    /** Một mã bị Google chặn tạm liên tiếp quá số lần này → Lỗi (trước đây thử lại vô hạn, 09/12/2026: CHAR-ELEANOR-1 lặp 40 lần). */
+    static final int MAX_BUSY_RETRIES = 8;
+    /** Dự án vừa bị Google chặn tạm: chỉ gửi tối đa chừng này ảnh cùng lúc cho tới khi có ảnh tạo được. */
+    static final int THROTTLED_PARALLEL = 2;
     /** Thư mục con (trong thư mục ảnh tham chiếu của dự án) chứa ảnh AI chờ duyệt / ảnh cũ đã thay. */
     public static final String REVIEW_DIR = "_cho-duyet";
     public static final String ARCHIVE_DIR = "_cu";
@@ -75,6 +81,29 @@ public class ScriptImageRunner {
     private final Map<Long, Long> active = new ConcurrentHashMap<>();
     private final Map<Long, String> lastLog = new ConcurrentHashMap<>();
     private final Map<Long, Instant> cooldown = new ConcurrentHashMap<>();
+    /** refId → số lần Google chặn tạm liên tiếp (không tính vào số lần thử thật). */
+    private final Map<Long, Integer> busyCount = new ConcurrentHashMap<>();
+    /** projectId → số lần Google chặn tạm liên tiếp của dự án (để nghỉ tăng dần và hạ số ảnh gửi cùng lúc). */
+    private final Map<Long, Integer> projectBusy = new ConcurrentHashMap<>();
+    /**
+     * projectId → số ảnh được gửi cùng lúc sau một lần bị chặn: từ THROTTLED_PARALLEL, mỗi ảnh tạo được +1 tới Chạy song song.
+     * (10/12/2026, IDEA 40: 20 ảnh song song / 1 tài khoản → bị chặn → nghỉ 5 phút → 1 ảnh tạo được là nhảy lại 20 → bị chặn tiếp.)
+     */
+    private final Map<Long, Integer> rampLimit = new ConcurrentHashMap<>();
+    /** Google Flow: số ảnh gửi cùng lúc tối đa cho mỗi tài khoản Google của dự án (nhiều hơn → UNUSUAL_ACTIVITY). */
+    static final int FLOW_IMAGES_PER_ACCOUNT = 4;
+
+    /**
+     * Số ảnh của dự án được gửi cùng lúc: Chạy song song; dự án Veo (ảnh qua Google Flow) không quá FLOW_IMAGES_PER_ACCOUNT × số tài
+     * khoản; đang bị chặn → THROTTLED_PARALLEL; vừa hết bị chặn → tăng dần theo rampLimit (mỗi ảnh tạo được +1).
+     */
+    static int imageLimit(ScriptProject p, int busyStreak, Integer ramp, int flowAccounts) {
+        int limit = Math.max(1, p.getMaxParallel());
+        if (flowAccounts > 0) limit = Math.min(limit, FLOW_IMAGES_PER_ACCOUNT * flowAccounts);
+        if (busyStreak > 0) return Math.min(limit, THROTTLED_PARALLEL);
+        if (ramp != null) return Math.min(limit, Math.max(THROTTLED_PARALLEL, ramp));
+        return limit;
+    }
 
     @EventListener(ApplicationReadyEvent.class)
     public void recover() {
@@ -115,11 +144,16 @@ public class ScriptImageRunner {
         Map<String, ScriptReference> all = references.findByProjectIdOrderByKindAscCodeAsc(projectId).stream()
                 .collect(Collectors.toMap(ScriptReference::getCode, r -> r, (a, b) -> a));
         long running = active.values().stream().filter(projectId::equals).count();
+        // Vừa bị Google chặn tạm: gửi ít ảnh cùng lúc tới khi tạo được ảnh (09/12/2026: 30 ảnh song song trên 1 tài khoản
+        // → Google báo UNUSUAL_ACTIVITY liên tục ~6 phút, mọi ảnh đều hỏng 6 lần)
+        int limit = imageLimit(p, projectBusy.getOrDefault(projectId, 0), rampLimit.get(projectId),
+                p.isVeo() ? veoImages.accountCount(p) : 0);
+        if (rampLimit.containsKey(projectId) && limit >= p.getMaxParallel()) rampLimit.remove(projectId);
         // Ảnh gốc trước, rồi theo loại / mã
         List<ScriptReference> ordered = new ArrayList<>(queue);
         ordered.sort((a, b) -> Boolean.compare(a.getIdentityCode() != null, b.getIdentityCode() != null));
         for (ScriptReference r : ordered) {
-            if (running >= p.getMaxParallel()) return;
+            if (running >= limit) return;
             if (active.containsKey(r.getId())) continue;
             if (r.getIdentityCode() != null) {
                 ScriptReference base = all.get(r.getIdentityCode());
@@ -304,6 +338,9 @@ public class ScriptImageRunner {
     /** Ảnh vừa tạo → ghi vào thư viện, gán làm ảnh chờ duyệt của mã (xoá ảnh chờ duyệt cũ), dự án bật tự duyệt thì duyệt luôn. */
     private void toReview(ScriptReference r, ScriptProject project, Path target, String modelLabel, Consumer<String> say) {
         Long refId = r.getId();
+        busyCount.remove(refId);
+        projectBusy.remove(project.getId()); // tạo được ảnh → hết bị chặn, nghỉ lần sau lại từ 30s
+        rampLimit.computeIfPresent(project.getId(), (k, v) -> v + 1); // số song song tăng dần lại, không nhảy thẳng lên đủ
         GeneratedFile f = fileLibrary.recordFor(project.getId(), new SavedOutput(target, null), modelLabel, r.getImagePrompt(), null);
         Long oldPending = r.getPendingFileId();
         update(refId, x -> {
@@ -557,13 +594,33 @@ public class ScriptImageRunner {
             ark.integration.flow.FlowErrors.Explanation x = ark.integration.flow.FlowErrors.explain(fe);
             String why = "Google Flow: " + x.title() + (x.hint().isEmpty() ? "" : " – " + x.hint()) + " (" + fe.getMessage() + ")";
             if (fe.kind() == ark.integration.flow.FlowErrors.Kind.BUSY) {
-                // Google chặn tạm vì gửi dồn dập (THROTTLED…): không tính vào số lần thử, tạm ngưng gửi ảnh mới của dự án
-                // rồi tự tạo lại. Trước đây thử lại ngay, 3 lần là thành Lỗi và phải bấm tay (IDEA _05_12_01, 06/12/2026).
-                if (project != null) cooldown.put(project.getId(), Instant.now().plusSeconds(BUSY_COOLDOWN_SECONDS));
+                // Google chặn tạm vì gửi dồn dập (THROTTLED / UNUSUAL_ACTIVITY…): không tính vào số lần thử thật, tạm ngưng gửi
+                // ảnh mới của dự án (nghỉ tăng dần, hạ còn THROTTLED_PARALLEL ảnh cùng lúc) rồi tự tạo lại.
+                // Có trần MAX_BUSY_RETRIES: trước đây không trần → một mã lặp mãi mỗi ~55s (09/12/2026, CHAR-ELEANOR-1 40 lần / 37 phút).
+                int n = busyCount.merge(refId, 1, Integer::sum);
+                long wait = BUSY_COOLDOWN_SECONDS;
+                if (project != null) {
+                    // một đợt (nhiều ảnh song song cùng bị chặn trong lúc dự án đang nghỉ) chỉ tính một lần: trước đây 20 ảnh hỏng cùng
+                    // giây đẩy chuỗi lên 20 → nghỉ thẳng 300s ngay lần đầu
+                    Instant now0 = Instant.now(), cd0 = cooldown.get(project.getId());
+                    int streak = cd0 != null && cd0.isAfter(now0)
+                            ? projectBusy.getOrDefault(project.getId(), 1)
+                            : projectBusy.merge(project.getId(), 1, Integer::sum);
+                    rampLimit.put(project.getId(), THROTTLED_PARALLEL);
+                    wait = Math.min(BUSY_COOLDOWN_MAX_SECONDS, BUSY_COOLDOWN_SECONDS << Math.min(4, streak - 1));
+                    Instant until = Instant.now().plusSeconds(wait);
+                    cooldown.merge(project.getId(), until, (a, b) -> a.isAfter(b) ? a : b);
+                }
+                if (n >= MAX_BUSY_RETRIES) {
+                    busyCount.remove(refId);
+                    fail(refId, "Google chặn tạm " + n + " lần liền (" + fe.code() + ") – nghỉ vài phút, hạ Chạy song song / thêm tài khoản Google rồi bấm Tạo lại");
+                    return;
+                }
+                long w = wait;
                 update(refId, r -> {
                     r.setImageStatus(ImageStatus.PENDING);
-                    r.setImageError("Google đang chặn tạm vì gửi nhiều ảnh cùng lúc – tự tạo lại sau " + BUSY_COOLDOWN_SECONDS
-                            + "s (nên hạ Chạy song song)");
+                    r.setImageError("Google đang chặn tạm vì gửi dồn dập – tự tạo lại sau " + w + "s (lần " + n + "/" + MAX_BUSY_RETRIES
+                            + ", tạm gửi tối đa " + THROTTLED_PARALLEL + " ảnh cùng lúc)");
                 });
                 return;
             }

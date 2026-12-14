@@ -179,6 +179,23 @@ public class FlowCaptchaService {
     public void restartAll() {
         synchronized (workers) {
             workers.forEach(Worker::restart);
+            lastRestart = System.currentTimeMillis();
+        }
+    }
+
+    /** Khoảng tối thiểu giữa hai lần tự mở lại Chrome captcha khi Google báo gửi dồn dập. */
+    static final long AUTO_RESTART_GAP_MS = 60_000;
+    private long lastRestart;
+
+    /**
+     * Mở lại Chrome captcha khi Google báo UNUSUAL_ACTIVITY – tối đa một lần mỗi phút. Trước đây mỗi luồng bị chặn đều tắt hết
+     * Chrome, 20 luồng cùng lỗi thì Chrome bị tắt 20 lần, các luồng đang lấy captcha cũng hỏng theo.
+     */
+    public void restartAllDebounced() {
+        synchronized (workers) {
+            if (System.currentTimeMillis() - lastRestart < AUTO_RESTART_GAP_MS) return;
+            log.warn("Google Flow báo UNUSUAL_ACTIVITY – làm mới Chrome captcha");
+            restartAll();
         }
     }
 

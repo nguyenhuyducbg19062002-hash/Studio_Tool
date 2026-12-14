@@ -54,7 +54,7 @@ public final class ChromeLauncher {
         }
     }
 
-    /** Đóng các chrome.exe đang dùng đúng thư mục hồ sơ này (Windows). Trả về số tiến trình đã đóng. */
+    /** Đóng các chrome.exe có thư mục hồ sơ nằm trong thư mục này (Windows). Trả về số tiến trình đã đóng. */
     static int killStale(Path profileDir) {
         if (!System.getProperty("os.name", "").toLowerCase().contains("win")) return 0;
         String dir = profileDir.toAbsolutePath().toString().replace("'", "''");
@@ -63,7 +63,7 @@ public final class ChromeLauncher {
         try {
             String encoded = java.util.Base64.getEncoder().encodeToString(ps.getBytes(java.nio.charset.StandardCharsets.UTF_16LE));
             Process p = new ProcessBuilder("powershell", "-NoProfile", "-NonInteractive", "-EncodedCommand", encoded)
-                    .redirectErrorStream(true).start();
+                    .redirectError(ProcessBuilder.Redirect.DISCARD).start(); // stderr có CLIXML tiến trình → làm sai số đếm
             String out = new String(p.getInputStream().readAllBytes()).trim();
             p.waitFor();
             String last = out.isEmpty() ? "0" : out.substring(out.lastIndexOf('\n') + 1).trim();

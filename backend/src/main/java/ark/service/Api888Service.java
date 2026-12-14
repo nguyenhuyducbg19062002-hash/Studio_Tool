@@ -327,7 +327,14 @@ public class Api888Service {
     /** Bỏ link đã tải lên của ảnh này (888API không đọc được) → lần gửi sau tải lại, lấy link mới. */
     public void forgetUrl(Long fileId) {
         urls.keySet().removeIf(k -> k.startsWith(fileId + "|"));
+        unreadable.merge(fileId, 1, Integer::sum);
     }
+
+    /**
+     * fileId → số lần 888API không đọc được link của ảnh này. Lần tải lại sau bắt đầu từ chỗ để ảnh kế tiếp (Litterbox → lain.la →
+     * uguu.se → TOS), không tải lại đúng chỗ vừa hỏng (10/12/2026, IDEA 40: 7/10 clip lỗi vì 3 lần đều là link Litterbox).
+     */
+    private final Map<Long, Integer> unreadable = new ConcurrentHashMap<>();
 
     public String imageHost() {
         return config.api888ImageHost();
@@ -344,6 +351,28 @@ public class Api888Service {
             if (h != null && !h.url().contains("catbox.moe") && h.expires().isAfter(Instant.now().plus(Duration.ofHours(1)))) return h.url();
             String url;
             Instant expires;
+            int skip = unreadable.getOrDefault(f.getId(), 0);
+            if ("LITTERBOX".equals(host) && skip > 0) {
+                // 888API vừa không đọc được link của ảnh này: lần này dùng chỗ để ảnh khác
+                Path path = fileLibrary.pathOf(f);
+                List<Fallback> order = rotation(skip, f);
+                StringBuilder errs = new StringBuilder("888API không đọc được link cũ");
+                url = null;
+                expires = null;
+                for (Fallback fb : order) {
+                    say.accept(errs + " → tải " + f.getName() + " lên " + fb.name() + "…");
+                    try {
+                        url = fb.upload().apply(path);
+                        expires = Instant.now().plus(fb.life());
+                        break;
+                    } catch (Exception e2) {
+                        errs.append("; ").append(fb.name()).append(": ").append(e2.getMessage());
+                    }
+                }
+                if (url == null) throw new IOException("Không chỗ để ảnh tạm nào nhận ảnh – " + errs);
+                urls.put(cacheKey, new HostedUrl(url, expires));
+                return url;
+            }
             if ("LITTERBOX".equals(host)) {
                 Path path = fileLibrary.pathOf(f);
                 String litterErr = null;
@@ -431,6 +460,36 @@ public class Api888Service {
     private static final List<Fallback> FALLBACKS = List.of(
             new Fallback("pomf2.lain.la", Api888Service::lain, Duration.ofHours(3)),
             new Fallback("uguu.se", Api888Service::uguu, Duration.ofHours(3)));
+
+    /**
+     * Thứ tự chỗ để ảnh khi 888API đã không đọc được link của ảnh {@code skip} lần: bắt đầu từ chỗ thứ {@code skip} trong vòng
+     * Litterbox → lain.la → uguu.se (→ TOS nếu có AK/SK), các chỗ còn lại làm dự phòng.
+     */
+    List<Fallback> rotation(int skip, GeneratedFile f) {
+        List<Fallback> ring = new ArrayList<>();
+        ring.add(new Fallback("Litterbox", Api888Service::litterbox, Duration.ofHours(72)));
+        ring.addAll(FALLBACKS);
+        if (assetLibrary.hasKeys()) ring.add(new Fallback("TOS", p -> tosUpload(f), Duration.ofHours(48)));
+        return rotate(ring, skip);
+    }
+
+    /** Vòng chỗ để ảnh bắt đầu từ chỗ thứ skip (mod số chỗ). */
+    static <T> List<T> rotate(List<T> ring, int skip) {
+        List<T> out = new ArrayList<>();
+        for (int i = 0; i < ring.size(); i++) out.add(ring.get((skip + i) % ring.size()));
+        return out;
+    }
+
+    /** Link TOS có chữ ký 48 giờ (TOS chưa bật / lỗi → IOException để thử chỗ kế tiếp). */
+    private String tosUpload(GeneratedFile f) throws IOException {
+        try {
+            return assetLibrary.tosUrl(f, "ark-studio/888/relink", Duration.ofHours(48), s -> { });
+        } catch (IOException e) {
+            throw e;
+        } catch (Exception e) {
+            throw new IOException("TOS: " + e.getMessage(), e);
+        }
+    }
 
     /** pomf2.lain.la (kiểu pomf): link HTTPS công khai trỏ thẳng tới file ảnh – dự phòng khi Litterbox sập. */
     static String lain(Path p) throws IOException, InterruptedException {

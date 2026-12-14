@@ -29,6 +29,8 @@ public class VeoClipRunner {
     public static final String TASK_PREFIX = "veo:";
 
     private static final long WAIT_SLOT_MS = 2_000;
+    /** Số lần tự gửi lại khi Google chặn tạm lúc gửi (mỗi lần chờ tài khoản hết nghỉ 10–60s), quá thì báo lỗi như cũ. */
+    static final int MAX_BUSY_RETRIES = 6;
 
     private final VeoPromptBuilder prompts;
     private final VeoAccountPool pool;
@@ -62,6 +64,7 @@ public class VeoClipRunner {
                     + "dùng được cho " + model.name() + " – thêm / kiểm tra tài khoản ở trang Veo", true, null);
         }
         String lastAccountError = null;
+        int busy = 0;
         while (true) {
             if (!pool.anyUsable(list)) {
                 throw new VeoGaveUp("Hết tài khoản Google Flow dùng được" + (lastAccountError != null ? " – " + lastAccountError : ""), true, null);
@@ -73,11 +76,15 @@ public class VeoClipRunner {
                 Thread.sleep(WAIT_SLOT_MS);
                 continue;
             }
+            boolean[] submitted = {false};
             try {
                 h.say("Tài khoản " + a.getName() + ": chuẩn bị…");
                 Long accountId = a.getId();
                 FlowVideoService.Result r = videos.generate(accountId, req, h::cancelled, m -> h.say(a.getName() + ": " + m),
-                        videoId -> h.taskSubmitted(TASK_PREFIX + accountId + ":" + videoId));
+                        videoId -> {
+                            submitted[0] = true;
+                            h.taskSubmitted(TASK_PREFIX + accountId + ":" + videoId);
+                        });
                 Path file = h.target();
                 h.say("Đang tải video Veo…");
                 download(r.url(), file, accountId, h);
@@ -92,6 +99,15 @@ public class VeoClipRunner {
                     pool.bench(a.getId(), e.kind(), x.title());
                     log.info("Veo: loại tạm tài khoản {} ({}), chuyển clip {} sang tài khoản khác", a.getName(), x.title(), clip.getCode());
                     h.say("Tài khoản " + a.getName() + " lỗi (" + x.title() + ") – chuyển tài khoản khác");
+                    continue;
+                }
+                if (e.kind() == FlowErrors.Kind.BUSY && !submitted[0] && ++busy <= MAX_BUSY_RETRIES) {
+                    // Google chặn tạm lúc gửi (chưa tạo video, chưa tốn credit): tài khoản đã được cho nghỉ (FlowRpcGate),
+                    // lần gửi sau tự chờ hết nghỉ – không tính là một lần thử của clip
+                    long s = (videos.cooldownLeft(a.getId()) + 999) / 1000;
+                    h.say("Tài khoản " + a.getName() + ": Google chặn tạm vì gửi dồn dập – gửi lại sau " + s + "s (" + busy + "/"
+                            + MAX_BUSY_RETRIES + ")");
+                    log.info("Veo: clip {} bị Google chặn tạm ({}) – chờ {}s rồi gửi lại", clip.getCode(), e.code(), s);
                     continue;
                 }
                 throw toVeo(e);

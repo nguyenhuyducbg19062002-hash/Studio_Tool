@@ -892,7 +892,7 @@ public class ScriptRunner {
     }
 
     /** Số lần đổi link mới cho ảnh 888API không đọc được trước khi báo lỗi clip. */
-    static final int API888_REF_RELINKS = 2;
+    static final int API888_REF_RELINKS = 3; // mỗi lần đổi link là một chỗ để ảnh khác (Api888Service.rotation)
 
     /** Lỗi "không đọc được ảnh tham chiếu" (REFERENCE_UNREADABLE / reference_prepare_failed): task chưa được tạo. */
     static boolean refUnreadable(ark.integration.api888.Api888Exception e) {

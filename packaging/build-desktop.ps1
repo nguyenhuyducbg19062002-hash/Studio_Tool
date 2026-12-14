@@ -9,7 +9,7 @@ param([switch]$NoInstall)
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
 $appName = 'Studio Tool'
-$version = '2.1.4'   # tăng khi phát hành bản mới (tên file Setup + mục gỡ cài đặt)
+$version = '2.1.5'   # tăng khi phát hành bản mới (tên file Setup + mục gỡ cài đặt)
 
 function Step($msg) { Write-Host "`n==> $msg" -ForegroundColor Cyan }
 
@@ -41,14 +41,27 @@ $out = Join-Path $root 'build-desktop'
 $stage = Join-Path $out $appName
 if (Test-Path $out) { Remove-Item $out -Recurse -Force }
 New-Item -ItemType Directory -Force (Join-Path $stage 'app') | Out-Null
-& $jlink --add-modules 'java.se,jdk.crypto.ec,jdk.crypto.cryptoki,jdk.unsupported,jdk.zipfs,jdk.charsets,jdk.localedata,jdk.management,jdk.naming.dns,jdk.net,jdk.accessibility' `
-    --output (Join-Path $stage 'runtime') --strip-debug --no-header-files --no-man-pages --compress=2
-if ($LASTEXITCODE) { throw 'jlink lỗi' }
+# jlink ra thư mục tạm MỚI rồi mới chuyển vào runtime: ngay sau khi xoá bản build cũ, ucrtbase.dll cũ còn bị phần mềm
+# diệt virus giữ (đang chờ xoá) → jlink ghi đúng chỗ đó bị AccessDenied. Thử lại vài lần cho chắc.
+$rt = Join-Path $stage 'runtime'
+for ($try = 1; ; $try++) {
+    $tmp = Join-Path $out ('runtime-' + [guid]::NewGuid().ToString('N').Substring(0, 8))
+    & $jlink --add-modules 'java.se,jdk.crypto.ec,jdk.crypto.cryptoki,jdk.unsupported,jdk.zipfs,jdk.charsets,jdk.localedata,jdk.management,jdk.naming.dns,jdk.net,jdk.accessibility' `
+        --output $tmp --strip-debug --no-header-files --no-man-pages --compress=2
+    if (-not $LASTEXITCODE) {
+        try { Move-Item $tmp $rt -ErrorAction Stop; break } catch { Write-Host "Chưa chuyển được runtime: $_" -ForegroundColor Yellow }
+    }
+    Remove-Item $tmp -Recurse -Force -ErrorAction SilentlyContinue
+    if ($try -ge 4) { throw 'jlink lỗi' }
+    Write-Host "jlink lỗi (lần $try) – chờ 5 giây rồi thử lại…" -ForegroundColor Yellow
+    Start-Sleep -Seconds 5
+}
 Copy-Item (Join-Path $root 'backend\target\studio-tool-backend.jar') (Join-Path $stage 'app')
 Copy-Item (Join-Path $PSScriptRoot 'ark.ico') $stage
 # File cho người nhận bản zip: cài đặt / chạy thử / hướng dẫn
 Copy-Item (Join-Path $PSScriptRoot 'install-desktop.ps1') $stage
 Copy-Item (Join-Path $PSScriptRoot 'uninstall-desktop.ps1') $stage
+Copy-Item (Join-Path $PSScriptRoot 'cleanup-old-installs.ps1') $stage
 Copy-Item (Join-Path $PSScriptRoot 'dist\*') $stage
 Write-Host "Đã tạo: $stage" -ForegroundColor Green
 

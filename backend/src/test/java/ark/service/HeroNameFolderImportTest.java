@@ -148,11 +148,15 @@ class HeroNameFolderImportTest {
             row(s, 1, "1", "EP01-S1-A", "21", "@Image 1 = CHAR-MARCUS\n@Image 2 = PROP-MUSTANG@hood-open",
                     "1. @Image 1 is Marcus Reed beside @Image 2.");
             row(s, 2, "2", "EP01-S1-B", "19", "@Image 1 = CHAR-MARCUS@tech", "2. @Image 1 is Marcus Reed.");
+            // clip ghép 2 đoạn của 2 cảnh liền nhau: mã có dấu + (trước đây bị bỏ → ảnh chỉ clip này dùng không được tạo)
+            row(s, 3, "3", "EP07-S1-B+EP07-S2-A", "24", "@Image 1 = CHAR-CLERK\n@Image 2 = PROP-FOLDER", "3. @Image 1 is the clerk.");
             wb.write(out);
         }
         ProjectFolderService.OpenResult r = folders.open(root.toString(), null);
         List<ScriptClip> cs = clips.findByProjectIdOrderBySeq(r.project().id());
-        assertEquals(List.of("EP01-S1-A", "EP01-S1-B"), cs.stream().map(ScriptClip::getCode).toList());
+        assertEquals(List.of("EP01-S1-A", "EP01-S1-B", "EP07-S1-B+EP07-S2-A"), cs.stream().map(ScriptClip::getCode).toList());
+        assertEquals("CHAR-CLERK,PROP-FOLDER", cs.get(2).getRefCodes());
+        assertEquals("Tập 7 · Cảnh 1", cs.get(2).getSceneTitle());
         assertEquals("CHAR-MARCUS,PROP-MUSTANG@hood-open", cs.get(0).getRefCodes());
         assertEquals(21, cs.get(0).getDuration());
         assertEquals("Tập 1 · Cảnh 1", cs.get(0).getSceneTitle());

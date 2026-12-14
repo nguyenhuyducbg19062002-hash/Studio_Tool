@@ -45,6 +45,7 @@ public final class DesktopLauncher {
 
     public static void launch(String[] args) {
         System.setProperty("ark.desktop", "true");
+        if (redirectToInstalledCopy(args)) System.exit(0);
         Path home = home();
         if (!acquireInstanceLock(home)) {
             // Đã có Studio Tool: chạy xong rồi → mở thêm cửa sổ; đang khởi động → nó sẽ tự mở cửa sổ, bản này chỉ thoát
@@ -82,6 +83,70 @@ public final class DesktopLauncher {
             JOptionPane.showMessageDialog(null, "Không khởi động được Studio Tool:\n" + why
                     + "\n\nXem log: " + home.resolve("logs").resolve("studio-tool.log"), "Studio Tool", JOptionPane.ERROR_MESSAGE);
             System.exit(1);
+        }
+    }
+
+    static final String UNINSTALL_KEY =
+            "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\{08F58D08-5DB7-463C-B73D-B965950AC1CC}_is1";
+
+    /**
+     * Bản này được mở từ một thư mục KHÁC thư mục cài chính thức (lối tắt / ghim taskbar cũ, bản sao chép tay…) → mở bản đã cài
+     * (luôn là bản cập nhật gần nhất) rồi thoát. Trước đây cài bản mới vào %LOCALAPPDATA% nhưng lối tắt cũ vẫn chạy bản ở D:\…
+     * nên "cập nhật xong vẫn là bản cũ".
+     * @return true nếu đã chuyển sang bản cài chính thức (bản này cần thoát)
+     */
+    static boolean redirectToInstalledCopy(String[] args) {
+        if (!System.getProperty("os.name", "").toLowerCase().contains("win") || Boolean.getBoolean("ark.noRedirect")) return false;
+        Path runtime = Path.of(System.getProperty("java.home", "")).toAbsolutePath().normalize();
+        // chỉ bản đóng gói (<thư mục cài>\runtime); chạy từ IDE / mvn thì bỏ qua
+        if (runtime.getFileName() == null || !runtime.getFileName().toString().equalsIgnoreCase("runtime")) return false;
+        Path here = runtime.getParent();
+        Path installed = installedDir();
+        if (installed == null || here == null || samePath(here, installed)) return false;
+        Path javaw = installed.resolve("runtime").resolve("bin").resolve("javaw.exe");
+        Path jar = installed.resolve("app").resolve("studio-tool-backend.jar");
+        if (!Files.isRegularFile(javaw) || !Files.isRegularFile(jar)) return false;
+        List<String> cmd = new ArrayList<>(List.of(javaw.toString(), "-Dark.desktop=true", "-Dfile.encoding=UTF-8", "-Xmx2g",
+                "-Dark.noRedirect=true", "-jar", jar.toString()));
+        cmd.addAll(List.of(args));
+        try {
+            new ProcessBuilder(cmd).directory(installed.toFile()).start();
+            return true;
+        } catch (IOException e) {
+            return false; // không mở được bản cài → vẫn chạy bản này
+        }
+    }
+
+    /** Thư mục cài chính thức (mục gỡ cài đặt của Setup.exe / install-desktop.ps1), null nếu chưa cài. */
+    static Path installedDir() {
+        try {
+            Process p = new ProcessBuilder("reg", "query", UNINSTALL_KEY, "/v", "InstallLocation").redirectErrorStream(true).start();
+            String out = new String(p.getInputStream().readAllBytes(), java.nio.charset.Charset.defaultCharset());
+            if (!p.waitFor(5, java.util.concurrent.TimeUnit.SECONDS) || p.exitValue() != 0) return null;
+            return parseRegValue(out, "InstallLocation");
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
+    static Path parseRegValue(String regOutput, String name) {
+        for (String line : regOutput.split("\\R")) {
+            String t = line.trim();
+            if (!t.startsWith(name + " ")) continue;
+            int i = t.indexOf("REG_SZ");
+            if (i < 0) continue;
+            String v = t.substring(i + "REG_SZ".length()).trim();
+            while (v.endsWith("\\")) v = v.substring(0, v.length() - 1);
+            return v.isEmpty() ? null : Path.of(v);
+        }
+        return null;
+    }
+
+    static boolean samePath(Path a, Path b) {
+        try {
+            return Files.isSameFile(a, b);
+        } catch (IOException e) {
+            return a.toAbsolutePath().normalize().toString().equalsIgnoreCase(b.toAbsolutePath().normalize().toString());
         }
     }
 

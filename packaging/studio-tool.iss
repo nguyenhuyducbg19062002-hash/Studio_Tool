@@ -46,6 +46,10 @@ Name: "en"; MessagesFile: "compiler:Default.isl"
 en.DesktopIcon=Tạo biểu tượng Studio Tool trên Desktop
 en.LaunchApp=Mở Studio Tool
 en.AppRunning=Studio Tool đang chạy.%n%nHãy thoát app (chuột phải biểu tượng Studio Tool ở khay hệ thống, góc phải thanh taskbar › Thoát) rồi bấm OK để tiếp tục.
+en.AutoClose=Studio Tool (bản cũ) đang chạy.%n%nBấm OK để trình cài tự đóng app rồi cập nhật lên bản mới. Clip / ảnh đang tạo dở không mất: mở lại app rồi bấm Chạy để tiếp tục.
+en.Cleaning=Đang tắt bản cũ / dọn bản cũ…
+en.InstallingJar=Đang chép Studio Tool (phần mềm diệt virus có thể quét khoảng 1 phút)…
+en.JarFailed=Không chép được file app (studio-tool-backend.jar) – phần mềm diệt virus đang giữ / chặn file.%n%nHãy tạm tắt Avast (hoặc thêm thư mục cài vào ngoại lệ) rồi chạy lại file cài đặt.
 
 #ifndef TestBuild
 [Tasks]
@@ -54,9 +58,14 @@ Name: "desktopicon"; Description: "{cm:DesktopIcon}"; GroupDescription: "{cm:Add
 
 [Files]
 Source: "{#Stage}\runtime\*"; DestDir: "{app}\runtime"; Flags: ignoreversion recursesubdirs createallsubdirs
-Source: "{#Stage}\app\*"; DestDir: "{app}\app"; Flags: ignoreversion recursesubdirs createallsubdirs
+; jar (~90 MB) KHÔNG chép kiểu thường: Inno ghi file tạm rồi đổi tên, mà Avast quét jar mới ghi tới ~30-40 giây và giữ file
+; → đổi tên lỗi "file in use" sau 4 lần thử → Setup tự huỷ. Code bên dưới tự chép và chờ tới khi xong (InstallJar).
+Source: "{#Stage}\app\studio-tool-backend.jar"; Flags: dontcopy
 Source: "{#Stage}\ark.ico"; DestDir: "{app}"; Flags: ignoreversion
 Source: "dist\HUONG DAN.txt"; DestDir: "{app}"; Flags: ignoreversion
+; tắt app cũ trước khi cài (giải nén ra {tmp} lúc bắt đầu) + dọn bản cũ ở thư mục khác sau khi cài
+Source: "cleanup-old-installs.ps1"; Flags: dontcopy
+Source: "cleanup-old-installs.ps1"; DestDir: "{app}"; Flags: ignoreversion
 
 [InstallDelete]
 ; cập nhật: xoá Java / jar cũ để không lẫn file của bản trước
@@ -82,6 +91,8 @@ Type: filesandordirs; Name: "{app}"
 
 [Run]
 Filename: "{app}\runtime\bin\javaw.exe"; Parameters: "{#JavaArgs}"; WorkingDir: "{app}"; Description: "{cm:LaunchApp}"; Flags: nowait postinstall skipifsilent
+; app tự cập nhật (Setup /SILENT /RESTARTAPP=1): mở lại app ở cuối CurStepChanged(ssPostInstall) – KHÔNG để ở đây vì
+; mục [Run] không có postinstall chạy TRƯỚC ssPostInstall, lúc đó jar chưa được chép (InstallJar) → app không mở được
 
 [Code]
 { Studio Tool đang chạy = có trả lời ở http://127.0.0.1:18090/api/v1/app/ping }
@@ -119,9 +130,87 @@ begin
   end;
 end;
 
+function RelaunchRequested(): Boolean;
+begin
+  Result := ExpandConstant('{param:RESTARTAPP|0}') = '1';
+end;
+
+{ Chạy cleanup-old-installs.ps1 (ẩn cửa sổ, chờ xong) }
+procedure RunCleanup(Script, Params: String);
+var
+  Code: Integer;
+begin
+  Exec(ExpandConstant('{sys}\WindowsPowerShell\v1.0\powershell.exe'),
+    '-NoProfile -ExecutionPolicy Bypass -File "' + Script + '" ' + Params, '', SW_HIDE, ewWaitUntilTerminated, Code);
+end;
+
+{ Bản cũ đang chạy → hỏi 1 lần rồi tự tắt (không bắt người dùng tìm biểu tượng khay hệ thống). Chạy im lặng → tắt luôn. }
 function InitializeSetup(): Boolean;
 begin
-  Result := WaitAppClosed(WizardSilent());
+  Result := True;
+  ExtractTemporaryFile('cleanup-old-installs.ps1');
+  if AppRunning() and not WizardSilent() then
+    if MsgBox(CustomMessage('AutoClose'), mbInformation, MB_OKCANCEL) = IDCANCEL then
+    begin
+      Result := False;
+      Exit;
+    end;
+  RunCleanup(ExpandConstant('{tmp}\cleanup-old-installs.ps1'), '-Stop');
+end;
+
+{ Chép jar vào thư mục cài \app, thử lại tới ~3 phút trong lúc phần mềm diệt virus còn đang quét / giữ file }
+procedure InstallJar();
+var
+  Src, Dst: String;
+  I, Code: Integer;
+  Ok: Boolean;
+begin
+  WizardForm.StatusLabel.Caption := ExpandConstant('{cm:InstallingJar}');
+  ExtractTemporaryFile('studio-tool-backend.jar');
+  Src := ExpandConstant('{tmp}\studio-tool-backend.jar');
+  Dst := ExpandConstant('{app}\app\studio-tool-backend.jar');
+  ForceDirectories(ExpandConstant('{app}\app'));
+  Ok := False;
+  for I := 1 to 90 do
+  begin
+    if FileCopy(Src, Dst, False) then
+    begin
+      Ok := True;
+      Break;
+    end;
+    Sleep(2000);
+  end;
+  if not Ok then
+    MsgBox(ExpandConstant('{cm:JarFailed}'), mbError, MB_OK);
+  { javaw.exe vừa cài cũng bị quét: mở ngay thì "Access is denied" → chạy thử "javaw -version" tới khi được (tối đa ~1 phút)
+    để nút "Mở Studio Tool" ở cuối không lỗi }
+  for I := 1 to 30 do
+  begin
+    if Exec(ExpandConstant('{app}\runtime\bin\javaw.exe'), '-version', '', SW_HIDE, ewWaitUntilTerminated, Code) then Break;
+    Sleep(2000);
+  end;
+end;
+
+{ Ngay trước khi chép file: tắt lần nữa phòng khi người dùng mở lại app trong lúc bấm Next.
+  Sau khi cài: xoá bản Studio Tool ở thư mục khác + trỏ lối tắt / ghim taskbar cũ về bản này. }
+procedure CurStepChanged(CurStep: TSetupStep);
+var
+  Code: Integer;
+begin
+  if CurStep = ssInstall then
+  begin
+    WizardForm.StatusLabel.Caption := CustomMessage('Cleaning');
+    RunCleanup(ExpandConstant('{tmp}\cleanup-old-installs.ps1'), '-Stop');
+  end
+  else if CurStep = ssPostInstall then
+  begin
+    InstallJar();
+    RunCleanup(ExpandConstant('{app}\cleanup-old-installs.ps1'), '-NewDir "' + ExpandConstant('{app}') + '"');
+    if RelaunchRequested() then
+      Exec(ExpandConstant('{app}\runtime\bin\javaw.exe'),
+        '-Dark.desktop=true -Dfile.encoding=UTF-8 -Xmx2g -jar "' + ExpandConstant('{app}\app\studio-tool-backend.jar') + '"',
+        ExpandConstant('{app}'), SW_SHOWNORMAL, ewNoWait, Code);
+  end;
 end;
 
 function InitializeUninstall(): Boolean;

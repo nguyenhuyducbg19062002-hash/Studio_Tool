@@ -1,12 +1,12 @@
 <script setup>
-import { computed, onMounted, ref } from 'vue'
-import api from './api'
+import { computed, onMounted } from 'vue'
 import { useRoute } from 'vue-router'
 import { routes } from './router'
 import { useSettingsStore } from './stores/settings'
 import { useUiStore } from './stores/ui'
 import StatusBadge from './components/StatusBadge.vue'
 import ChristmasSnow from './components/ChristmasSnow.vue'
+import UpdateBanner from './components/UpdateBanner.vue'
 
 /** Dây đèn Giáng sinh: màu bóng lặp lại, mỗi bóng nhấp nháy lệch nhịp. */
 const BULBS = ['#ef4444', '#facc15', '#22c55e', '#38bdf8', '#f472b6']
@@ -26,12 +26,10 @@ const groups = computed(() => {
   return out
 })
 
-/** Phiên bản app (hiện ở góc sidebar để kiểm tra đã cập nhật chưa). */
-const version = ref('')
+// Phiên bản app + nút "Kiểm tra cập nhật" / "Có bản mới" nằm trong UpdateBanner (góc dưới sidebar)
 onMounted(() => {
   ui.apply()
   settings.load()
-  api.get('/app/ping', { silent: true }).then((r) => (version.value = r.version)).catch(() => {})
 })
 </script>
 
@@ -102,7 +100,7 @@ onMounted(() => {
           <span>{{ ui.dark ? 'Giao diện tối' : 'Giao diện sáng' }}</span>
           <el-icon><component :is="ui.dark ? 'Moon' : 'Sunny'" /></el-icon>
         </button>
-        <div v-if="version" class="px-3 text-[11px] text-slate-400 dark:text-zinc-500">Phiên bản {{ version }}</div>
+        <UpdateBanner />
       </div>
     </aside>
 

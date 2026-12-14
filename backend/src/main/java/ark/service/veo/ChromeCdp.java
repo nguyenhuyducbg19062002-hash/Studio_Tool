@@ -87,7 +87,9 @@ public final class ChromeCdp implements AutoCloseable {
                 "--disable-session-crashed-bubble", "--hide-crash-restore-bubble", "--password-store=basic",
                 "--lang=vi-VN,vi,en-US,en", "--window-size=1200,850"));
         if (debug) args.add("--remote-debugging-port=0");
-        if (offscreen) args.add("--window-position=-32000,-32000");
+        // Cửa sổ cho người dùng (đăng nhập / Mở Chrome) luôn ở màn hình chính: không đặt thì Chrome mở lại chỗ đã lưu – có thể
+        // là -32000 (lần tự lấy cookie ngầm) hoặc màn hình phụ → chia sẻ màn hình không thấy ô đăng nhập (09/12/2026)
+        args.add(offscreen ? "--window-position=-32000,-32000" : "--window-position=80,60");
         if (proxy != null && !proxy.isBlank()) args.add("--proxy-server=http://" + proxy);
         args.add(url);
         Process p = new ProcessBuilder(args).redirectErrorStream(true).redirectOutput(ProcessBuilder.Redirect.DISCARD).start();
@@ -111,6 +113,9 @@ public final class ChromeCdp implements AutoCloseable {
             if (!Files.isRegularFile(prefs)) return;
             String s = Files.readString(prefs, StandardCharsets.UTF_8);
             s = s.replace("\"exit_type\":\"Crashed\"", "\"exit_type\":\"Normal\"").replace("\"exited_cleanly\":false", "\"exited_cleanly\":true");
+            // vị trí cửa sổ đã lưu có thể ngoài màn hình / màn hình phụ → đặt lại ở màn hình chính (JSON vẫn hợp lệ)
+            s = s.replaceAll("\"window_placement\":\\{[^{}]*\\}", "\"window_placement\":{\"bottom\":910,\"left\":80,\"maximized\":false,"
+                    + "\"right\":1280,\"top\":60}");
             Files.writeString(prefs, s, StandardCharsets.UTF_8);
         } catch (Exception ignored) {
             // không quan trọng
