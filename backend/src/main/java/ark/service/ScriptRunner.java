@@ -1096,7 +1096,7 @@ public class ScriptRunner {
                 List<String> stale = idx != null && idx >= 1 && idx <= codes.size() ? List.of(codes.get(idx - 1)) : codes;
                 for (String c : stale) {
                     ScriptReference r = refs.get(c);
-                    if (r != null && r.getFileId() != null) api888.forgetUrl(r.getFileId());
+                    if (r != null && r.getFileId() != null) api888.forgetUrl(r.getFileId(), project.getFolder());
                 }
                 int wait = 15 * (round + 1);
                 say.accept("888API không đọc được " + which + " – tải ảnh lên lại lấy link mới, gửi lại sau " + wait + "s (lần " + (round + 1)

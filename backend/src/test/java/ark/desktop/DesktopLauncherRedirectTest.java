@@ -20,5 +20,8 @@ class DesktopLauncherRedirectTest {
         // cùng số phiên bản, bản đã cài build trước (vd thư mục build-desktop vừa build lại)
         assertFalse(DesktopLauncher.notOlder("2.1.5", "2026-12-14T02:30:00Z", "2.1.5", "2026-12-14T09:00:00Z"));
         assertFalse(DesktopLauncher.notOlder(null, null, "2.1.5", "2026-12-14T09:00:00Z"));
+        // cùng giây: "…08Z" (lẻ giây = 0) cũ hơn "…08.500Z" dù so chuỗi thì 'Z' > '.'
+        assertFalse(DesktopLauncher.notOlder("2.1.5", "2026-12-14T08:30:08Z", "2.1.5", "2026-12-14T08:30:08.500Z"));
+        assertTrue(DesktopLauncher.notOlder("2.1.5", "2026-12-14T08:30:08.500Z", "2.1.5", "2026-12-14T08:30:08Z"));
     }
 }

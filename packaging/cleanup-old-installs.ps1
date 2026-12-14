@@ -84,11 +84,23 @@ foreach ($f in $appLinks) {
 $appItems = @('runtime', 'app', 'ark.ico', 'HUONG DAN.txt', 'cleanup-old-installs.ps1', 'install-desktop.ps1',
     'uninstall-desktop.ps1', 'Cai dat Studio Tool.bat', 'Chay thu (khong cai).bat')
 
+# Bộ gỡ cài đặt Inno (uninsNNN.dat + .exe) của CHÍNH Studio Tool: file .dat có AppId của app. Chương trình khác cài bằng Inno
+# trong cùng thư mục chung cũng có unins000.* – không được xoá.
+$appId = '08F58D08-5DB7-463C-B73D-B965950AC1CC'
+function Get-OwnUninstaller([string]$dir) {
+    foreach ($dat in @(Get-ChildItem -LiteralPath $dir -Filter 'unins*.dat' -File -ErrorAction SilentlyContinue)) {
+        try { $text = [Text.Encoding]::ASCII.GetString([IO.File]::ReadAllBytes($dat.FullName)) } catch { continue }
+        if ($text.IndexOf($appId, [StringComparison]::OrdinalIgnoreCase) -lt 0) { continue }
+        $dat.FullName
+        $exe = [IO.Path]::ChangeExtension($dat.FullName, '.exe')
+        if (Test-Path -LiteralPath $exe) { $exe }
+    }
+}
+
 # 3. Xoá bản cũ ở thư mục khác (có thử lại – file vừa tắt có thể còn bị giữ vài giây)
 foreach ($d in $oldDirs) {
     if ($d -ieq $NewDir -or -not (Test-InstallDir $d)) { continue }
-    $targets = @($appItems | ForEach-Object { Join-Path $d $_ }) +
-        @(Get-ChildItem -LiteralPath $d -Filter 'unins*' -File -ErrorAction SilentlyContinue | ForEach-Object { $_.FullName })
+    $targets = @($appItems | ForEach-Object { Join-Path $d $_ }) + @(Get-OwnUninstaller $d)
     for ($i = 0; $i -lt 5; $i++) {
         $left = @($targets | Where-Object { Test-Path -LiteralPath $_ })
         if (-not $left.Count) { break }

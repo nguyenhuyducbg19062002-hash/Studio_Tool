@@ -26,12 +26,4 @@ class Api888RelinkDemoteTest {
                 Api888Service.demote(order, Function.identity(), List.of("Litterbox", "pomf2.lain.la")));
         assertEquals(order, Api888Service.demote(order, Function.identity(), List.of()));
     }
-
-    @Test
-    void hostOfLink() {
-        assertEquals("Litterbox", Api888Service.hostOf("https://litter.catbox.moe/abc.png"));
-        assertEquals("pomf2.lain.la", Api888Service.hostOf("https://pomf2.lain.la/f/x.png"));
-        assertEquals("uguu.se", Api888Service.hostOf("https://d.uguu.se/x.png"));
-        assertEquals("TOS", Api888Service.hostOf("https://ark-bucket.tos-ap-southeast-1.bytepluses.com/x.png?X-Tos-Signature=1"));
-    }
 }

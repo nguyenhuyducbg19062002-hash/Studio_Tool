@@ -141,7 +141,18 @@ public final class DesktopLauncher {
         if (a == null) return false;
         if (ark.service.UpdateService.isNewer(b, a)) return false;
         if (ark.service.UpdateService.isNewer(a, b)) return true;
-        return ta != null && ta.compareTo(tb == null ? "" : tb) >= 0;
+        // so theo thời điểm, không so chuỗi: ISO-8601 bỏ phần lẻ giây khi bằng 0 ("…08Z" vs "…08.500Z")
+        java.time.Instant x = instant(ta), y = instant(tb);
+        if (x == null) return false;
+        return y == null || !x.isBefore(y);
+    }
+
+    private static java.time.Instant instant(String t) {
+        try {
+            return t == null || t.isBlank() ? null : java.time.Instant.parse(t.trim());
+        } catch (java.time.format.DateTimeParseException e) {
+            return null;
+        }
     }
 
     /** Thư mục cài chính thức (mục gỡ cài đặt của Setup.exe / install-desktop.ps1), null nếu chưa cài. */

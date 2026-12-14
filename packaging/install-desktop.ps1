@@ -27,16 +27,41 @@ if ($Source -ne $target) {
     if (Test-Path $cleanup) { & $cleanup -Stop }
     # Chỉ thay đúng các mục của Studio Tool (runtime, app, ark.ico… – những gì có trong bản mới), KHÔNG xoá cả thư mục:
     # thư mục cài lấy từ registry có thể là thư mục chung người dùng tự chọn (vd D:\Tools) còn chứa chương trình khác.
+    # Làm theo kiểu "được cả hoặc không gì": 1) đổi tên mọi mục cũ sang *.old-cai-dat (đổi tên thư mục có file đang bị giữ sẽ
+    # lỗi ngay, chưa hỏng gì) 2) chép bản mới 3) xoá các mục *.old. Lỗi ở bước 1/2 → trả các mục cũ về chỗ cũ, bản cũ vẫn chạy.
     New-Item -ItemType Directory -Force $target | Out-Null
-    foreach ($item in Get-ChildItem -LiteralPath $Source -Force) {
-        $old = Join-Path $target $item.Name
-        for ($i = 0; $i -lt 5 -and (Test-Path -LiteralPath $old); $i++) {
-            Remove-Item -LiteralPath $old -Recurse -Force -ErrorAction SilentlyContinue
-            if (Test-Path -LiteralPath $old) { Start-Sleep -Seconds 2 }
+    $items = @(Get-ChildItem -LiteralPath $Source -Force)
+    $moved = @()
+    try {
+        foreach ($item in $items) {
+            $old = Join-Path $target $item.Name
+            if (-not (Test-Path -LiteralPath $old)) { continue }
+            $bak = "$old.old-cai-dat"
+            if (Test-Path -LiteralPath $bak) { Remove-Item -LiteralPath $bak -Recurse -Force }
+            $ok = $false
+            for ($i = 0; $i -lt 5 -and -not $ok; $i++) {
+                # đổi tên thật (một bước, lỗi thì không động gì) – Move-Item gặp file bị khoá có thể chuyển dở một nửa thư mục
+                try {
+                    if (Test-Path -LiteralPath $old -PathType Container) { [IO.Directory]::Move($old, $bak) } else { [IO.File]::Move($old, $bak) }
+                    $ok = $true
+                } catch { Start-Sleep -Seconds 2 }
+            }
+            if (-not $ok) { throw "Không thay được bản cũ ở $old (file đang bị giữ) – khởi động lại máy rồi cài lại." }
+            $moved += , @($old, $bak)
         }
-        if (Test-Path -LiteralPath $old) { throw "Không xoá được bản cũ ở $old (file đang bị giữ) – khởi động lại máy rồi cài lại." }
-        Copy-Item -LiteralPath $item.FullName -Destination $old -Recurse
+        foreach ($item in $items) { Copy-Item -LiteralPath $item.FullName -Destination (Join-Path $target $item.Name) -Recurse -ErrorAction Stop }
+    } catch {
+        foreach ($item in $items) {
+            $new = Join-Path $target $item.Name
+            if (($moved | Where-Object { $_[0] -eq $new }) -and (Test-Path -LiteralPath $new)) { Remove-Item -LiteralPath $new -Recurse -Force -ErrorAction SilentlyContinue }
+        }
+        foreach ($m in $moved) {
+            if (Test-Path -LiteralPath $m[0]) { continue }
+            try { if (Test-Path -LiteralPath $m[1] -PathType Container) { [IO.Directory]::Move($m[1], $m[0]) } else { [IO.File]::Move($m[1], $m[0]) } } catch { }
+        }
+        throw
     }
+    foreach ($m in $moved) { Remove-Item -LiteralPath $m[1] -Recurse -Force -ErrorAction SilentlyContinue }
 }
 
 $javaw = Join-Path $target 'runtime\bin\javaw.exe'

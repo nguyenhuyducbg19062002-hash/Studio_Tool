@@ -66,6 +66,8 @@ public class UpdateService {
     /** Phiên bản của readyFile (file Setup đã tải xong). */
     private volatile String readyVersion;
     private volatile Instant installStartedAt;
+    /** Setup đang chạy (lần bấm Cài đặt gần nhất) – không chạy Setup thứ hai khi Setup trước chưa thoát. */
+    private volatile Process installer;
 
     /** Setup chạy quá lâu mà app vẫn sống (Setup bị chặn / treo) → coi như lỗi, cho bấm cài lại. */
     static final Duration INSTALL_TIMEOUT = Duration.ofMinutes(10);
@@ -115,7 +117,11 @@ public class UpdateService {
         if (r.statusCode() != 200) throw new IOException("GitHub trả về HTTP " + r.statusCode());
         latest = parseRelease(json.readTree(r.body()), downloadPrefix);
         // đã tải xong bản cũ hơn (vd 2.1.6) mà GitHub giờ có bản mới hơn (2.1.7) → hiện lại nút Tải về, không cài nhầm bản cũ
-        if (state == State.READY && latest != null && !readyFor(latest)) state = State.IDLE;
+        if (latest != null && !readyFor(latest) && (state == State.READY || (state == State.ERROR && readyVersion != null))) {
+            // kể cả lần cài trước lỗi (ERROR) với file Setup cũ: hiện "Có bản mới" của bản mới nhất thay vì lỗi cũ
+            state = State.IDLE;
+            error = null;
+        }
         if (latest != null && isNewer(latest.version(), AppVersion.version()) && state == State.IDLE) {
             log.info("Update available: {} -> {}", AppVersion.version(), latest.version());
         }
@@ -271,6 +277,10 @@ public class UpdateService {
     public synchronized Status install() throws IOException {
         if (!canInstall()) throw new IllegalStateException("Chỉ bản app desktop Windows mới tự cài được – tải file Setup ở trang GitHub");
         expireInstall();
+        Process prev = installer;
+        if (prev != null && prev.isAlive()) {
+            throw new IllegalStateException("Trình cài lần trước vẫn đang chạy – chờ nó xong (hoặc tắt StudioTool-Setup trong Task Manager) rồi bấm lại");
+        }
         if (state != State.READY || readyFile == null || !Files.isRegularFile(readyFile)) {
             throw new IllegalStateException("Chưa tải xong bản mới");
         }
@@ -283,16 +293,25 @@ public class UpdateService {
         Path logFile = DesktopLauncher.home().resolve("logs").resolve("update-setup.log");
         Process p = new ProcessBuilder(readyFile.toString(), "/SILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/RESTARTAPP=1",
                 "/LOG=" + logFile).directory(readyFile.getParent().toFile()).start();
+        installer = p;
         state = State.INSTALLING;
         installStartedAt = Instant.now();
-        // Setup chạy được thì tự tắt app này trước khi thoát; Setup thoát mà app vẫn sống → cài không thành (bị chặn / huỷ / lỗi)
+        // Setup chạy được thì tự tắt app này trước khi thoát. Setup thoát mà app này vẫn sống:
+        //  - mã 0: đã cài xong nhưng app này không phải bản Setup tắt (vd bản "Chạy thử" ở thư mục khác) → báo mở bản đã cài
+        //  - mã khác 0: cài không thành (bị chặn / huỷ / lỗi) → cho thử lại
         p.onExit().thenAccept(done -> {
             synchronized (this) {
-                if (state != State.INSTALLING) return;
-                error = "Cài bản mới không thành (mã thoát " + done.exitValue() + ") – phần mềm diệt virus có thể đã chặn file Setup."
-                        + " Bấm Tải lại rồi Cài đặt để thử lại, hoặc xem " + logFile;
+                if (installer != done || state != State.INSTALLING) return; // Setup của lần bấm khác / đã hết hạn
+                int code = done.exitValue();
+                if (code == 0) {
+                    error = "Đã cài xong bản mới – thoát app này (biểu tượng khay hệ thống › Thoát) rồi mở Studio Tool từ biểu tượng trên Desktop.";
+                    log.info("Update installer finished but this instance was not restarted");
+                } else {
+                    error = "Cài bản mới không thành (mã thoát " + code + ") – phần mềm diệt virus có thể đã chặn file Setup."
+                            + " Bấm Tải lại rồi Cài đặt để thử lại, hoặc xem " + logFile;
+                    log.warn("Update installer exited {} without restarting the app", code);
+                }
                 state = State.ERROR;
-                log.warn("Update installer exited {} without restarting the app", done.exitValue());
             }
         });
         log.info("Update installer started: {}", readyFile);
@@ -305,8 +324,11 @@ public class UpdateService {
                 && readyFile.getFileName().toString().equals(l.assetName());
     }
 
-    /** INSTALLING quá INSTALL_TIMEOUT mà app vẫn chạy → ERROR (trước đây kẹt mãi, ẩn nút tải / cài). */
-    private synchronized void expireInstall() {
+    /**
+     * INSTALLING quá INSTALL_TIMEOUT mà app vẫn chạy → ERROR (trước đây kẹt mãi, ẩn nút tải / cài). Không khoá: status() gọi hàm
+     * này mỗi lần giao diện hỏi, không được chờ check() đang giữ khoá trong lúc gọi GitHub (tới 20 giây).
+     */
+    private void expireInstall() {
         Instant t = installStartedAt;
         if (state == State.INSTALLING && t != null && t.plus(INSTALL_TIMEOUT).isBefore(Instant.now())) {
             error = "Cài bản mới quá " + INSTALL_TIMEOUT.toMinutes() + " phút chưa xong – bấm Tải lại rồi Cài đặt để thử lại";
