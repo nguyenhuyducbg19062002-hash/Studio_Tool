@@ -53,6 +53,10 @@ public class FlowCaptchaService {
         Instant lastToken;
         int tokens;
         int failures;
+        /** Token của Chrome này vừa bị Google chặn "gửi dồn dập" → nghỉ tới lúc này (còn Chrome khác thì dùng Chrome khác). */
+        volatile long restUntil;
+        /** Lần gần nhất tự mở lại Chrome này vì bị chặn (mỗi Chrome tối đa một lần mỗi AUTO_RESTART_GAP_MS). */
+        long lastRestart;
 
         Worker(int index) {
             this.index = index;
@@ -132,16 +136,59 @@ public class FlowCaptchaService {
         }
     }
 
-    /** Lấy token (tự mở Chrome nếu chưa mở). Nhiều Chrome thì chia lượt lần lượt. */
+    /** Chrome đã cấp token gần nhất cho luồng này (submit lấy token rồi gửi trên cùng luồng) – để biết Chrome nào bị chặn. */
+    private final ThreadLocal<Worker> lastWorker = new ThreadLocal<>();
+
+    /** Chrome bị chặn nghỉ bao lâu trước khi được chia lượt lại (khi còn Chrome khác). */
+    static final long WORKER_REST_MS = 60_000;
+
+    /** Lấy token (tự mở Chrome nếu chưa mở). Nhiều Chrome thì chia lượt lần lượt, bỏ qua Chrome đang nghỉ vì bị chặn. */
     public String token(String action) throws Exception {
         Worker w;
         synchronized (workers) {
             int n = Math.max(1, settings.captchaBrowsers());
             while (workers.size() < n) workers.add(new Worker(workers.size()));
             while (workers.size() > n) workers.remove(workers.size() - 1).close();
-            w = workers.get(Math.floorMod(next.getAndIncrement(), workers.size()));
+            w = pick(workers, next.getAndIncrement(), System.currentTimeMillis());
         }
+        lastWorker.set(w);
         return w.token(action);
+    }
+
+    /** Chrome thứ start (vòng tròn), bỏ qua Chrome đang nghỉ; tất cả đang nghỉ → Chrome hết nghỉ sớm nhất. */
+    static Worker pick(List<Worker> ws, int start, long now) {
+        Worker soonest = null;
+        for (int i = 0; i < ws.size(); i++) {
+            Worker w = ws.get(Math.floorMod(start + i, ws.size()));
+            if (w.restUntil <= now) return w;
+            if (soonest == null || w.restUntil < soonest.restUntil) soonest = w;
+        }
+        return soonest;
+    }
+
+    /**
+     * Google báo UNUSUAL_ACTIVITY cho lần gửi vừa rồi của luồng này: chỉ làm mới đúng Chrome đã cấp token (mở lại, dữ liệu trang
+     * mới) và cho nó nghỉ – các lần gửi sau lấy token ở Chrome khác. Trước đây tắt hết mọi Chrome, các luồng đang lấy captcha
+     * ở Chrome khác cũng hỏng theo.
+     */
+    public void refusedLast() {
+        Worker w = lastWorker.get();
+        if (w == null) {
+            restartAllDebounced();
+            return;
+        }
+        long now = System.currentTimeMillis();
+        boolean others;
+        synchronized (workers) {
+            others = workers.stream().anyMatch(o -> o != w && o.restUntil <= now);
+        }
+        if (others) w.restUntil = now + WORKER_REST_MS; // chỉ một Chrome thì không cho nghỉ (không có Chrome nào khác để dùng)
+        synchronized (w) {
+            if (now - w.lastRestart < AUTO_RESTART_GAP_MS) return;
+            w.lastRestart = now;
+        }
+        log.warn("Google Flow báo UNUSUAL_ACTIVITY – làm mới Chrome captcha #{}{}", w.index + 1, others ? ", tạm dùng Chrome khác" : "");
+        w.restart();
     }
 
     /** Mở sẵn Chrome (nút "Mở Chrome captcha"). */
@@ -210,6 +257,7 @@ public class FlowCaptchaService {
                 m.put("open", w.driver != null);
                 m.put("tokens", w.tokens);
                 m.put("failures", w.failures);
+                if (w.restUntil > System.currentTimeMillis()) m.put("restUntil", Instant.ofEpochMilli(w.restUntil).toString());
                 if (w.lastToken != null) m.put("lastToken", w.lastToken.toString());
                 if (w.lastError != null) m.put("lastError", w.lastError);
                 out.add(m);

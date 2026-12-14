@@ -197,8 +197,8 @@ public class FlowVideoService {
                 log.warn("Google Flow từ chối tạm ({}) tài khoản {} – nghỉ {}s", e.code(), accountId, ms / 1000);
             }
             if (e.code().contains("UNUSUAL_ACTIVITY")) {
-                // Google nghi gửi dồn dập: như Vidora – mở lại Chrome captcha (dữ liệu trang mới); nhiều luồng cùng lỗi thì chỉ mở lại một lần
-                captcha.restartAllDebounced();
+                // Google nghi gửi dồn dập: mở lại đúng Chrome captcha đã cấp token (dữ liệu trang mới) và tạm dùng Chrome khác
+                captcha.refusedLast();
             }
             throw e;
         }

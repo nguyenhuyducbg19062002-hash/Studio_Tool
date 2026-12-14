@@ -104,9 +104,11 @@ public class VeoClipRunner {
                 if (e.kind() == FlowErrors.Kind.BUSY && !submitted[0] && ++busy <= MAX_BUSY_RETRIES) {
                     // Google chặn tạm lúc gửi (chưa tạo video, chưa tốn credit): tài khoản đã được cho nghỉ (FlowRpcGate),
                     // lần gửi sau tự chờ hết nghỉ – không tính là một lần thử của clip
+                    // còn tài khoản khác không bị chặn → lần lặp sau pool.acquire chọn tài khoản đó, gửi ngay (cookie + captcha khác)
                     long s = (videos.cooldownLeft(a.getId()) + 999) / 1000;
-                    h.say("Tài khoản " + a.getName() + ": Google chặn tạm vì gửi dồn dập – gửi lại sau " + s + "s (" + busy + "/"
-                            + MAX_BUSY_RETRIES + ")");
+                    h.say("Tài khoản " + a.getName() + ": Google chặn tạm vì gửi dồn dập – "
+                            + (pool.anyFresh(list, a.getId()) ? "đổi sang tài khoản khác gửi ngay" : "gửi lại sau " + s + "s")
+                            + " (" + busy + "/" + MAX_BUSY_RETRIES + ")");
                     log.info("Veo: clip {} bị Google chặn tạm ({}) – chờ {}s rồi gửi lại", clip.getCode(), e.code(), s);
                     continue;
                 }

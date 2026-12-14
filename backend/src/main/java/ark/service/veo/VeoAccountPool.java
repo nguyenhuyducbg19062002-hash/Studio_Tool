@@ -29,6 +29,7 @@ import lombok.RequiredArgsConstructor;
 public class VeoAccountPool {
     private final VeoAccountRepository accounts;
     private final VeoSettings settings;
+    private final FlowRpcGate gate;
 
     /** Tài khoản đang bị loại tạm thời: id → (đến lúc nào, lý do, loại lỗi). */
     public record Bench(Instant until, String reason, FlowErrors.Kind kind) {}
@@ -63,12 +64,17 @@ public class VeoAccountPool {
         return acquire(list, Kind.VIDEO);
     }
 
-    /** Giữ một chỗ chạy (video hoặc ảnh) trên tài khoản rảnh nhất; null nếu tất cả đang đầy / bị loại. */
+    /**
+     * Giữ một chỗ chạy (video hoặc ảnh) trên tài khoản rảnh nhất; null nếu tất cả đang đầy / bị loại.
+     * Ưu tiên tài khoản KHÔNG đang nghỉ vì Google chặn tạm "gửi dồn dập" (FlowRpcGate): bị chặn thì lần gửi sau đổi sang
+     * tài khoản (cookie) khác gửi ngay, chỉ khi mọi tài khoản đều đang nghỉ mới chờ tài khoản hết nghỉ sớm nhất.
+     */
     public synchronized VeoAccount acquire(List<VeoAccount> list, Kind kind) {
         int max = kind == Kind.IMAGE ? settings.imageThreadsPerAccount() : settings.threadsPerAccount();
         VeoAccount best = list.stream().filter(a -> !isBenched(a.getId()))
                 .filter(a -> count(a.getId(), kind).get() < max)
-                .min(Comparator.comparingInt(a -> count(a.getId(), kind).get())).orElse(null);
+                .min(Comparator.<VeoAccount>comparingLong(a -> gate.cooldownLeft(a.getId()))
+                        .thenComparingInt(a -> count(a.getId(), kind).get())).orElse(null);
         if (best != null) count(best.getId(), kind).incrementAndGet();
         return best;
     }
@@ -85,6 +91,11 @@ public class VeoAccountPool {
     public int capacity(List<VeoAccount> list, Kind kind) {
         int per = kind == Kind.IMAGE ? settings.imageThreadsPerAccount() : settings.threadsPerAccount();
         return per * (int) list.stream().filter(a -> !isBenched(a.getId())).count();
+    }
+
+    /** Có tài khoản nào khác {@code except} chưa bị loại và không đang nghỉ vì bị chặn tạm (đổi sang gửi ngay được). */
+    public boolean anyFresh(List<VeoAccount> list, Long except) {
+        return list.stream().anyMatch(a -> !a.getId().equals(except) && !isBenched(a.getId()) && gate.cooldownLeft(a.getId()) == 0);
     }
 
     /** Còn tài khoản nào trong danh sách chưa bị loại không. */

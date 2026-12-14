@@ -39,6 +39,7 @@ public class VeoImageMaker {
             throw new VeoGaveUp("Chưa có tài khoản Google Flow dùng được để tạo ảnh – thêm / kiểm tra tài khoản ở trang Veo", true, null);
         }
         String lastError = null;
+        int busy = 0;
         while (true) {
             if (!pool.anyUsable(list)) throw new VeoGaveUp("Hết tài khoản Google Flow dùng được" + (lastError != null ? " – " + lastError : ""), true, null);
             VeoAccount a = pool.acquire(list, VeoAccountPool.Kind.IMAGE);
@@ -52,6 +53,13 @@ public class VeoImageMaker {
                 download(url, target, a.getId(), say); // ảnh đã tạo (đã tốn credit) → chỉ tải lại, không tạo lại
                 return;
             } catch (FlowException e) {
+                // Google chặn tạm tài khoản này (gửi dồn dập, chưa tạo ảnh): còn tài khoản khác không bị chặn → đổi sang gửi ngay
+                // (tối đa số tài khoản lần); không còn thì để ScriptImageRunner cho cả dự án nghỉ như cũ
+                if (e.kind() == FlowErrors.Kind.BUSY && busy++ < list.size() && pool.anyFresh(list, a.getId())) {
+                    say.accept(a.getName() + ": Google chặn tạm vì gửi dồn dập – đổi sang tài khoản khác gửi ngay");
+                    log.info("Ảnh Veo: tài khoản {} bị chặn tạm ({}) – đổi tài khoản", a.getName(), e.code());
+                    continue;
+                }
                 if (!FlowErrors.isAccount(e.kind())) throw e;
                 FlowErrors.Explanation x = FlowErrors.explain(e);
                 lastError = a.getName() + ": " + x.title();
