@@ -101,6 +101,92 @@ public class Api888Service {
         return new ark.integration.byteplus.Models.ImageModel(IMAGE_PREFIX + id, name, sizes, def, false, maxRefs, false);
     }
 
+    /** Model ảnh lấy từ bảng giá trực tiếp (rỗng = chưa lấy được → IMAGE_MODELS). */
+    private static volatile List<ark.integration.byteplus.Models.ImageModel> liveImages = List.of();
+
+    /**
+     * Model ảnh cho ô chọn: model ảnh đang bán trong bảng giá 888API (tự có model mới như GPT Image 2.6 Flare / Sunburst,
+     * Nano Banana 3 – không phải cập nhật app), rồi các model cũ đã gỡ (để dự án cũ vẫn thấy). Lỗi mạng → bản cũ / IMAGE_MODELS.
+     */
+    public List<ark.integration.byteplus.Models.ImageModel> imageModels(boolean fresh) {
+        try {
+            models(fresh);
+        } catch (Exception ignored) {
+            // dùng bản cũ
+        }
+        return imageModels();
+    }
+
+    /** Danh sách model ảnh đang có (không gọi mạng). */
+    public static List<ark.integration.byteplus.Models.ImageModel> imageModels() {
+        List<ark.integration.byteplus.Models.ImageModel> l = liveImages;
+        return l.isEmpty() ? IMAGE_MODELS : l;
+    }
+
+    /**
+     * Model ảnh theo mã "888:…": trong danh sách, không có (vd vừa mở app, chưa lấy bảng giá) → model chung
+     * (1K / 2K / 4K, 10 ảnh tham chiếu) thay vì đổi sang Seedream của BytePlus.
+     */
+    public static ark.integration.byteplus.Models.ImageModel imageModel(String id) {
+        if (!isImageModel(id)) return null;
+        for (var m : imageModels()) if (m.id().equals(id)) return m;
+        for (var m : IMAGE_MODELS) if (m.id().equals(id)) return m;
+        String raw = id.substring(IMAGE_PREFIX.length());
+        return raw.isBlank() ? null : img(raw, "888API · " + raw, List.of("1K", "2K", "4K"), "2K", 10);
+    }
+
+    /** Bảng giá → model ảnh (specs.type = image). Bỏ model trả ảnh ghép 4 ô (Midjourney) – không dùng làm ảnh tham chiếu được. */
+    static List<ark.integration.byteplus.Models.ImageModel> mergeLiveImages(Map<String, Object> pricing) {
+        Map<String, ark.integration.byteplus.Models.ImageModel> known = new LinkedHashMap<>();
+        for (var m : IMAGE_MODELS) known.put(m.id(), m);
+        List<ark.integration.byteplus.Models.ImageModel> on = new ArrayList<>();
+        java.util.Set<String> seen = new java.util.HashSet<>();
+        for (Object o : Json.list(pricing, "data")) {
+            String id = Json.str(o, "model_name");
+            Object specs = Json.path(o, "specs");
+            if (id == null || id.isBlank() || !"image".equals(Json.str(specs, "type")) || Json.path(specs, "output_layout") != null
+                    || !seen.add(IMAGE_PREFIX + id)) continue;
+            var k = known.get(IMAGE_PREFIX + id);
+            if (k != null) {
+                on.add(k);
+                continue;
+            }
+            List<String> sizes = new ArrayList<>();
+            for (Object r : Json.list(specs, "resolutions")) if (r != null && !r.toString().isBlank()) sizes.add(r.toString());
+            if (sizes.isEmpty() && Json.path(specs, "sizes") instanceof Map<?, ?> byRatio && !byRatio.isEmpty()
+                    && byRatio.values().iterator().next() instanceof Map<?, ?> lv) {
+                for (Object x : lv.keySet()) sizes.add(x.toString());
+            }
+            if (sizes.isEmpty()) sizes.add("auto");
+            String def = sizes.contains("2K") ? "2K" : sizes.get(0);
+            Object max = Json.path(specs, "max_images");
+            int maxRefs = max instanceof Number n && n.intValue() > 0 ? n.intValue() : 10;
+            Object price = Json.path(o, "model_price");
+            String p = price instanceof Number n ? " – " + java.math.BigDecimal.valueOf(n.doubleValue()).stripTrailingZeros().toPlainString() + " 元/ảnh" : "";
+            String tags = String.valueOf(Json.str(o, "tags")).toLowerCase(java.util.Locale.ROOT) + " " + id.toLowerCase(java.util.Locale.ROOT);
+            String brand = tags.contains("gpt") ? " (ChatGPT)" : tags.contains("banana") || tags.contains("gemini") ? " (Google)" : "";
+            on.add(img(id, "888API · " + id + brand + p, sizes, def, maxRefs));
+        }
+        if (on.isEmpty()) return List.of();
+        // dễ tìm: model đã kiểm trước (đúng thứ tự cũ), rồi ChatGPT, Google (Banana / Gemini), còn lại; cùng nhóm theo tên
+        List<String> order = new ArrayList<>(known.keySet());
+        java.util.function.ToIntFunction<ark.integration.byteplus.Models.ImageModel> group = m -> {
+            int i = order.indexOf(m.id());
+            if (i >= 0) return i - 1000;
+            String n = m.name().toLowerCase(java.util.Locale.ROOT);
+            return n.contains("(chatgpt)") ? 0 : n.contains("(google)") ? 1 : 2;
+        };
+        on.sort(java.util.Comparator.comparingInt(group).thenComparing(m -> m.id().toLowerCase(java.util.Locale.ROOT)));
+        List<ark.integration.byteplus.Models.ImageModel> out = new ArrayList<>(on);
+        for (var k : IMAGE_MODELS) {
+            if (!seen.contains(k.id())) {
+                out.add(new ark.integration.byteplus.Models.ImageModel(k.id(), k.name() + " · OFF (không còn trong bảng giá)", k.sizes(),
+                        k.defaultSize(), k.sequential(), k.maxRefs(), k.outputFormat()));
+            }
+        }
+        return out;
+    }
+
     public static boolean isImageModel(String id) {
         return id != null && id.startsWith(IMAGE_PREFIX);
     }
@@ -183,6 +269,8 @@ public class Api888Service {
             List<Model> list = mergeLive(pricing);
             if (!list.isEmpty()) {
                 livePricing = pricing;
+                List<ark.integration.byteplus.Models.ImageModel> imgs = mergeLiveImages(pricing);
+                if (!imgs.isEmpty()) liveImages = imgs;
                 live = list;
                 liveAt = Instant.now();
             }

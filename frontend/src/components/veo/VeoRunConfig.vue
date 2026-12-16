@@ -1,5 +1,6 @@
 <script setup>
 import { computed, watch } from 'vue'
+import { useFlowImageModels } from '../../composables/useFlowImageModels'
 import { useVeo } from '../../composables/useVeo'
 
 /**
@@ -14,18 +15,14 @@ watch(() => s.engine, (e) => e === 'VEO' && veo.load(), { immediate: true })
 const model = computed(() => veo.models.value.find((m) => m.id === s.veoModel))
 const accountOptions = computed(() => veo.accountsFor(s.veoModel))
 /** Luồng video thực tế = min(Chạy song song của dự án, số tài khoản dùng được × luồng mỗi tài khoản). */
-const perAccount = computed(() => veo.status.value?.videoThreadsPerAccount ?? 20)
+const perAccount = computed(() => veo.status.value?.videoThreadsPerAccount ?? 10)
 const usableCount = computed(() => {
   const chosen = s.veoAccounts?.length ? s.veoAccounts : null
   return accountOptions.value.filter((a) => a.status !== 'expired' && !a.benchedUntil && (!chosen || chosen.includes(a.name))).length
 })
 const effectiveThreads = computed(() => Math.min(s.maxParallel || 1, usableCount.value * perAccount.value))
 /** Model ảnh Banana trên Google Flow. */
-const IMAGE_MODELS = [
-  { id: 'banana-2.1', name: 'Banana 2.1', note: 'mới nhất' },
-  { id: 'banana-pro', name: 'Banana Pro', note: 'chất lượng cao' },
-  { id: 'banana-2-lite', name: 'Banana 2 Lite', note: 'nhanh' }
-]
+const { list: IMAGE_MODELS } = useFlowImageModels()
 </script>
 
 <template>

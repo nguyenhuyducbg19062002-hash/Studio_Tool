@@ -4,6 +4,7 @@ import { ElMessage, ElMessageBox } from 'element-plus'
 import api, { formatTime } from '../api'
 import { useAsync } from '../composables/useAsync'
 import { useModelsStore } from '../stores/models'
+import { useFlowImageModels } from '../composables/useFlowImageModels'
 import { useSettingsStore } from '../stores/settings'
 import PageHeader from '../components/PageHeader.vue'
 import AsyncState from '../components/AsyncState.vue'
@@ -195,7 +196,7 @@ const showVp = computed(() => isBytePlus.value && !isVeoProject.value)
 const imageMaker = computed(() => {
   const p = project.value
   if (!p) return { model: '', source: '' }
-  if (p.engine === 'VEO') return { model: FLOW_IMAGE_MODELS.find((m) => m.id === p.veoImageModel)?.name || p.veoImageModel || 'Banana 2.1', source: 'Google Flow' }
+  if (p.engine === 'VEO') return { model: FLOW_IMAGE_MODELS.value.find((m) => m.id === p.veoImageModel)?.name || p.veoImageModel || 'Banana 2.1', source: 'Google Flow' }
   return { model: models.scriptImage.find((m) => m.id === p.imageModel)?.name || p.imageModel, source: String(p.imageModel || '').startsWith('888:') ? '888API' : 'BytePlus' }
 })
 /** Model viết prompt ảnh (đã lưu) – luôn là model ngôn ngữ của BytePlus. */
@@ -214,11 +215,7 @@ const currentVia = computed(() => {
 const taskSource = (t) => (!t ? null : t.startsWith('veo:') ? 'Veo' : t.startsWith('botsd:') ? 'BOTSD' : t.startsWith('888:') ? '888API' : t.startsWith('boyesir:') ? 'boyesir' : 'BytePlus')
 
 /** Model ảnh Banana trên Google Flow (dự án Veo). */
-const FLOW_IMAGE_MODELS = [
-  { id: 'banana-2.1', name: 'Banana 2.1', note: 'mới nhất' },
-  { id: 'banana-pro', name: 'Banana Pro', note: 'chất lượng cao' },
-  { id: 'banana-2-lite', name: 'Banana 2 Lite', note: 'nhanh' }
-]
+const { list: FLOW_IMAGE_MODELS } = useFlowImageModels()
 const ALL_RATIOS = ['16:9', '9:16', '1:1', '4:3', '3:4', '21:9']
 const BOTSD_SECONDS = { sd20: [5, 10, 15], sd25: [5, 10, 15, 30], sd25hd: [5, 10, 15, 30], muse: [5, 10] }
 const BOTSD_MAX_IMAGES = { sd20: 30, sd25: 30, sd25hd: 30, muse: 1 }

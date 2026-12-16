@@ -231,7 +231,7 @@ public class ScriptProject {
     private String veoImageModel;
 
     public String getVeoImageModel() {
-        return veoImageModel == null || veoImageModel.isBlank() ? ark.integration.flow.FlowImageRequests.DEFAULT_MODEL : veoImageModel;
+        return veoImageModel == null || veoImageModel.isBlank() ? ark.integration.flow.FlowImageRequests.defaultModel() : veoImageModel;
     }
 
     /** Veo không làm được clip → tự chuyển clip đó sang Seedance (nguồn = provider). Chỉ khi người dùng bật; null = tắt. */

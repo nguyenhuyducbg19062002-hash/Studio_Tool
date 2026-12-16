@@ -121,7 +121,8 @@ public class ScriptImageRunner {
     public static Models.ImageModel model(ScriptProject p) {
         String id = p.getImageModel() == null ? DEFAULT_IMAGE_MODEL : p.getImageModel();
         for (Models.ImageModel m : Models.IMAGE) if (m.id().equals(id)) return m;
-        for (Models.ImageModel m : Api888Service.IMAGE_MODELS) if (m.id().equals(id)) return m;
+        Models.ImageModel m888 = Api888Service.imageModel(id);
+        if (m888 != null) return m888;
         return Models.image(DEFAULT_IMAGE_MODEL);
     }
 

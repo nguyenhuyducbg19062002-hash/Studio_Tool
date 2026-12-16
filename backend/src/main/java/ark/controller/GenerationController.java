@@ -27,6 +27,7 @@ import lombok.RequiredArgsConstructor;
 @RequiredArgsConstructor
 public class GenerationController {
     private final GenerationService generationService;
+    private final ark.service.Api888Service api888;
 
     @GetMapping("/models")
     public Map<String, Object> models() {
@@ -37,7 +38,13 @@ public class GenerationController {
         m.put("image", Models.IMAGE);
         // ô "Tạo ảnh tham chiếu" của dự án kịch bản: Seedream (BytePlus) + model ảnh 888API (GPT Image, Gemini, Seedream 5.5)
         List<Object> scriptImage = new ArrayList<>(Models.IMAGE);
-        scriptImage.addAll(ark.service.Api888Service.IMAGE_MODELS);
+        // model ảnh 888API lấy từ bảng giá trực tiếp (có model mới là hiện); chờ tối đa 5 giây, mạng chậm thì dùng bản đang có
+        try {
+            java.util.concurrent.CompletableFuture.runAsync(() -> api888.models(false)).get(5, java.util.concurrent.TimeUnit.SECONDS);
+        } catch (Exception ignored) {
+            // dùng bản đang có
+        }
+        scriptImage.addAll(ark.service.Api888Service.imageModels());
         m.put("scriptImage", scriptImage);
         m.put("text", Models.TEXT);
         m.put("videoModes", modes);

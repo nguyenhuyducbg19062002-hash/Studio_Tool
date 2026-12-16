@@ -2,16 +2,13 @@
 import { ref, reactive } from 'vue'
 import api from '../../api'
 import RefPicker from '../RefPicker.vue'
+import { useFlowImageModels } from '../../composables/useFlowImageModels'
 
 /** Trang Tạo ảnh – chế độ Google Flow: ảnh Banana bằng tài khoản Google (trang Veo). Phát sự kiện job khi đã gửi. */
 const emit = defineEmits(['job'])
 
-const MODELS = [
-  { id: 'banana-2.1', name: 'Banana 2.1', note: 'mới nhất' },
-  { id: 'banana-pro', name: 'Banana Pro', note: 'chất lượng cao' },
-  { id: 'banana-2-lite', name: 'Banana 2 Lite', note: 'nhanh' }
-]
-const form = reactive({ model: 'banana-2.1', prompt: '', ratio: '16:9', count: 1, refs: [] })
+const { list: MODELS, defaultModel } = useFlowImageModels()
+const form = reactive({ model: defaultModel.value, prompt: '', ratio: '16:9', count: 1, refs: [] })
 const error = ref('')
 const submitting = ref(false)
 

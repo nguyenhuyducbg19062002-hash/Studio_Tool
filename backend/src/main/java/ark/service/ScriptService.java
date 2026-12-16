@@ -188,7 +188,7 @@ public class ScriptService {
         if (req.getImageModel() != null) {
             String im0 = req.getImageModel();
             if (Api888Service.isImageModel(im0)) {
-                if (Api888Service.IMAGE_MODELS.stream().noneMatch(x -> x.id().equals(im0))) throw new IllegalArgumentException("Model ảnh 888API không rõ: " + im0);
+                if (Api888Service.imageModel(im0) == null) throw new IllegalArgumentException("Model ảnh 888API không rõ: " + im0);
                 p.setImageModel(im0);
             } else p.setImageModel(Models.image(im0).id());
         }

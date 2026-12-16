@@ -28,6 +28,7 @@ public class VeoController {
     private final VeoAccountPool pool;
     private final FlowCaptchaService captcha;
     private final ark.service.veo.VeoSettings settings;
+    private final ark.service.ModelCatalogService catalog;
 
     /** Tóm tắt: số tài khoản dùng được, Chrome captcha. running = có ít nhất một tài khoản dùng được. */
     @GetMapping("/status")
@@ -75,5 +76,22 @@ public class VeoController {
     @GetMapping("/models")
     public List<VeoModels.VeoModel> models() {
         return VeoModels.MODELS;
+    }
+
+    /** Model ảnh Banana trên Flow (danh sách tự cập nhật từ GitHub – ModelCatalogService), model mặc định, nguồn danh sách. */
+    @GetMapping("/image-models")
+    public Map<String, Object> imageModels() {
+        Map<String, Object> m = new LinkedHashMap<>();
+        m.put("models", ark.integration.flow.FlowImageRequests.models());
+        m.put("default", ark.integration.flow.FlowImageRequests.defaultModel());
+        m.put("catalog", catalog.status());
+        return m;
+    }
+
+    /** Tải lại danh sách model trên GitHub ngay. */
+    @PostMapping("/image-models/refresh")
+    public Map<String, Object> refreshImageModels() {
+        catalog.refresh();
+        return imageModels();
     }
 }
