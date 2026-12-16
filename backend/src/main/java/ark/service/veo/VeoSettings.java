@@ -23,16 +23,16 @@ public class VeoSettings {
     }
 
     /**
-     * Trần mỗi tài khoản Google: 10 video, 30 ảnh gửi / chạy cùng lúc (16/12/2026 – trước 999, để cao dễ bị Google báo "gửi dồn dập").
+     * Trần mỗi tài khoản Google: 20 video, 40 ảnh gửi / chạy cùng lúc (bản 2.1.9; 2.1.7–2.1.8: 10 / 30; trước đó 999, để cao dễ bị Google báo "gửi dồn dập").
      * Số đã lưu cao hơn bị hạ về trần.
      */
-    public static final int MAX_VIDEO_THREADS = 10;
-    public static final int MAX_IMAGE_THREADS = 30;
+    public static final int MAX_VIDEO_THREADS = 20;
+    public static final int MAX_IMAGE_THREADS = 40;
     /** Trần cả app (mỗi loại video / ảnh): {@value} luồng, chia cho các tài khoản – nhiều tài khoản cũng không vượt. */
     public static final int MAX_TOTAL_THREADS = 50;
     /** Mỗi Chrome captcha tốn RAM nên giữ trần 20. */
     public static final int MAX_CAPTCHA_BROWSERS = 20;
-    /** Mặc định bằng trần: 10 video, 30 ảnh mỗi tài khoản. Tốc độ gửi thật do FlowRpcGate giãn cách. */
+    /** Mặc định bằng trần: 20 video, 40 ảnh mỗi tài khoản. Tốc độ gửi thật do FlowRpcGate giãn cách. */
     public static final int DEFAULT_VIDEO_THREADS = MAX_VIDEO_THREADS;
     public static final int DEFAULT_IMAGE_THREADS = MAX_IMAGE_THREADS;
 

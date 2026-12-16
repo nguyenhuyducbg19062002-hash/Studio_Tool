@@ -126,7 +126,7 @@ public class FlowVideoService {
     /**
      * Tạo một ảnh Banana trên Flow (ảnh tham chiếu cho dự án Veo). refs = ảnh tham chiếu trên máy (vd ảnh gốc khuôn mặt).
      *
-     * @return link ảnh (flow-content.google/image/…)
+     * @return link ảnh (lh3.googleusercontent.com/asb/… – từ 16/12/2026; trước đó flow-content.google/image/…)
      */
     public String generateImage(Long accountId, String prompt, String modelId, String ratio, List<Path> refs, Consumer<String> say)
             throws Exception {
@@ -252,6 +252,19 @@ public class FlowVideoService {
      * và có tài khoản thì thử lại kèm cookie của tài khoản đó.
      */
     public void download(String url, Path target, Long accountId) throws IOException, InterruptedException {
+        if (ark.integration.flow.FlowImageRequests.needsCookie(url) && accountId != null) {
+            // ảnh asb: không cookie thì Google chuyển sang trang đăng nhập (403) → tải {flow}/asb/… kèm cookie như trang Flow
+            boolean video = target.getFileName().toString().toLowerCase(Locale.ROOT).endsWith(".mp4");
+            url = ark.integration.flow.FlowImageRequests.downloadUrl(url, sessions.flow().baseUrl(), !video);
+            String cookie;
+            try {
+                cookie = sessions.session(accountId).cookie();
+            } catch (Exception e) {
+                cookie = null;
+            }
+            save(get(url, cookie), target);
+            return;
+        }
         HttpResponse<InputStream> res = get(url, null);
         if ((res.statusCode() == 401 || res.statusCode() == 403) && accountId != null) {
             drain(res);
@@ -263,6 +276,10 @@ public class FlowVideoService {
             }
             if (cookie != null) res = get(url, cookie);
         }
+        save(res, target);
+    }
+
+    private static void save(HttpResponse<InputStream> res, Path target) throws IOException {
         if (res.statusCode() / 100 != 2) {
             drain(res);
             throw new IOException("Tải file từ Google Flow lỗi HTTP " + res.statusCode());
@@ -271,6 +288,10 @@ public class FlowVideoService {
         if (type.contains("text/html") || type.contains("application/json")) {
             drain(res);
             throw new IOException("Google Flow trả trang lỗi thay vì ảnh / video");
+        }
+        if (target.getFileName().toString().toLowerCase(Locale.ROOT).endsWith(".mp4") && type.startsWith("image/")) {
+            drain(res); // link asb của video trả ảnh thu nhỏ – không lưu nhầm thành file video
+            throw new IOException("Google Flow trả ảnh (" + type + ") thay vì video");
         }
         Files.createDirectories(target.getParent());
         Path tmp = target.resolveSibling(target.getFileName() + ".part");
@@ -287,11 +308,11 @@ public class FlowVideoService {
     private static HttpResponse<InputStream> get(String url, String cookie) throws IOException, InterruptedException {
         HttpClient http = HttpClient.newBuilder().followRedirects(HttpClient.Redirect.ALWAYS).connectTimeout(Duration.ofSeconds(30)).build();
         HttpRequest.Builder b = HttpRequest.newBuilder(URI.create(url)).timeout(Duration.ofMinutes(10)).GET()
-                .header("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/156.0.0.0 Safari/537.36")
+                .header("User-Agent", ark.integration.flow.FlowClient.BROWSER_HEADERS.get("User-Agent"))
                 .header("Accept", "*/*")
                 .header("Accept-Language", "vi-VN,vi;q=0.9,en-US;q=0.8,en;q=0.7")
                 .header("Referer", "https://flow.google.com/")
-                .header("Sec-Ch-Ua", "\"Not_A Brand\";v=\"8\", \"Chromium\";v=\"156\", \"Google Chrome\";v=\"156\"")
+                .header("Sec-Ch-Ua", ark.integration.flow.FlowClient.BROWSER_HEADERS.get("Sec-Ch-Ua"))
                 .header("Sec-Ch-Ua-Mobile", "?0")
                 .header("Sec-Ch-Ua-Platform", "\"Windows\"");
         if (cookie != null) b.header("Cookie", cookie);

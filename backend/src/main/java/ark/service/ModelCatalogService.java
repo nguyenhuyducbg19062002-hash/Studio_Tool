@@ -104,8 +104,10 @@ public class ModelCatalogService {
             for (Object o : Json.list(flow, "models")) {
                 String key = Json.str(o, "key");
                 Object th = Json.path(o, "thinking");
+                Object res = Json.path(o, "resolution");
                 list.add(new FlowImageRequests.ImageModel(Json.str(o, "id"), name(o), key, Json.str(o, "note"),
-                        th instanceof Boolean b ? b : "BELUGA".equals(key), Json.str(o, "until"), Json.str(o, "replacedBy")));
+                        th instanceof Boolean b ? b : "BELUGA".equals(key), Json.str(o, "until"), Json.str(o, "replacedBy"),
+                        res instanceof Number n && n.intValue() > 0 ? n.intValue() : null));
             }
             any |= FlowImageRequests.apply(list, Json.str(flow, "default"));
         }

@@ -30,7 +30,7 @@ public class FlowClient {
     public static final String DEFAULT_BASE_URL = "https://flow.google.com";
     /** Project mặc định Google trả cho tài khoản chưa có project – không dùng để tạo video. */
     static final String PLACEHOLDER_PROJECT = "4fa70453-5c2f-41da-937f-e1e5aae80c27";
-    static final String FALLBACK_BL = "boq_labs-ai-sandbox-frontend_20261004.00_p0";
+    static final String FALLBACK_BL = "boq_labs-ai-sandbox-frontend_20261214.08_p0";
 
     private final String baseUrl;
     private final HttpClient http;
@@ -242,7 +242,7 @@ public class FlowClient {
 
     // ---------- HTTP ----------
 
-    /** Header giống Chrome 156 trên Windows (như hồ sơ thiết bị của Vidora). */
+    /** Header giống Chrome 159 trên Windows 11 (đúng như Chrome thật gửi lên Flow, ghi lại 16/12/2026 – cùng bản với Chrome lấy captcha). */
     private HttpRequest.Builder base(URI uri, String cookie) {
         HttpRequest.Builder b = HttpRequest.newBuilder(uri);
         for (Map.Entry<String, String> h : BROWSER_HEADERS.entrySet()) b.header(h.getKey(), h.getValue());
@@ -251,17 +251,17 @@ public class FlowClient {
         return b;
     }
 
-    static final Map<String, String> BROWSER_HEADERS;
+    public static final Map<String, String> BROWSER_HEADERS;
 
     static {
         Map<String, String> h = new LinkedHashMap<>();
         h.put("Accept", "*/*");
         h.put("Accept-Language", "vi-VN,vi;q=0.9,en-US;q=0.8,en;q=0.7");
-        h.put("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/156.0.0.0 Safari/537.36");
-        h.put("Sec-Ch-Ua", "\"Not_A Brand\";v=\"8\", \"Chromium\";v=\"156\", \"Google Chrome\";v=\"156\"");
+        h.put("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.0.0 Safari/537.36");
+        h.put("Sec-Ch-Ua", "\"Google Chrome\";v=\"159\", \"Not/A)Brand\";v=\"8\", \"Chromium\";v=\"159\"");
         h.put("Sec-Ch-Ua-Mobile", "?0");
         h.put("Sec-Ch-Ua-Platform", "\"Windows\"");
-        h.put("Sec-Ch-Ua-Platform-Version", "\"15.0.0\"");
+        h.put("Sec-Ch-Ua-Platform-Version", "\"19.0.0\"");
         h.put("Sec-Ch-Ua-Arch", "\"x86\"");
         h.put("Sec-Ch-Ua-Bitness", "\"64\"");
         h.put("Sec-Fetch-Dest", "empty");

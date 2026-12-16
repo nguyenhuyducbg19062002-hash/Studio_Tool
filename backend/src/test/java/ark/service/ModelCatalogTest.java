@@ -51,8 +51,9 @@ class ModelCatalogTest {
 
     @Test
     void badCatalogKeepsCurrentList() {
+        int before = FlowImageRequests.all().size();
         assertFalse(catalog.apply("{\"flowImage\":{\"models\":[{\"id\":\"x\",\"key\":\"bad key!\"}]}}"));
-        assertEquals(3, FlowImageRequests.all().size());
+        assertEquals(before, FlowImageRequests.all().size());
     }
 
     @Test

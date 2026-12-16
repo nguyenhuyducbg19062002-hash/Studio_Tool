@@ -110,9 +110,40 @@ public final class FlowVideoRequests {
         return null;
     }
 
-    /** Link video khi xong: https://flow-content.google/video/… trong phản hồi as29s. */
+    /**
+     * Link video khi xong: https://flow-content.google/video/… trong phản hồi as29s. Ảnh Flow đã chuyển sang link
+     * lh3.googleusercontent.com/asb/… (16/12/2026) – phòng video cũng đổi: nhận link asb nằm cùng mục có kiểu "video/…"
+     * (không lấy nhầm ảnh thu nhỏ của video).
+     */
     public static String videoUrl(Object res) {
-        return findUrl(res, "https://flow-content.google/video/");
+        String u = findUrl(res, "https://flow-content.google/video/");
+        return u != null ? u : asbVideoUrl(res);
+    }
+
+    private static String asbVideoUrl(Object o) {
+        if (o instanceof String s) {
+            if (s.startsWith("[") || s.startsWith("{")) {
+                try {
+                    return asbVideoUrl(ark.integration.byteplus.Json.parse(s));
+                } catch (RuntimeException ignored) {
+                    return null;
+                }
+            }
+            return null;
+        }
+        if (o instanceof List<?> l) {
+            boolean video = l.stream().anyMatch(x -> x instanceof String s && s.startsWith("video/"));
+            if (video) {
+                for (Object x : l) {
+                    if (x instanceof String s && s.matches("https://(lh3\\.googleusercontent\\.com|flow\\.google\\.com)/asb/.+")) return s;
+                }
+            }
+            for (Object x : l) {
+                String u = asbVideoUrl(x);
+                if (u != null) return u;
+            }
+        }
+        return null;
     }
 
     /**

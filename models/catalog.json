@@ -1,9 +1,10 @@
 {
-  "_ghi_chu": "Danh sách model Studio Tool tự tải (mở app + mỗi 6 giờ). Sửa file này trên GitHub (nhánh main) là mọi máy tự nhận, không cần phát hành bản mới. key = mã model Google Flow thật (xem tab Network khi tạo ảnh trên Flow, RPC ogiZ0b, vị trí thứ 6 của item). until = ngày Google bỏ model (yyyy-MM-dd), từ ngày đó dự án đang chọn tự chuyển sang replacedBy. thinking = gửi kèm mức suy nghĩ như Banana 2.1.",
+  "_ghi_chu": "Danh sách model Studio Tool tự tải (mở app + mỗi 6 giờ). Sửa file này trên GitHub (nhánh main) là mọi máy tự nhận, không cần phát hành bản mới. key = mã model Google Flow thật (xem tab Network khi tạo ảnh trên Flow, RPC ogiZ0b hoặc Z9cAtf, vị trí thứ 6 của item; có {THINKING} thì app thay bằng LOW / MED / HIGH theo mức suy nghĩ). resolution = độ phân giải gửi ở vị trí 18 của item (1 = 1K, 2 = 2K). until = ngày Google bỏ model (yyyy-MM-dd), từ ngày đó dự án đang chọn tự chuyển sang replacedBy. thinking = gửi kèm mức suy nghĩ như Banana 2.1.",
   "updated": "2026-12-16",
   "flowImage": {
     "default": "banana-2.1",
     "models": [
+      { "id": "banana-3", "name": "Nano Banana 3", "key": "BELUGA_THINKING_{THINKING}", "note": "Mới nhất trên Flow, ảnh 2K, có mức suy nghĩ", "thinking": true, "resolution": 2 },
       { "id": "banana-2.1", "name": "Banana 2.1", "key": "BELUGA", "note": "Mới nhất, có mức suy nghĩ (mặc định: vừa)", "thinking": true },
       { "id": "banana-pro", "name": "Banana Pro", "key": "GEM_PIX_2", "note": "Chất lượng cao – Google bỏ khỏi Flow ngày 22/12/2026", "until": "2026-12-22", "replacedBy": "banana-2.1" },
       { "id": "banana-2-lite", "name": "Banana 2 Lite", "key": "HARBOR_SEAL", "note": "Nhanh, nhẹ" }

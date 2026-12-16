@@ -50,6 +50,8 @@ public final class FlowErrors {
         if (t.contains("PUBLIC_ERROR_IP_INPUT_IMAGE")) return Kind.INPUT_IMAGE;
         if (t.contains("DAILY_QUOTA_REACHED") || t.contains("USER_QUOTA_REACHED") || t.contains("QUOTA_EXCEEDED")) return Kind.DAILY_QUOTA;
         if (Pattern.compile("PUBLIC_ERROR_[A-Z_]*(CREDIT|INSUFFICIENT|BALANCE)").matcher(t).find() || t.contains("CREDIT_LOCKED")) return Kind.CREDIT;
+        // tài khoản không được dùng model (vd Veo 0 credit low_priority) – Google trả 16/12/2026 cho YhhmEf: lỗi tài khoản, đổi tài khoản
+        if (t.contains("MODEL_ACCESS_DENIED")) return Kind.FORBIDDEN;
         if (t.contains(SUSPECTED_CODE)) return Kind.SUSPECTED; // trước BUSY: lời báo có chữ UNUSUAL_ACTIVITY
         if (Pattern.compile("UNUSUAL_ACTIVITY|RESOURCE_EXHAUSTED|PROJECT_LIMIT|FLOW_BUSY|THROTTLED|TOO_MANY_REQUESTS|FLOW_RPC_E_").matcher(t).find()) {
             return Kind.BUSY;
@@ -79,6 +81,9 @@ public final class FlowErrors {
                     "Đổi ảnh tham chiếu của cảnh này (ảnh giống nhân vật / logo / tác phẩm có bản quyền hoặc người nổi tiếng). Prompt có thể giữ nguyên.")),
             Map.entry("PUBLIC_ERROR_PROMINENT_PEOPLE_FILTER_FAILED", new Explanation("Google chặn vì khuôn mặt giống người nổi tiếng",
                     "Thường do ảnh tham chiếu nhân vật trông giống người nổi tiếng có thật. Tạo lại ảnh nhân vật với nét mặt đời thường, riêng biệt hơn rồi chạy lại; nếu không phải ảnh thì xem prompt có tên người thật không.")),
+            Map.entry("PUBLIC_ERROR_MODEL_ACCESS_DENIED", new Explanation("Tài khoản không được dùng model này",
+                    "Không cần sửa prompt. Gói / tài khoản Google này không có quyền dùng model đã chọn (vd Veo 0 credit). "
+                            + "Chọn model khác (vd Veo 3.1 Lite) hoặc dùng tài khoản khác.")),
             Map.entry("PUBLIC_ERROR_UNUSUAL_ACTIVITY", new Explanation("Google tạm chặn do gửi quá dồn dập",
                     "Không cần sửa prompt. Chờ 1–2 phút rồi thử lại, hoặc giảm số luồng.")),
             Map.entry("PUBLIC_ERROR_USER_QUOTA_REACHED", new Explanation("Tài khoản Google đã hết hạn mức tạo (quota)",

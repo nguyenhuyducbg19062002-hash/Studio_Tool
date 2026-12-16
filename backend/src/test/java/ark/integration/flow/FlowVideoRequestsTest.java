@@ -119,4 +119,55 @@ class FlowVideoRequestsTest {
         assertEquals(0xFFFFFF, back.getRGB(10, 10) & 0xFFFFFF, "nền trong suốt → trắng");
         assertTrue(javax.imageio.ImageIO.getImageReadersByFormatName("webp").hasNext(), "đọc được WebP");
     }
+    /** Ghi lại trên Flow 16/12/2026: Nano Banana 3, suy nghĩ vừa, 2K, 16:9 (RPC Z9cAtf / ogiZ0b cùng dạng item). */
+    @Test
+    void banana3PayloadMatchesCapturedRequest() {
+        FlowImageRequests.ImageModel m = FlowImageRequests.BUILT_IN.stream().filter(x -> x.id().equals("banana-3")).findFirst().orElseThrow();
+        List<Object> built = FlowImageRequests.image("p", m, "medium", 3, List.of(), 111427948, "R", "W", "proj", "tok", "B");
+        String ctx = "[null,22,null,null,null,\"proj\",null,null,null,null,[\"tok\",1]]";
+        assertEquals("[null,[[null,null,null,111427948,3,\"BELUGA_THINKING_MED\",null," + ctx + ",[[[\"p\"]]],null,null,null,\"R\",\"W\",3,null,null,2]],1,"
+                + ctx + ",[\"B\"]]", Json.write(built));
+        assertEquals("BELUGA_THINKING_HIGH", m.flowKey("high"));
+        assertEquals("BELUGA_THINKING_LOW", m.flowKey("low"));
+        assertEquals("BELUGA", FlowImageRequests.model("banana-2.1").flowKey("high"));
+    }
+
+    /** Từ 16/12/2026 ogiZ0b trả link lh3.googleusercontent.com/asb/… (không còn flow-content.google/image/…). */
+    @Test
+    void asbImageLinksAreReadAndDownloadedThroughFlow() {
+        String lh3 = "https://lh3.googleusercontent.com/asb/AEOJRHflguNt-Af7_PSO";
+        Object res = Json.parse("[[[\"54923ccc-8ea3-441d-9a81-a2e5287b82e1\",null,\"3ae39a89-6b7c-4196-93ce-8a2c39d32ce2\",null,null,"
+                + "[null,null,null,null,null,\"" + lh3 + "\"],[[null,211288544,null,null,null,null,1,\"p\",36]],null,[1376,768]]]]");
+        assertEquals(lh3, FlowImageRequests.imageUrl(res));
+        assertEquals(lh3, FlowImageRequests.imageUrl("lỗi lạ: " + lh3 + "\", 3"));
+        assertEquals("https://flow.google.com/asb/AEOJRHflguNt-Af7_PSO=s0", FlowImageRequests.downloadUrl(lh3, "https://flow.google.com/"));
+        assertEquals("https://flow.google.com/asb/AEOJRHflguNt-Af7_PSO=s0", FlowImageRequests.downloadUrl(lh3 + "=w512", null));
+        assertEquals("https://flow.google.com/asb/X1=s0", FlowImageRequests.downloadUrl("https://flow.google.com/asb/X1", null));
+        assertTrue(FlowImageRequests.needsCookie(lh3));
+        String old = "https://flow-content.google/image/ab-12?x=1";
+        assertEquals(old, FlowImageRequests.downloadUrl(old, null));
+        assertEquals(false, FlowImageRequests.needsCookie(old));
+    }
+    /** Phản hồi thật của YhhmEf (16/12/2026) khi tài khoản không được dùng Veo 0 credit (low_priority). */
+    @Test
+    void modelAccessDeniedIsAnAccountError() {
+        String text = ")]}'\n\n194\n[[\"wrb.fr\",\"YhhmEf\",null,null,null,[7,null,[[\"type.googleapis.com/google.rpc.ErrorInfo\","
+                + "[\"PUBLIC_ERROR_MODEL_ACCESS_DENIED\"]]]],\"generic\"],[\"di\",382]]\n25\n[[\"e\",4,null,null,230]]\n";
+        FlowException e = assertThrows(FlowException.class, () -> FlowClient.readResponse("YhhmEf", 200, text));
+        assertEquals("PUBLIC_ERROR_MODEL_ACCESS_DENIED", e.code());
+        assertEquals(FlowErrors.Kind.FORBIDDEN, e.kind());
+        assertTrue(FlowErrors.isAccount(e.kind()), "đổi sang tài khoản khác, không bắt sửa prompt");
+        assertEquals("Tài khoản không được dùng model này", FlowErrors.explain(e).title());
+    }
+
+    /** Phòng link video cũng chuyển sang asb như ảnh: chỉ nhận link nằm cùng mục "video/…", không lấy ảnh thu nhỏ. */
+    @Test
+    void asbVideoLinkNeedsVideoMime() {
+        String v = "https://lh3.googleusercontent.com/asb/VID_1";
+        Object done = Json.parse("[\"m1\",\"proj\",[[null,1,null,null,null,null,null,\"p\",38,\"\",null,\"\",null,\"" + v + "\",3,null,null,null,\"video/mp4\"]]]");
+        assertEquals(v, FlowVideoRequests.videoUrl(done));
+        Object thumbOnly = Json.parse("[\"m1\",[[null,1,null,\"https://lh3.googleusercontent.com/asb/THUMB\",3,\"image/jpeg\"]]]");
+        assertEquals(null, FlowVideoRequests.videoUrl(thumbOnly));
+        assertEquals("https://flow.google.com/asb/VID_1", FlowImageRequests.downloadUrl(v, null, false));
+    }
 }

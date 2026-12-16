@@ -106,7 +106,7 @@ const save = () => run('save', async () => {
           <el-input-number v-model="form.imageThreadsPerAccount" :min="1" :max="30" class="!w-full" />
         </div>
         <p class="hint sm:col-span-2">Tổng luồng = số luồng mỗi tài khoản × số tài khoản Google dùng được (tối đa 50). “Chạy song song” của từng dự án
-          (Cấu hình chạy) giới hạn thêm số clip của dự án đó gửi cùng lúc. Mỗi tài khoản tối đa 10 video / 30 ảnh; cả app tối đa 50 luồng mỗi loại, chia cho các tài khoản. App tự giãn cách gửi
+          (Cấu hình chạy) giới hạn thêm số clip của dự án đó gửi cùng lúc. Mỗi tài khoản tối đa 20 video / 40 ảnh; cả app tối đa 50 luồng mỗi loại, chia cho các tài khoản. App tự giãn cách gửi
           (mỗi tài khoản: ảnh cách 1 giây, video cách 2 giây); bị Google báo “gửi quá dồn dập” thì tự nghỉ, gửi thử 1 lệnh rồi mới chạy tiếp.
           Bị báo lặp lại dù gửi thưa thì tài khoản bị Google nghi ngờ – app loại tạm 30 phút, cần đăng nhập lại / đổi proxy. Nhiều luồng thì nên tăng số Chrome captcha (mỗi Chrome ~300 MB RAM).</p>
         <div>
