@@ -43,13 +43,23 @@ if (Test-Path $out) { Remove-Item $out -Recurse -Force }
 New-Item -ItemType Directory -Force (Join-Path $stage 'app') | Out-Null
 # jlink ra thư mục tạm MỚI rồi mới chuyển vào runtime: ngay sau khi xoá bản build cũ, ucrtbase.dll cũ còn bị phần mềm
 # diệt virus giữ (đang chờ xoá) → jlink ghi đúng chỗ đó bị AccessDenied. Thử lại vài lần cho chắc.
+# Từ lần 2: jlink ra thư mục TEMP của Windows rồi chép sang (16/12/2026: Avast khoá ucrtbase.dll ở các thư mục mới trong
+# build-desktop nhiều lần liền; ra TEMP thì được).
 $rt = Join-Path $stage 'runtime'
 for ($try = 1; ; $try++) {
-    $tmp = Join-Path $out ('runtime-' + [guid]::NewGuid().ToString('N').Substring(0, 8))
+    $base = if ($try -le 1) { $out } else { [IO.Path]::GetTempPath() }
+    $tmp = Join-Path $base ('studio-runtime-' + [guid]::NewGuid().ToString('N').Substring(0, 8))
     & $jlink --add-modules 'java.se,jdk.crypto.ec,jdk.crypto.cryptoki,jdk.unsupported,jdk.zipfs,jdk.charsets,jdk.localedata,jdk.management,jdk.naming.dns,jdk.net,jdk.accessibility' `
         --output $tmp --strip-debug --no-header-files --no-man-pages --compress=2
     if (-not $LASTEXITCODE) {
-        try { Move-Item $tmp $rt -ErrorAction Stop; break } catch { Write-Host "Chưa chuyển được runtime: $_" -ForegroundColor Yellow }
+        try {
+            if ($base -eq $out) { Move-Item $tmp $rt -ErrorAction Stop }
+            else { Copy-Item $tmp $rt -Recurse -ErrorAction Stop; Remove-Item $tmp -Recurse -Force -ErrorAction SilentlyContinue }
+            break
+        } catch {
+            Write-Host "Chưa chuyển được runtime: $_" -ForegroundColor Yellow
+            Remove-Item $rt -Recurse -Force -ErrorAction SilentlyContinue
+        }
     }
     Remove-Item $tmp -Recurse -Force -ErrorAction SilentlyContinue
     if ($try -ge 4) { throw 'jlink lỗi' }
