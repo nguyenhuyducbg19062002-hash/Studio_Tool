@@ -1,0 +1,121 @@
+# Kiến trúc Studio Tool
+
+> **Luật đồng bộ:** mọi thay đổi code / luồng / schema / prompt / test / cấu trúc thư mục phải cập nhật file này **trong cùng thay đổi**.
+> `ArchitectureMapTest` (chạy trong `mvnw test` của `backend/`) hỏng khi một đường dẫn trong **Bản đồ code** không còn,
+> hoặc có thư mục module mới mà bản đồ chưa nhắc tới.
+
+Quy ước code: `CLAUDE.md`. Chi tiết Veo / Seedance: `README.md`. `backend/...` dưới đây = `backend/src/main/java/ark`.
+
+## 1. Kiến trúc
+
+```mermaid
+flowchart LR
+  UI["frontend (Vue 3, Pinia, Element Plus)<br/>api.js"] -->|"/api/v1 :8090 (desktop :18090)"| C["controller/*"]
+  C --> S["service/* (ScriptService, ProjectFolderService…)"]
+  S --> R["repository/* + entity/* (JPA, H2)"]
+  S --> RUN["ScriptRunner<br/>(@Scheduled hàng đợi clip)"]
+  RUN --> VEO["service/veo (VeoClipRunner…)"]
+  VEO --> FC["integration/flow (FlowClient) → Google Flow"]
+  VEO --> CH["Chrome: captcha, đăng nhập lấy cookie"]
+  RUN --> SD["Seedance: integration/byteplus · botsd · api888 · boyesir"]
+  S --> CFG["config/Config<br/>%USERPROFILE%\\.studio-tool (key, cookie — ngoài repo)"]
+  D["desktop/DesktopLauncher<br/>(bản cài jpackage)"] --> C
+```
+
+Veo được viết lại bằng Java từ Vidora Studio (giữ logic RPC, chia tài khoản, xử lý lỗi). Model tự cập nhật từ `models/catalog.json` trên GitHub.
+
+## 2. Luồng dữ liệu (kịch bản hàng loạt)
+
+```mermaid
+flowchart TD
+  A["Thư mục giao của PAM Studio<br/>all-video-prompts.xlsx · reference-prompts.xlsx · voice-overlay.xlsx<br/>+ Ảnh tham chiếu/ (tên file = ID)"] --> B["ProjectFolderService<br/>chọn thư mục dự án, nhận Excel theo tiêu đề cột"]
+  X["Excel kịch bản Seedance"] --> I["ScriptImportService<br/>sheet KỊCH BẢN → ScriptClip; NHÂN VẬT/BỐI CẢNH/ĐẠO CỤ → ScriptReference"]
+  B --> I
+  I --> M["Gán ảnh cho mã tham chiếu<br/>ProjectFolderService (tên file = mã) · ScriptFileMatcher (chấm điểm)<br/>ScriptClip.refCodes = thứ tự Image 1, 2…"]
+  M --> G{"Thiếu ảnh?"}
+  G -->|có| IM["ScriptImageRunner (Seedream) / VeoImageMaker (Banana trên Flow)"]
+  IM --> M
+  G -->|đủ| Q["ScriptRunner: clip PENDING đủ ảnh → chạy song song"]
+  Q -->|Veo| V["VeoClipRunner: chọn tài khoản rảnh (VeoAccountPool)"]
+  V --> U["FlowVideoService: tải ảnh lên Flow (VeoUpload nhớ, không tải lại)<br/>→ captcha → RPC tạo video (FlowVideoRequests)"]
+  U --> P["Poll trạng thái tới khi có link"]
+  P --> DL["Tải video → Videos/ của dự án"]
+  Q -->|"Seedance / Veo lỗi (VeoErrorPolicy)"| SE["BytePlus / BOTSD / 888API: tạo task → poll → tải video"]
+  SE --> DL
+  DL --> F["FileLibraryService: thư viện file, xem / tải zip"]
+```
+
+## 3. Bản đồ code (Codebase Map)
+
+| Đường dẫn | Vai trò |
+|---|---|
+| `README.md` | Tổng quan, bảng "Code Veo nằm ở đâu" |
+| `CLAUDE.md` | Quy ước kiến trúc + luật đồng bộ cho agent |
+| `start-all.bat` | Chạy backend + frontend khi dev |
+| `backend/pom.xml` | Maven, Spring Boot 3 / Java 17 |
+| `backend/src/main/resources/application.properties` | Cổng, H2, cấu hình Spring |
+| `backend/src/main/resources/desktop/icon.png` | Biểu tượng khay / cửa sổ bản desktop |
+| `backend/src/main/java/ark/ArkStudioApplication.java` | Điểm vào Spring Boot |
+| `backend/src/main/java/ark/desktop/DesktopLauncher.java` | Điểm vào bản desktop (cửa sổ, cổng 18090) |
+| `backend/src/main/java/ark/config/Config.java` | Đọc/ghi `config.properties` ngoài repo |
+| `backend/src/main/java/ark/controller/ScriptProjectController.java` | REST kịch bản hàng loạt: nhập, gán ảnh, chạy, làm lại |
+| `backend/src/main/java/ark/controller/VeoController.java` | REST Veo cho màn kịch bản |
+| `backend/src/main/java/ark/controller/VeoAccountController.java` | REST tài khoản Google Flow |
+| `backend/src/main/java/ark/controller/GenerationController.java` | REST tạo ảnh/video lẻ (job 202) |
+| `backend/src/main/java/ark/dto/` | DTO request/response |
+| `backend/src/main/java/ark/entity/ScriptClip.java` | Một clip: prompt, `refCodes` theo thứ tự ảnh, trạng thái |
+| `backend/src/main/java/ark/entity/ScriptReference.java` | Một mã ảnh tham chiếu (CHAR/LOC/PROP) + ảnh gán |
+| `backend/src/main/java/ark/entity/ScriptProject.java` | Dự án kịch bản + cấu hình chạy |
+| `backend/src/main/java/ark/entity/VeoUpload.java` | Ảnh đã tải lên Flow (chống tải lại) |
+| `backend/src/main/java/ark/repository/ScriptClipRepository.java` | JPA clip, cập nhật trạng thái có điều kiện (`moveIf`) |
+| `backend/src/main/java/ark/exception/GlobalExceptionHandler.java` | Lỗi → `ApiError` JSON |
+| `backend/src/main/java/ark/service/ProjectFolderService.java` | Dự án theo thư mục: đọc Excel PAM, đồng bộ `Ảnh tham chiếu/`, `Videos/` |
+| `backend/src/main/java/ark/service/ScriptImportService.java` | Excel → ScriptClip / ScriptReference |
+| `backend/src/main/java/ark/service/ScriptFileMatcher.java` | Ghép file ảnh với mã tham chiếu (chấm điểm) |
+| `backend/src/main/java/ark/service/ReferencesJson.java` | Đọc `references.json` (bộ hero-name) |
+| `backend/src/main/java/ark/service/ScriptService.java` | Nghiệp vụ dự án: cấu hình, ảnh, chạy / dừng, làm lại |
+| `backend/src/main/java/ark/service/ScriptRunner.java` | Hàng đợi clip, gửi Veo / Seedance, thử lại, tải video |
+| `backend/src/main/java/ark/service/ScriptImageRunner.java` | Hàng đợi tạo ảnh tham chiếu Seedream |
+| `backend/src/main/java/ark/service/ScriptPromptBuilder.java` | Prompt Seedream từ mô tả Excel |
+| `backend/src/main/java/ark/service/ModelCatalogService.java` | Tải `models/catalog.json` tự cập nhật |
+| `backend/src/main/java/ark/service/FileLibraryService.java` | Thư viện file đầu ra |
+| `backend/src/main/java/ark/service/UpdateService.java` | Tự cập nhật qua GitHub Releases |
+| `backend/src/main/java/ark/service/Api888Service.java` | 888API: key, tải ảnh lên link công khai, video |
+| `backend/src/main/java/ark/service/veo/VeoClipRunner.java` | Chạy một clip Veo, đổi tài khoản khi lỗi |
+| `backend/src/main/java/ark/service/veo/VeoAccountPool.java` | Chia clip cho tài khoản, giới hạn luồng Flow |
+| `backend/src/main/java/ark/service/veo/VeoPromptBuilder.java` | Prompt / ảnh / thời lượng gửi Veo |
+| `backend/src/main/java/ark/service/veo/FlowVideoService.java` | Tải ảnh → tạo video → poll → tải video |
+| `backend/src/main/java/ark/service/veo/FlowSessionService.java` | Phiên Flow theo tài khoản từ cookie |
+| `backend/src/main/java/ark/service/veo/FlowCaptchaService.java` | Lấy reCAPTCHA bằng Chrome |
+| `backend/src/main/java/ark/service/veo/VeoErrorPolicy.java` | Thử lại / chuyển Seedance / tạm dừng |
+| `backend/src/main/java/ark/service/veo/VeoImageMaker.java` | Ảnh tham chiếu bằng Banana trên Flow |
+| `backend/src/main/java/ark/service/veo/VeoAccountService.java` | Tài khoản Flow, nhập từ Vidora |
+| `backend/src/main/java/ark/integration/flow/FlowClient.java` | Gọi Google Flow như trình duyệt |
+| `backend/src/main/java/ark/integration/flow/FlowVideoRequests.java` | Payload RPC tạo video / tải ảnh, đọc trạng thái |
+| `backend/src/main/java/ark/integration/flow/FlowImages.java` | Chuẩn hóa ảnh trước khi tải lên Flow |
+| `backend/src/main/java/ark/integration/flow/FlowErrors.java` | Phân loại lỗi Flow, giải thích tiếng Việt |
+| `backend/src/main/java/ark/integration/byteplus/VideoGenerator.java` | Seedance BytePlus: tạo task → poll → tải |
+| `backend/src/main/java/ark/integration/botsd/BotsdClient.java` | Client BOTSD |
+| `backend/src/main/java/ark/integration/api888/Api888Client.java` | Client 888API |
+| `backend/src/main/java/ark/integration/boyesir/BoyesirClient.java` | Client boyesir.com |
+| `backend/src/main/java/ark/integration/veo/VeoException.java` | Lỗi Veo có phân loại |
+| `backend/src/test/java/ark/ArchitectureMapTest.java` | Kiểm bản đồ này còn khớp cây thư mục |
+| `backend/src/test/java/ark/integration/flow/FlowClientTest.java` | Test client Flow |
+| `backend/src/test/java/ark/service/veo/VeoErrorPolicyTest.java` | Test chính sách lỗi Veo |
+| `backend/src/test/resources/flow/flowVideoStatusFixtures.json` | Mẫu phản hồi trạng thái video Flow |
+| `frontend/vite.config.js` | Dev server :5183, proxy `/api` |
+| `frontend/src/api.js` | Cổng gọi backend |
+| `frontend/src/router.js` | Định tuyến các trang |
+| `frontend/src/views/ScriptView.vue` | Màn kịch bản hàng loạt |
+| `frontend/src/views/VeoView.vue` | Tài khoản / captcha Google Flow |
+| `frontend/src/components/veo/VeoRunConfig.vue` | Cấu hình chạy Veo của dự án |
+| `frontend/src/components/RefFolderImport.vue` | Nhập ảnh tham chiếu từ thư mục |
+| `frontend/src/composables/useVeo.js` | Trạng thái Veo dùng chung |
+| `frontend/src/stores/references.js` | Store Pinia ảnh tham chiếu |
+| `models/catalog.json` | Danh mục model tự cập nhật |
+| `packaging/build-desktop.ps1` | Đóng gói bản cài Windows (bỏ qua test) |
+| `packaging/bump-version.ps1` | Tăng phiên bản phát hành |
+| `scripts/` | Script phụ (giải phóng cổng, QC clip) |
+| `docs/` | Kế hoạch, tài liệu API, hướng dẫn |
+| `docs/api/google-flow-2026-12-16.md` | Ghi chép API Google Flow |
+| `desktop-legacy/` | Bản desktop cũ byteplus-ark (tách riêng, không build cùng) |
