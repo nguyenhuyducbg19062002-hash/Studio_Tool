@@ -147,6 +147,10 @@ public class FlowVideoService {
         String url = ark.integration.flow.FlowImageRequests.imageUrl(res);
         if (url == null) {
             String code = FlowErrors.publicCode(String.valueOf(res));
+            // ghi phản hồi để biết Google trả gì (bị lọc nội dung / bị nghi ngờ / đổi định dạng) – trước đây không có log nào
+            String preview = String.valueOf(res).replaceAll("\\s+", " ");
+            log.warn("Ảnh Flow: tài khoản {} không có link ảnh trong phản hồi {} – {}", accountId,
+                    ark.integration.flow.FlowImageRequests.RPC_IMAGE, preview.length() > 800 ? preview.substring(0, 800) + "…" : preview);
             throw new FlowException(code != null ? code : "NO_IMAGE", 0, "Google Flow không trả về ảnh (bị từ chối hoặc phản hồi trống)"
                     + (code != null ? ": " + code : ""));
         }
@@ -199,6 +203,13 @@ public class FlowVideoService {
             if (e.code().contains("UNUSUAL_ACTIVITY")) {
                 // Google nghi gửi dồn dập: mở lại đúng Chrome captcha đã cấp token (dữ liệu trang mới) và tạm dùng Chrome khác
                 captcha.refusedLast();
+                if (gate.unusual(accountId)) {
+                    // lặp lại dù đã nghỉ và gửi thưa → không phải do gửi nhanh: loại tạm tài khoản (lỗi tài khoản) thay vì thử lại mãi
+                    log.warn("Google Flow báo UNUSUAL_ACTIVITY {} đợt liền với tài khoản {} – coi là tài khoản bị nghi ngờ, loại tạm",
+                            FlowRpcGate.SUSPECT_STRIKES, accountId);
+                    throw new FlowException(FlowErrors.SUSPECTED_CODE, 0, "Google báo UNUSUAL_ACTIVITY " + FlowRpcGate.SUSPECT_STRIKES
+                            + " đợt liền dù đã nghỉ giữa các lần gửi – tài khoản / Chrome captcha bị Google nghi ngờ");
+                }
             }
             throw e;
         }

@@ -90,16 +90,18 @@ public class ScriptImageRunner {
      * (10/12/2026, IDEA 40: 20 ảnh song song / 1 tài khoản → bị chặn → nghỉ 5 phút → 1 ảnh tạo được là nhảy lại 20 → bị chặn tiếp.)
      */
     private final Map<Long, Integer> rampLimit = new ConcurrentHashMap<>();
-    /** Google Flow: số ảnh gửi cùng lúc tối đa cho mỗi tài khoản Google của dự án (nhiều hơn → UNUSUAL_ACTIVITY). */
-    static final int FLOW_IMAGES_PER_ACCOUNT = 4;
+    /**
+     * Google Flow: số ảnh gửi cùng lúc = "Ảnh cùng lúc mỗi tài khoản" (trang Veo, tối đa 30) × số tài khoản, tối đa 50 cả app.
+     * (10/12/2026 cứng 4 ảnh / tài khoản; từ 16/12 tốc độ gửi do FlowRpcGate giãn cách 1 s + gửi dò sau khi bị chặn.)
+     */
 
     /**
-     * Số ảnh của dự án được gửi cùng lúc: Chạy song song; dự án Veo (ảnh qua Google Flow) không quá FLOW_IMAGES_PER_ACCOUNT × số tài
+     * Số ảnh của dự án được gửi cùng lúc: Chạy song song; dự án Veo (ảnh qua Google Flow) không quá "Ảnh cùng lúc mỗi tài khoản" × số tài
      * khoản; đang bị chặn → THROTTLED_PARALLEL; vừa hết bị chặn → tăng dần theo rampLimit (mỗi ảnh tạo được +1).
      */
-    static int imageLimit(ScriptProject p, int busyStreak, Integer ramp, int flowAccounts) {
+    static int imageLimit(ScriptProject p, int busyStreak, Integer ramp, int flowAccounts, int flowPerAccount) {
         int limit = Math.max(1, p.getMaxParallel());
-        if (flowAccounts > 0) limit = Math.min(limit, FLOW_IMAGES_PER_ACCOUNT * flowAccounts);
+        if (flowAccounts > 0) limit = Math.min(limit, Math.min(ark.service.veo.VeoSettings.MAX_TOTAL_THREADS, flowPerAccount * flowAccounts));
         if (busyStreak > 0) return Math.min(limit, THROTTLED_PARALLEL);
         if (ramp != null) return Math.min(limit, Math.max(THROTTLED_PARALLEL, ramp));
         return limit;
@@ -147,7 +149,7 @@ public class ScriptImageRunner {
         // Vừa bị Google chặn tạm: gửi ít ảnh cùng lúc tới khi tạo được ảnh (09/12/2026: 30 ảnh song song trên 1 tài khoản
         // → Google báo UNUSUAL_ACTIVITY liên tục ~6 phút, mọi ảnh đều hỏng 6 lần)
         int limit = imageLimit(p, projectBusy.getOrDefault(projectId, 0), rampLimit.get(projectId),
-                p.isVeo() ? veoImages.accountCount(p) : 0);
+                p.isVeo() ? veoImages.accountCount(p) : 0, veoImages.imagesPerAccount());
         if (rampLimit.containsKey(projectId) && limit >= p.getMaxParallel()) rampLimit.remove(projectId);
         // Ảnh gốc trước, rồi theo loại / mã
         List<ScriptReference> ordered = new ArrayList<>(queue);

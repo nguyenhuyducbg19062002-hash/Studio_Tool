@@ -22,6 +22,8 @@ public final class FlowErrors {
         DAILY_QUOTA,
         /** Hết credit / khoá credit. */
         CREDIT,
+        /** Google báo UNUSUAL_ACTIVITY lặp lại dù gửi thưa: tài khoản / Chrome captcha bị nghi ngờ (FlowRpcGate.unusual). */
+        SUSPECTED,
         /** Google bận / chặn tạm do gửi dồn dập / từ chối RPC tạm thời – thử lại sau. */
         BUSY,
         /** Captcha rỗng / hết hạn. */
@@ -37,14 +39,18 @@ public final class FlowErrors {
 
     /** Lỗi của tài khoản (không phải prompt): đổi tài khoản khác. */
     public static boolean isAccount(Kind k) {
-        return k == Kind.AUTHENTICATION || k == Kind.FORBIDDEN || k == Kind.DAILY_QUOTA || k == Kind.CREDIT;
+        return k == Kind.AUTHENTICATION || k == Kind.FORBIDDEN || k == Kind.DAILY_QUOTA || k == Kind.CREDIT || k == Kind.SUSPECTED;
     }
+
+    /** Mã lỗi app khi tài khoản bị Google nghi ngờ (UNUSUAL_ACTIVITY lặp lại) → loại tạm tài khoản. */
+    public static final String SUSPECTED_CODE = "FLOW_ACCOUNT_SUSPECTED";
 
     public static Kind kind(String code, int httpStatus, String message) {
         String t = ((code == null ? "" : code) + " " + (message == null ? "" : message)).toUpperCase(Locale.ROOT);
         if (t.contains("PUBLIC_ERROR_IP_INPUT_IMAGE")) return Kind.INPUT_IMAGE;
         if (t.contains("DAILY_QUOTA_REACHED") || t.contains("USER_QUOTA_REACHED") || t.contains("QUOTA_EXCEEDED")) return Kind.DAILY_QUOTA;
         if (Pattern.compile("PUBLIC_ERROR_[A-Z_]*(CREDIT|INSUFFICIENT|BALANCE)").matcher(t).find() || t.contains("CREDIT_LOCKED")) return Kind.CREDIT;
+        if (t.contains(SUSPECTED_CODE)) return Kind.SUSPECTED; // trước BUSY: lời báo có chữ UNUSUAL_ACTIVITY
         if (Pattern.compile("UNUSUAL_ACTIVITY|RESOURCE_EXHAUSTED|PROJECT_LIMIT|FLOW_BUSY|THROTTLED|TOO_MANY_REQUESTS|FLOW_RPC_E_").matcher(t).find()) {
             return Kind.BUSY;
         }
@@ -125,6 +131,7 @@ public final class FlowErrors {
             case FORBIDDEN -> new Explanation("Google từ chối truy cập (403)", "Lỗi của tài khoản, không phải prompt. Kiểm tra tài khoản / proxy.");
             case DAILY_QUOTA -> PUBLIC_CODES.get("PUBLIC_ERROR_DAILY_QUOTA_REACHED");
             case CREDIT -> new Explanation("Hết credit", "Nạp thêm credit hoặc dùng tài khoản khác.");
+            case SUSPECTED -> new Explanation(SUSPECTED_TITLE, SUSPECTED_HINT);
             case BUSY -> new Explanation("Google Flow đang bận / tạm từ chối", "Không cần sửa prompt – app tự thử lại sau.");
             case CAPTCHA -> new Explanation("Không lấy được captcha", "App tự lấy captcha mới; lỗi lặp lại thì mở lại Chrome captcha.");
             case NETWORK -> new Explanation("Lỗi mạng / máy chủ Google", "App tự thử lại sau.");
@@ -137,7 +144,13 @@ public final class FlowErrors {
     public record Friendly(String title, String hint, String code) {}
 
     /** Lỗi không phải nội dung (tài khoản / mạng / app): {chuỗi nhận diện, tiêu đề, cách xử lý}. Xét trước mã PUBLIC_ERROR_. */
+    static final String SUSPECTED_TITLE = "Google nghi ngờ tài khoản / Chrome captcha (UNUSUAL_ACTIVITY lặp lại)";
+    static final String SUSPECTED_HINT = "Không phải do prompt, cũng không hẳn do gửi nhanh: bị chặn cả khi gửi thưa. App đã loại tạm tài khoản 30 phút. "
+            + "Vào trang Veo bấm Mở Chrome của tài khoản, vào flow.google.com xem có trang xác minh không, đăng nhập lại / lấy cookie mới; "
+            + "khởi động lại Chrome captcha, đổi proxy nếu có; rồi bấm Dùng lại ngay.";
+
     private static final List<String[]> APP_CODES = List.of(
+            new String[] {SUSPECTED_CODE, SUSPECTED_TITLE, SUSPECTED_HINT},
             new String[] {"USER_QUOTA_REACHED", "Tài khoản Google đã hết hạn mức tạo (hết credit)",
                     "Không cần sửa prompt. Thêm / dùng tài khoản khác hoặc chờ Google đặt lại credit (xem ngày đặt lại ở trang Veo), rồi bấm Tạo lại."},
             new String[] {"DAILY_QUOTA", "Tài khoản hết lượt tạo trong ngày", "Không cần sửa prompt. Dùng tài khoản khác hoặc chờ sang ngày rồi bấm Tạo lại."},

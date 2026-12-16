@@ -98,16 +98,17 @@ const save = () => run('save', async () => {
       </div>
       <div class="grid gap-4 sm:grid-cols-2">
         <div>
-          <label class="field-label">Video cùng lúc mỗi tài khoản</label>
-          <el-input-number v-model="form.threadsPerAccount" :min="1" :max="999" class="!w-full" />
+          <label class="field-label">Video cùng lúc mỗi tài khoản (tối đa 10)</label>
+          <el-input-number v-model="form.threadsPerAccount" :min="1" :max="10" class="!w-full" />
         </div>
         <div>
-          <label class="field-label">Ảnh cùng lúc mỗi tài khoản</label>
-          <el-input-number v-model="form.imageThreadsPerAccount" :min="1" :max="999" class="!w-full" />
+          <label class="field-label">Ảnh cùng lúc mỗi tài khoản (tối đa 30)</label>
+          <el-input-number v-model="form.imageThreadsPerAccount" :min="1" :max="30" class="!w-full" />
         </div>
-        <p class="hint sm:col-span-2">Như Vidora: tổng luồng = số luồng mỗi tài khoản × số tài khoản Google dùng được. “Chạy song song” của từng dự án
-          (Cấu hình chạy) giới hạn thêm số clip của dự án đó gửi cùng lúc. Không giới hạn trần (mặc định 20 video / 50 ảnh như Vidora) –
-          để quá cao dễ bị Google báo “gửi quá dồn dập” (app tự nghỉ 2 phút rồi chạy tiếp). Nhiều luồng thì nên tăng số Chrome captcha (mỗi Chrome ~300 MB RAM).</p>
+        <p class="hint sm:col-span-2">Tổng luồng = số luồng mỗi tài khoản × số tài khoản Google dùng được (tối đa 50). “Chạy song song” của từng dự án
+          (Cấu hình chạy) giới hạn thêm số clip của dự án đó gửi cùng lúc. Mỗi tài khoản tối đa 10 video / 30 ảnh; cả app tối đa 50 luồng mỗi loại, chia cho các tài khoản. App tự giãn cách gửi
+          (mỗi tài khoản: ảnh cách 1 giây, video cách 2 giây); bị Google báo “gửi quá dồn dập” thì tự nghỉ, gửi thử 1 lệnh rồi mới chạy tiếp.
+          Bị báo lặp lại dù gửi thưa thì tài khoản bị Google nghi ngờ – app loại tạm 30 phút, cần đăng nhập lại / đổi proxy. Nhiều luồng thì nên tăng số Chrome captcha (mỗi Chrome ~300 MB RAM).</p>
         <div>
           <label class="field-label">Tự làm mới cookie + credit (phút)</label>
           <el-input-number v-model="form.autoRefreshMinutes" :min="0" :max="120" class="!w-full" />

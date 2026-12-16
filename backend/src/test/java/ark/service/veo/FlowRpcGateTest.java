@@ -1,7 +1,9 @@
 package ark.service.veo;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.concurrent.atomic.AtomicLong;
 
@@ -12,7 +14,7 @@ class FlowRpcGateTest {
     private final FlowRpcGate gate = new FlowRpcGate(clock::get, clock::addAndGet);
 
     @Test
-    void videosOfOneAccountAreSpacedOneSecondApart() throws Exception {
+    void videosOfOneAccountAreSpacedApart() throws Exception {
         long t0 = clock.get();
         gate.beforeSend(1L, FlowRpcGate.Lane.VIDEO, null, null);
         gate.beforeSend(1L, FlowRpcGate.Lane.VIDEO, null, null);
@@ -49,6 +51,50 @@ class FlowRpcGateTest {
         clock.addAndGet(60_000);
         gate.succeeded(1L);
         assertEquals(10_000, gate.refused(1L));
+    }
+
+    @Test
+    void afterCooldownOnlyOneProbeUntilItSucceeds() throws Exception {
+        gate.refused(1L);
+        clock.addAndGet(10_000);
+        gate.beforeSend(1L, FlowRpcGate.Lane.IMAGE, null, null); // lệnh dò
+        long t0 = clock.get();
+        // lệnh thứ hai phải chờ: lệnh dò chưa báo kết quả → chờ tới hết hạn dò
+        gate.beforeSend(1L, FlowRpcGate.Lane.VIDEO, null, null);
+        assertEquals(FlowRpcGate.PROBE_TIMEOUT_MS, clock.get() - t0);
+        gate.succeeded(1L);
+        t0 = clock.get();
+        gate.beforeSend(1L, FlowRpcGate.Lane.IMAGE, null, null); // dò xong → gửi bình thường, không chờ
+        assertEquals(0, clock.get() - t0);
+    }
+
+    @Test
+    void refusalOfTwoAccountsPausesEveryAccount() {
+        gate.refused(1L);
+        assertEquals(0, gate.cooldownLeft(3L));
+        clock.addAndGet(30_000);
+        gate.refused(2L); // tài khoản khác cũng bị chặn trong 2 phút → chặn theo IP / Chrome captcha
+        assertEquals(FlowRpcGate.BASE_COOLDOWN_MS, gate.cooldownLeft(3L));
+        clock.addAndGet(FlowRpcGate.BASE_COOLDOWN_MS);
+        assertEquals(0, gate.cooldownLeft(3L));
+    }
+
+    @Test
+    void repeatedUnusualActivityMarksAccountSuspected() {
+        assertFalse(gate.unusual(1L));
+        assertFalse(gate.unusual(1L)); // luồng khác cùng đợt → không tính thêm
+        clock.addAndGet(90_000);
+        assertFalse(gate.unusual(1L));
+        clock.addAndGet(150_000);
+        assertTrue(gate.unusual(1L));
+        gate.succeeded(1L); // gửi được → đếm lại
+        clock.addAndGet(60_000);
+        assertFalse(gate.unusual(1L));
+        // các đợt cách nhau quá 10 phút không cộng dồn
+        clock.addAndGet(FlowRpcGate.SUSPECT_WINDOW_MS + 1);
+        assertFalse(gate.unusual(1L));
+        clock.addAndGet(60_000);
+        assertFalse(gate.unusual(1L));
     }
 
     @Test

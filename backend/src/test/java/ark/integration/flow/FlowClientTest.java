@@ -58,6 +58,11 @@ class FlowClientTest {
         assertEquals(FlowErrors.Kind.FORBIDDEN, new FlowException("HTTP_403", 403, "x").kind());
         assertEquals(FlowErrors.Kind.NETWORK, new FlowException("HTTP_502", 502, "x").kind());
         assertTrue(FlowErrors.isAccount(FlowErrors.Kind.CREDIT));
+        // UNUSUAL_ACTIVITY lặp lại → lỗi tài khoản (loại tạm), lời giải thích không phải "gửi dồn dập"
+        FlowException suspected = new FlowException(FlowErrors.SUSPECTED_CODE, 0, "Google báo UNUSUAL_ACTIVITY 3 đợt liền");
+        assertEquals(FlowErrors.Kind.SUSPECTED, suspected.kind());
+        assertTrue(FlowErrors.isAccount(suspected.kind()));
+        assertTrue(FlowErrors.explain(suspected).title().contains("nghi ngờ"));
     }
 
     @Test

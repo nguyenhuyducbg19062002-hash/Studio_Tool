@@ -106,6 +106,9 @@ public class VeoAccountKeeper {
     void recheckBenched() {
         for (Map.Entry<Long, VeoAccountPool.Bench> e : pool.benchedNow().entrySet()) {
             Long id = e.getKey();
+            // bị Google nghi ngờ (UNUSUAL_ACTIVITY lặp lại): trang Flow vẫn mở được nên kiểm tra credit luôn "OK" → không tự bỏ loại,
+            // chờ hết 30 phút hoặc người dùng bấm Dùng lại ngay
+            if (e.getValue().kind() == ark.integration.flow.FlowErrors.Kind.SUSPECTED) continue;
             Instant last = lastBenchCheck.get(id);
             if (last != null && last.isAfter(Instant.now().minus(RECHECK_BENCHED))) continue;
             VeoAccount a = accounts.findById(id).orElse(null);

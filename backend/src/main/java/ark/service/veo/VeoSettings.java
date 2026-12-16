@@ -22,21 +22,26 @@ public class VeoSettings {
         return clamp(config.getInt("veo_captcha_browsers", 1), 1, MAX_CAPTCHA_BROWSERS);
     }
 
-    /** Không giới hạn thật – chỉ chặn số vô lý (người dùng tự chọn theo máy / tài khoản). */
-    public static final int MAX_VIDEO_THREADS = 999;
-    public static final int MAX_IMAGE_THREADS = 999;
+    /**
+     * Trần mỗi tài khoản Google: 10 video, 30 ảnh gửi / chạy cùng lúc (16/12/2026 – trước 999, để cao dễ bị Google báo "gửi dồn dập").
+     * Số đã lưu cao hơn bị hạ về trần.
+     */
+    public static final int MAX_VIDEO_THREADS = 10;
+    public static final int MAX_IMAGE_THREADS = 30;
+    /** Trần cả app (mỗi loại video / ảnh): {@value} luồng, chia cho các tài khoản – nhiều tài khoản cũng không vượt. */
+    public static final int MAX_TOTAL_THREADS = 50;
     /** Mỗi Chrome captcha tốn RAM nên giữ trần 20. */
     public static final int MAX_CAPTCHA_BROWSERS = 20;
-    /** Mặc định như Vidora: 20 video, 50 ảnh mỗi tài khoản. */
-    public static final int DEFAULT_VIDEO_THREADS = 20;
-    public static final int DEFAULT_IMAGE_THREADS = 50;
+    /** Mặc định bằng trần: 10 video, 30 ảnh mỗi tài khoản. Tốc độ gửi thật do FlowRpcGate giãn cách. */
+    public static final int DEFAULT_VIDEO_THREADS = MAX_VIDEO_THREADS;
+    public static final int DEFAULT_IMAGE_THREADS = MAX_IMAGE_THREADS;
 
-    /** Số video Veo chạy cùng lúc trên một tài khoản Google (người dùng chỉnh tự do, mặc định 20 – như Vidora). */
+    /** Số video Veo chạy cùng lúc trên một tài khoản Google (1–10, mặc định 10). */
     public int threadsPerAccount() {
         return clamp(config.getInt("veo_threads_per_account", DEFAULT_VIDEO_THREADS), 1, MAX_VIDEO_THREADS);
     }
 
-    /** Số ảnh tạo cùng lúc trên một tài khoản Google (người dùng chỉnh tự do, mặc định 50 – như Vidora). */
+    /** Số ảnh tạo cùng lúc trên một tài khoản Google (1–30, mặc định 30). */
     public int imageThreadsPerAccount() {
         return clamp(config.getInt("veo_image_threads_per_account", DEFAULT_IMAGE_THREADS), 1, MAX_IMAGE_THREADS);
     }
@@ -70,6 +75,7 @@ public class VeoSettings {
         m.put("imageThreadsPerAccount", imageThreadsPerAccount());
         m.put("maxVideoThreads", MAX_VIDEO_THREADS);
         m.put("maxImageThreads", MAX_IMAGE_THREADS);
+        m.put("maxTotalThreads", MAX_TOTAL_THREADS);
         m.put("maxCaptchaBrowsers", MAX_CAPTCHA_BROWSERS);
         m.put("proxy", proxyRaw());
         m.put("hideCaptcha", hideCaptcha());

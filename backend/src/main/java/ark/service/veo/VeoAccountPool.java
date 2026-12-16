@@ -71,6 +71,9 @@ public class VeoAccountPool {
      */
     public synchronized VeoAccount acquire(List<VeoAccount> list, Kind kind) {
         int max = kind == Kind.IMAGE ? settings.imageThreadsPerAccount() : settings.threadsPerAccount();
+        // cả app tối đa MAX_TOTAL_THREADS việc mỗi loại, chia cho các tài khoản
+        int total = (kind == Kind.IMAGE ? runningImages : running).values().stream().mapToInt(AtomicInteger::get).sum();
+        if (total >= VeoSettings.MAX_TOTAL_THREADS) return null;
         VeoAccount best = list.stream().filter(a -> !isBenched(a.getId()))
                 .filter(a -> count(a.getId(), kind).get() < max)
                 .min(Comparator.<VeoAccount>comparingLong(a -> gate.cooldownLeft(a.getId()))
@@ -87,10 +90,15 @@ public class VeoAccountPool {
         count(accountId, kind).updateAndGet(n -> Math.max(0, n - 1));
     }
 
-    /** Số luồng tối đa thực tế cho danh sách tài khoản: mỗi tài khoản × số tài khoản còn dùng được. */
+    /** Số việc (video / ảnh) chạy cùng lúc tối đa trên một tài khoản. */
+    public int perAccount(Kind kind) {
+        return kind == Kind.IMAGE ? settings.imageThreadsPerAccount() : settings.threadsPerAccount();
+    }
+
+    /** Số luồng tối đa thực tế cho danh sách tài khoản: mỗi tài khoản × số tài khoản còn dùng được, không quá trần cả app. */
     public int capacity(List<VeoAccount> list, Kind kind) {
         int per = kind == Kind.IMAGE ? settings.imageThreadsPerAccount() : settings.threadsPerAccount();
-        return per * (int) list.stream().filter(a -> !isBenched(a.getId())).count();
+        return Math.min(VeoSettings.MAX_TOTAL_THREADS, per * (int) list.stream().filter(a -> !isBenched(a.getId())).count());
     }
 
     /** Có tài khoản nào khác {@code except} chưa bị loại và không đang nghỉ vì bị chặn tạm (đổi sang gửi ngay được). */
@@ -103,7 +111,7 @@ public class VeoAccountPool {
         return list.stream().anyMatch(a -> !isBenched(a.getId()));
     }
 
-    /** Loại tạm thời theo loại lỗi: hết lượt ngày → tới 0h hôm sau; hết phiên / credit / 403 → 30 phút. */
+    /** Loại tạm thời theo loại lỗi: hết lượt ngày → tới 0h hôm sau; hết phiên / credit / 403 / bị Google nghi ngờ → 30 phút. */
     public void bench(Long accountId, FlowErrors.Kind kind, String why) {
         Instant until = kind == FlowErrors.Kind.DAILY_QUOTA
                 ? LocalDate.now().plusDays(1).atStartOfDay(ZoneId.systemDefault()).toInstant()
@@ -123,12 +131,12 @@ public class VeoAccountPool {
 
     /** Bỏ loại (vd: tài khoản đã có credit lại). */
     public void unbench(Long accountId) {
-        benched.remove(accountId);
+        if (benched.remove(accountId) != null) gate.reset(accountId);
     }
 
     /** "Dùng lại ngay" một tài khoản bị loại. */
     public void release(Long accountId, boolean unbench) {
-        if (unbench) benched.remove(accountId);
+        if (unbench) unbench(accountId);
     }
 
     public boolean isBenched(Long id) {
