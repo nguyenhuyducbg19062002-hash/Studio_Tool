@@ -18,7 +18,7 @@ flowchart LR
   VEO --> FC["integration/flow (FlowClient) → Google Flow"]
   VEO --> CH["Chrome: captcha, đăng nhập lấy cookie"]
   RUN --> SD["Seedance: integration/byteplus · botsd · api888 · boyesir"]
-  S --> CFG["config/Config<br/>%USERPROFILE%\\.studio-tool (key, cookie — ngoài repo)"]
+  S --> CFG["config/Config<br/>%USERPROFILE%\.studio-tool (key, cookie — ngoài repo)"]
   D["desktop/DesktopLauncher<br/>(bản cài jpackage)"] --> C
 ```
 
