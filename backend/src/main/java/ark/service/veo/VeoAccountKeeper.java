@@ -42,6 +42,8 @@ public class VeoAccountKeeper {
     /** Tài khoản bị loại (hết credit / quota…): cứ chừng này kiểm tra lại credit một lần. */
     static final Duration RECHECK_BENCHED = Duration.ofMinutes(1);
     private final Map<Long, Instant> lastBenchCheck = new ConcurrentHashMap<>();
+    /** Credit lúc tài khoản bị loại vì hết credit / quota (theo từng lần loại) – chỉ bỏ loại khi credit tăng lên. */
+    private final Map<VeoAccountPool.Bench, Integer> creditsAtBench = new ConcurrentHashMap<>();
 
     @org.springframework.beans.factory.annotation.Value("${app.veo-keeper:true}")
     private boolean enabled;
@@ -114,16 +116,33 @@ public class VeoAccountKeeper {
             VeoAccount a = accounts.findById(id).orElse(null);
             if (a == null || a.isDisabled() || login.busy(id) || !cookies.has(id)) continue;
             lastBenchCheck.put(id, Instant.now());
+            Integer known = a.getCredits(); // credit đã biết trước lần kiểm tra này (gần lúc bị loại nhất)
             try {
                 VeoAccountDto d = sessions.check(id);
-                if (d.status() == VeoAccount.Status.ACTIVE && d.lastError() == null && (d.credits() == null || d.credits() > 0)) {
+                if (d.status() == VeoAccount.Status.ACTIVE && d.lastError() == null && creditsBack(e.getValue(), known, d.credits())) {
                     pool.unbench(id);
+                    creditsAtBench.remove(e.getValue());
                     log.info("Tài khoản Veo {} đã có credit lại ({}) – dùng tiếp", a.getName(), d.credits());
                 }
             } catch (Exception ex) {
                 log.warn("Kiểm tra lại tài khoản Veo {}: {}", a.getName(), ex.getMessage());
             }
         }
+    }
+
+    /**
+     * Có dùng lại được chưa. Bị loại vì hết credit / hết quota: còn ít credit (vd 2, video cần 5) thì "> 0" vẫn đúng → trước đây
+     * cứ mỗi phút bỏ loại, gửi lại, bị từ chối lại (16/12/2026: dự án lặp lỗi "Hết tài khoản" liên tục). Giờ chỉ dùng lại khi credit
+     * tăng so với lúc bị loại (nạp thêm / Google đặt lại); không thì chờ hết hạn loại.
+     */
+    boolean creditsBack(VeoAccountPool.Bench b, Integer known, Integer credits) {
+        if (credits == null) return true;
+        if (credits <= 0) return false;
+        if (b.kind() != ark.integration.flow.FlowErrors.Kind.CREDIT && b.kind() != ark.integration.flow.FlowErrors.Kind.DAILY_QUOTA) return true;
+        if (known == null) return true; // chưa biết credit trước đó → không so được, dùng lại như cũ
+        creditsAtBench.keySet().removeIf(k -> k.until().isBefore(Instant.now()));
+        Integer before = creditsAtBench.putIfAbsent(b, known);
+        return credits > (before != null ? before : known);
     }
 
     /** Dự án tạm dừng vì hết tài khoản: có tài khoản dùng được (có credit) trở lại thì tự chạy tiếp. */
