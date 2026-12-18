@@ -205,6 +205,11 @@ public class ScriptImageRunner {
                 makeBoard(r, project, say);
                 return;
             }
+            if (r.isPamPlan()) { // sơ đồ vị trí máy PAM vẽ bằng code: không tạo bằng AI, chỉ nhận file trong Ảnh tham chiếu
+                fail(refId, "Sơ đồ vị trí máy do PAM vẽ (không tạo bằng AI): giao lại bộ từ PAM để có file " + r.getCode()
+                        + ".png trong Ảnh tham chiếu, rồi đồng bộ thư mục");
+                return;
+            }
             if (r.getImagePrompt() == null || r.getImagePrompt().isBlank()) {
                 throw new IllegalArgumentException("Chưa có prompt ảnh cho mã " + r.getCode());
             }

@@ -116,6 +116,14 @@ public class ScriptReference {
         return code != null && code.indexOf('.') > 0;
     }
 
+    /**
+     * Sơ đồ vị trí máy PAM (LOC-X.cam-….plan, 18/12/2026): PAM vẽ bằng code và giao sẵn file trong "Ảnh tham chiếu" — không bao
+     * giờ tạo bằng AI; là ảnh đầu vào số 4 của ảnh góc quay.
+     */
+    public boolean isPamPlan() {
+        return code != null && code.toLowerCase(java.util.Locale.ROOT).endsWith(".plan");
+    }
+
     public ImageStatus getImageStatus() {
         return imageStatus == null ? ImageStatus.NONE : imageStatus;
     }

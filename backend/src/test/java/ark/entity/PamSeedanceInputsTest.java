@@ -35,6 +35,21 @@ class PamSeedanceInputsTest {
     }
 
     @Test
+    void cameraPlansAreDrawnByPamNeverByAi() {
+        ScriptReference r = new ScriptReference();
+        r.setCode("LOC-K.cam-1a2b3c.plan");
+        assertTrue(r.isPamPlan());
+        assertTrue(r.isPipelineStep());
+        r.setCode("LOC-K.cam-1a2b3c");
+        assertFalse(r.isPamPlan());
+        // file sơ đồ không bị nhận nhầm là ảnh góc quay cùng tiền tố, và ngược lại
+        assertTrue(AssetLibraryService.nameMatchesCode("LOC-K.cam-1a2b3c.plan.png", "LOC-K.cam-1a2b3c.plan"));
+        assertFalse(AssetLibraryService.nameMatchesCode("LOC-K.cam-1a2b3c.plan.png", "LOC-K.cam-1a2b3c"));
+        assertFalse(AssetLibraryService.nameMatchesCode("LOC-K.cam-1a2b3c.png", "LOC-K.cam-1a2b3c.plan"));
+        assertTrue(AssetLibraryService.nameMatchesCode("LOC-K.look-w.png", "LOC-K.look-w"));
+    }
+
+    @Test
     void fileNamesMatchStepCodesExactly() {
         assertTrue(AssetLibraryService.nameMatchesCode("LOC-K.space.png", "LOC-K.space"));
         assertTrue(AssetLibraryService.nameMatchesCode("LOC-K.cam-1a2b3c.jpg", "LOC-K.cam-1a2b3c"));
