@@ -158,7 +158,7 @@ public class ScriptImageRunner {
         for (ScriptReference r : ordered) {
             if (running >= limit) return;
             if (active.containsKey(r.getId())) continue;
-            if (!r.inputList().isEmpty()) { // PAM Seedance: tạo theo đợt, chờ mọi ảnh đầu vào đã có và đã duyệt
+            if (!r.inputList().isEmpty() || isBoard(r, all.keySet())) { // PAM Seedance: tạo theo đợt, chờ mọi ảnh đầu vào đã có và đã duyệt
                 String wait = waitingInput(r, all);
                 if (wait != null) {
                     if (!wait.equals(r.getImageError())) update(r.getId(), x -> x.setImageError(wait));
@@ -194,6 +194,17 @@ public class ScriptImageRunner {
         try {
             ScriptReference r = references.findById(refId).orElseThrow();
             project = projects.findById(r.getProjectId()).orElseThrow();
+            Map<String, ScriptReference> sib = references.findByProjectIdOrderByKindAscCodeAsc(r.getProjectId()).stream()
+                    .collect(Collectors.toMap(ScriptReference::getCode, x -> x, (a, b) -> a));
+            if (isBoard(r, sib.keySet())) { // bảng bối cảnh PAM: ghép bằng máy từ góc chính + góc phụ, không tạo AI
+                String wait = waitingInput(r, sib);
+                if (wait != null) {
+                    update(refId, x -> { x.setImageStatus(ImageStatus.PENDING); x.setImageError(wait); });
+                    return;
+                }
+                makeBoard(r, project, say);
+                return;
+            }
             if (r.getImagePrompt() == null || r.getImagePrompt().isBlank()) {
                 throw new IllegalArgumentException("Chưa có prompt ảnh cho mã " + r.getCode());
             }
@@ -384,6 +395,81 @@ public class ScriptImageRunner {
         }
     }
 
+    // ---------- bảng bối cảnh PAM Seedance (18/12/2026) ----------
+    // Prompt video của PAM gắn ảnh LOC-X (bảng 2 góc). Excel của PAM không có dòng nào tạo LOC-X: PAM ghép nó bằng máy từ
+    // LOC-X.primary (trên) + LOC-X.secondary (dưới) (tools/pack_env_board.py). Trước đây Studio Tool tự đặt prompt "ảnh toàn cảnh"
+    // cho LOC-X và tạo bằng AI → bối cảnh trong clip không khớp không gian 3D. Giờ ghép giống PAM: mỗi góc 1920x1080, khe trắng 30 px.
+    static final int BOARD_W = 1920, BOARD_H = 1080, BOARD_GAP = 30;
+    static final String BOARD_PROMPT = "Bảng bối cảnh PAM (không tạo bằng AI): ghép bằng máy góc chính .primary (trên) + góc phụ .secondary (dưới), "
+            + "mỗi góc 1920x1080, khe trắng 30 px — tự ghép khi hai góc đã duyệt.";
+
+    /** LOC-X là bảng bối cảnh khi dự án có cả LOC-X.primary và LOC-X.secondary. */
+    static boolean isBoard(ScriptReference r, Set<String> codes) {
+        return r.getKind() == ScriptReference.Kind.LOCATION && r.inputList().isEmpty() && r.getCode() != null && !r.getCode().contains(".")
+                && codes.contains(r.getCode() + ".primary") && codes.contains(r.getCode() + ".secondary");
+    }
+
+    /** Ảnh đầu vào của mã: cột "ID reference", hoặc hai góc của bảng bối cảnh. */
+    static List<String> inputsOf(ScriptReference r, Set<String> codes) {
+        if (!r.inputList().isEmpty()) return r.inputList();
+        return isBoard(r, codes) ? List.of(r.getCode() + ".primary", r.getCode() + ".secondary") : List.of();
+    }
+
+    /** Vừa duyệt góc chính / góc phụ → xếp bảng LOC-X vào hàng ghép (tự chờ góc còn lại). */
+    private void queueBoard(ScriptReference view) {
+        String c = view.getCode();
+        if (c == null || !(c.endsWith(".primary") || c.endsWith(".secondary"))) return;
+        String board = c.substring(0, c.lastIndexOf('.'));
+        references.findByProjectIdAndCode(view.getProjectId(), board).ifPresent(b -> {
+            if (b.getKind() != ScriptReference.Kind.LOCATION || b.isAwaitingImage()) return;
+            update(b.getId(), x -> {
+                x.setImagePrompt(BOARD_PROMPT);
+                x.setImageStatus(ImageStatus.PENDING);
+                x.setImageError(null);
+            });
+        });
+    }
+
+    /** Ghép bảng bằng máy (không AI) rồi duyệt luôn: ảnh nằm ở Ảnh tham chiếu/LOC-X.png, PAM đọc được ngay. */
+    private void makeBoard(ScriptReference r, ScriptProject project, Consumer<String> say) throws Exception {
+        say.accept("Ghép bảng bối cảnh từ " + r.getCode() + ".primary + .secondary");
+        Path prim = identityFile(r.getProjectId(), r.getCode() + ".primary");
+        Path sec = identityFile(r.getProjectId(), r.getCode() + ".secondary");
+        if (prim == null || sec == null) throw new IllegalStateException("Ảnh góc chính / góc phụ của " + r.getCode() + " không còn file trên máy");
+        Path target = unique(pendingDir(project), r.getCode() + "_" + java.time.LocalDateTime.now().format(STAMP), "png");
+        packBoard(prim, sec, target);
+        if (!BOARD_PROMPT.equals(r.getImagePrompt())) update(r.getId(), x -> x.setImagePrompt(BOARD_PROMPT));
+        toReview(references.findById(r.getId()).orElseThrow(), project, target, "ghép bảng (máy)", say);
+        if (!project.isAutoApproveImages()) approve(r.getId());
+    }
+
+    /** Như pack_env_board.py của PAM: góc chính trên, góc phụ dưới, mỗi góc 1920x1080 (cắt giữa nếu không đúng 16:9), khe trắng 30 px. */
+    static void packBoard(Path primary, Path secondary, Path out) throws IOException {
+        java.awt.image.BufferedImage board = new java.awt.image.BufferedImage(BOARD_W, 2 * BOARD_H + BOARD_GAP, java.awt.image.BufferedImage.TYPE_INT_RGB);
+        java.awt.Graphics2D g = board.createGraphics();
+        try {
+            g.setRenderingHint(java.awt.RenderingHints.KEY_INTERPOLATION, java.awt.RenderingHints.VALUE_INTERPOLATION_BICUBIC);
+            g.setRenderingHint(java.awt.RenderingHints.KEY_RENDERING, java.awt.RenderingHints.VALUE_RENDER_QUALITY);
+            g.setColor(java.awt.Color.WHITE);
+            g.fillRect(0, 0, board.getWidth(), board.getHeight());
+            drawView(g, primary, 0);
+            drawView(g, secondary, BOARD_H + BOARD_GAP);
+        } finally {
+            g.dispose();
+        }
+        Files.createDirectories(out.getParent());
+        if (!javax.imageio.ImageIO.write(board, "png", out.toFile())) throw new IOException("Không ghi được PNG " + out);
+    }
+
+    private static void drawView(java.awt.Graphics2D g, Path file, int y) throws IOException {
+        java.awt.image.BufferedImage im = javax.imageio.ImageIO.read(file.toFile());
+        if (im == null) throw new IOException("Không đọc được ảnh " + file.getFileName() + " (định dạng lạ)");
+        int w = im.getWidth(), h = im.getHeight(), sx = 0, sy = 0, sw = w, sh = h;
+        if ((long) w * BOARD_H > (long) h * BOARD_W) { sw = (int) Math.round(h * (double) BOARD_W / BOARD_H); sx = (w - sw) / 2; }
+        else { sh = (int) Math.round(w * (double) BOARD_H / BOARD_W); sy = (h - sh) / 2; }
+        g.drawImage(im, 0, y, BOARD_W, y + BOARD_H, sx, sy, sx + sw, sy + sh, null);
+    }
+
     /** Câu dặn khi tạo trang phục từ ảnh chính (như OUTFIT_NOTE của Vidora). */
     static final String OUTFIT_NOTE = "IMPORTANT: The attached reference image shows this exact same character. Keep the face, facial features, "
             + "face shape, skin tone, hair and age identical to the reference image so it is clearly the same person. Only change the outfit, "
@@ -404,7 +490,7 @@ public class ScriptImageRunner {
      * trong dự án, đã có file và đã duyệt (không đang tạo lại / chờ duyệt), như ảnh gốc của trang phục.
      */
     String waitingInput(ScriptReference r, Map<String, ScriptReference> all) {
-        for (String code : r.inputList()) {
+        for (String code : inputsOf(r, all.keySet())) {
             ScriptReference in = all.get(code);
             if (in == null) return "Không có ảnh đầu vào " + code + " trong dự án — nhập reference-prompts.xlsx của PAM hoặc thêm ảnh " + code;
             if (!baseReady(in)) return "Chờ ảnh đầu vào " + code + " (đợt trước) được tạo và duyệt";
@@ -500,6 +586,7 @@ public class ScriptImageRunner {
             x.setBlockedReason(null);
         });
         log.info("Approved reference image {} -> {}", r.getCode(), target);
+        queueBoard(r);
         if ("FOLDER".equals(project.getRefSaveMode()) && project.getRefSaveDir() != null) {
             try {
                 Path copy = copyToUserFolder(project, r, target);
