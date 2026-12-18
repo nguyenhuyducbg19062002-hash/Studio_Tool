@@ -87,6 +87,31 @@ class ScriptHelpersTest {
         assertTrue(ScriptImportService.onlyVoice("The voice of CHAR_LOR continues.", "CHAR_LOR"));
         assertFalse(ScriptImportService.onlyVoice("CHAR_LOR's voice says hi. CHAR_LOR walks in.", "CHAR_LOR"));
         assertFalse(ScriptImportService.onlyVoice("Walk down the CHAR_STR at night", "CHAR_STR"));
+        // Kịch bản S12_10: giọng ngoài khung ghi "An off-screen voice (CHAR_X) says:"
+        assertTrue(ScriptImportService.onlyVoice("An off-screen voice (CHAR_WAL) says: {Merry Christmas.}", "CHAR_WAL"));
+        assertTrue(ScriptImportService.onlyVoice("An off-screen voice (CHAR_DR) says: {A.} Then an off-screen voice ( CHAR_DR ) says: {B.}",
+                "CHAR_DR"));
+        assertFalse(ScriptImportService.onlyVoice("An off-screen voice (CHAR_DR) says: {A.} CHAR_ISA turns toward CHAR_DR.", "CHAR_DR"));
+    }
+
+    @Test
+    void dayLocationEditsNightImage() {
+        assertEquals("LOC_05_DINER_NIGHT", ScriptImportService.editedFrom(
+                "ẢNH MỚI: tạo bằng cách SỬA CHÍNH ẢNH LOC_05_DINER_NIGHT — giữ nguyên góc máy, bố cục"));
+        assertEquals(null, ScriptImportService.editedFrom("Hành lang chung cư cũ hẹp tầng ba"));
+        assertEquals(null, ScriptImportService.editedFrom(null));
+        ark.entity.ScriptReference loc = new ark.entity.ScriptReference();
+        loc.setKind(ark.entity.ScriptReference.Kind.LOCATION);
+        assertEquals(ScriptImageRunner.SAME_SET_NOTE, ScriptImageRunner.baseNote(loc));
+        loc.setKind(ark.entity.ScriptReference.Kind.CHARACTER);
+        assertEquals(ScriptImageRunner.OUTFIT_NOTE, ScriptImageRunner.baseNote(loc));
+    }
+
+    @Test
+    void longClipsPickSeedance25() {
+        assertEquals(ScriptImportService.DEFAULT_MODEL, ScriptImportService.defaultModel(15));
+        assertEquals(ScriptImportService.LONG_MODEL, ScriptImportService.defaultModel(16));
+        assertEquals(ScriptImportService.LONG_MODEL, ScriptImportService.defaultModel(20));
     }
 
     @Test

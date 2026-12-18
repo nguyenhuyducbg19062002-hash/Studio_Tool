@@ -1893,7 +1893,7 @@ function downloadZip(what) {
                     <div v-if="r.file && r.file.projectId !== project.id" class="rounded-md bg-rose-50 px-2 py-1 text-[11px] text-rose-700 dark:bg-rose-500/10 dark:text-rose-300">
                       ⚠ Ảnh này {{ r.file.projectId ? 'thuộc dự án khác' : 'không thuộc dự án nào' }} – bấm “Thư viện” / “Tải lên” chọn lại ảnh cho dự án này.
                     </div>
-                    <div v-if="r.identityCode" class="text-[11px] text-indigo-600 dark:text-indigo-400">👤 Mặt theo ảnh chính {{ r.identityCode }}</div>
+                    <div v-if="r.identityCode" class="text-[11px] text-indigo-600 dark:text-indigo-400">{{ r.kind === 'LOCATION' ? '🏠 Sửa từ ảnh bối cảnh' : '👤 Mặt theo ảnh chính' }} {{ r.identityCode }}</div>
                     <div v-else-if="r.faceFile" class="flex items-center gap-2 rounded-md bg-amber-50 px-2 py-1 text-[11px] text-amber-800 dark:bg-amber-500/10 dark:text-amber-300">
                       <a :href="r.faceFile.url" target="_blank" title="Ảnh mặt tham chiếu"><img :src="r.faceFile.thumbUrl || r.faceFile.url" loading="lazy" class="h-9 w-9 rounded object-cover ring-1 ring-amber-200" alt=""></a>
                       <span class="flex-1">🙂 Ảnh mặt tham chiếu<template v-if="variantsOf(r.code).length"> · {{ variantsOf(r.code).length }} trang phục lấy mặt từ ảnh này</template></span>
@@ -1937,7 +1937,7 @@ function downloadZip(what) {
 
     <el-dialog :model-value="!!promptFor" :title="`Prompt ảnh – ${promptFor?.code || ''}`" width="760px" @update:model-value="(v) => !v && (promptFor = null)">
       <p class="hint mb-2">
-        {{ promptFor?.name }}<span v-if="promptFor?.identityCode"> · ảnh {{ promptFor.identityCode }} được gửi kèm làm tham chiếu khuôn mặt</span>
+        {{ promptFor?.name }}<span v-if="promptFor?.identityCode"> · ảnh {{ promptFor.identityCode }} được gửi kèm làm tham chiếu {{ promptFor.kind === 'LOCATION' ? 'bối cảnh (giữ nguyên căn phòng)' : 'khuôn mặt' }}</span>
         <span v-if="promptFor?.promptEdited"> · đã sửa tay (nhập lại Excel không ghi đè)</span>
       </p>
       <el-input v-model="promptDraft" type="textarea" :autosize="{ minRows: 8, maxRows: 20 }" maxlength="6000" show-word-limit />

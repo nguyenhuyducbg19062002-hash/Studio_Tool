@@ -264,6 +264,10 @@ public class ScriptImportService {
 
         ScriptProject project = projectId != null ? projects.findById(projectId)
                 .orElseThrow(() -> new java.util.NoSuchElementException("Không có dự án " + projectId)) : newProject(name, fileName);
+        if (projectId == null) {
+            int longest = parsed.stream().mapToInt(ParsedClip::duration).max().orElse(0);
+            project.setModel(defaultModel(longest));
+        }
         if (project.getStatus() == ScriptProject.Status.RUNNING) {
             throw new IllegalStateException("Dự án đang chạy – bấm Tạm dừng trước khi nhập lại");
         }
@@ -307,6 +311,12 @@ public class ScriptImportService {
             if (base == null && at > 0 && ScriptReference.kindOf(r.code()) == ScriptReference.Kind.CHARACTER
                     && refMap.containsKey(r.code().substring(0, at))) {
                 base = r.code().substring(0, at);
+            }
+            // Bối cảnh "ban ngày" tạo bằng cách SỬA CHÍNH ẢNH LOC_…_NIGHT: ảnh gốc là bối cảnh đó (giữ nguyên căn phòng)
+            String editOf = editedFrom(r.description());
+            if (base == null && editOf != null && !editOf.equals(r.code()) && refMap.containsKey(editOf)
+                    && ScriptReference.kindOf(r.code()) == ScriptReference.Kind.LOCATION) {
+                base = editOf;
             }
             e.setIdentityCode(base != null && !base.equals(r.code()) ? base : null);
             // Mã chỉ được clip nhắc tới (không mô tả / prompt) thì giữ prompt ảnh đã có, vd từ reference-prompts.xlsx nhập trước
@@ -389,6 +399,28 @@ public class ScriptImportService {
         };
     }
 
+    private static final Pattern EDIT_OF = Pattern.compile("(?iu)(?:SỬA CHÍNH ẢNH|SUA CHINH ANH|EDIT(?:ING)? THE IMAGE)\\s+([A-Za-z0-9_@-]+)");
+
+    /** "ẢNH MỚI: tạo bằng cách SỬA CHÍNH ẢNH LOC_05_DINER_NIGHT — …" → "LOC_05_DINER_NIGHT"; không có → null. */
+    static String editedFrom(String description) {
+        if (description == null) return null;
+        Matcher m = EDIT_OF.matcher(description);
+        return m.find() ? m.group(1) : null;
+    }
+
+    static final String DEFAULT_MODEL ="dreamina-seedance-2-0-mini-260615";
+    static final String LONG_MODEL = "dreamina-seedance-2-5-260628";
+
+    /**
+     * Model cho dự án mới: 2.0 mini (tài khoản đã bật), trừ khi kịch bản có clip dài hơn 15s – 2.0 sẽ cắt clip về 15s
+     * (mất thoại cuối clip), nên chọn Seedance 2.5 (4–30s). Vd S12_10 v11: 12 clip 16–20s.
+     */
+    static String defaultModel(int longestClip) {
+        int max20 = Models.VIDEO.stream().filter(m -> m.id().equals(DEFAULT_MODEL)).mapToInt(Models.VideoModel::maxDuration)
+                .findFirst().orElse(15);
+        return longestClip > max20 ? LONG_MODEL : DEFAULT_MODEL;
+    }
+
     private ScriptProject newProject(String name, String fileName) {
         ScriptProject p = new ScriptProject();
         String base = name != null && !name.isBlank() ? name.trim()
@@ -396,7 +428,7 @@ public class ScriptImportService {
         p.setName(cut(base, 200));
         String slug = base.toLowerCase(Locale.ROOT).replaceAll("[^a-z0-9]+", "_").replaceAll("^_|_$", "");
         p.setFolder((slug.isEmpty() ? "script" : cut(slug, 60)) + "_" + Long.toString(System.currentTimeMillis(), 36));
-        p.setModel("dreamina-seedance-2-0-mini-260615"); // model tài khoản đã bật; đổi được trong Cấu hình chạy
+        p.setModel(DEFAULT_MODEL); // model tài khoản đã bật; đổi được trong Cấu hình chạy (clip > 15s → defaultModel)
         p.setResolution("720p");
         p.setRatio("16:9");
         p.setImageModel(ScriptImageRunner.DEFAULT_IMAGE_MODEL);
@@ -681,7 +713,9 @@ public class ScriptImportService {
         int all = 0, voice = 0;
         Matcher m = Pattern.compile("\\b" + q + "\\b(?!_)").matcher(prompt);
         while (m.find()) all++;
-        Matcher v = Pattern.compile("(?i)\\b" + q + "(?:'s|’s)\\s+(?:\\w+\\s+){0,2}voice\\b|\\bvoice\\s+of\\s+" + q + "\\b").matcher(prompt);
+        // + "An off-screen voice (CHAR_WAL) says:" (kịch bản S12_10, 18/12/2026)
+        Matcher v = Pattern.compile("(?i)\\b" + q + "(?:'s|’s)\\s+(?:\\w+\\s+){0,2}voice\\b|\\bvoice\\s+of\\s+" + q + "\\b"
+                + "|\\bvoice\\s*\\(\\s*" + q + "\\s*\\)").matcher(prompt);
         while (v.find()) voice++;
         return all > 0 && voice >= all;
     }

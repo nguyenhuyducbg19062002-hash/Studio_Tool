@@ -222,7 +222,7 @@ public class ScriptImageRunner {
                 String id = identityImage(r.getProjectId(), r.getIdentityCode());
                 if (id != null) {
                     refs.add(id);
-                    p.prompt = withNote(p.prompt, OUTFIT_NOTE, true);
+                    p.prompt = withNote(p.prompt, baseNote(r), true);
                 } else say.accept("Ảnh gốc " + r.getIdentityCode() + " chưa có – tạo không kèm tham chiếu khuôn mặt");
             } else {
                 Path face = faceFile(r);
@@ -282,7 +282,7 @@ public class ScriptImageRunner {
             Path base = identityFile(r.getProjectId(), r.getIdentityCode());
             if (base != null) {
                 refs.add(base);
-                prompt = withNote(prompt, OUTFIT_NOTE, true);
+                prompt = withNote(prompt, baseNote(r), true);
             } else say.accept("Ảnh gốc " + r.getIdentityCode() + " chưa có – tạo không kèm tham chiếu khuôn mặt");
         } else {
             Path face = faceFile(r);
@@ -305,7 +305,7 @@ public class ScriptImageRunner {
             Path base = identityFile(r.getProjectId(), r.getIdentityCode());
             if (base != null) {
                 refs.add(base);
-                prompt = withNote(prompt, OUTFIT_NOTE, true);
+                prompt = withNote(prompt, baseNote(r), true);
             } else say.accept("Ảnh gốc " + r.getIdentityCode() + " chưa có – tạo không kèm tham chiếu khuôn mặt");
         } else {
             Path face = faceFile(r);
@@ -372,6 +372,16 @@ public class ScriptImageRunner {
     /** Câu dặn khi tạo ảnh chính theo ảnh mặt người dùng chọn (như FACE_NOTE của Vidora). */
     static final String FACE_NOTE = "IMPORTANT: Use the face from the attached reference image for this character: same facial features, face shape, "
             + "eyes, nose, mouth and skin tone. Follow the description above for everything else.";
+
+    /** Câu dặn khi tạo bối cảnh từ ảnh bối cảnh gốc (vd LOC_05_DINER_DAY = sửa ánh sáng của LOC_05_DINER_NIGHT). */
+    static final String SAME_SET_NOTE = "IMPORTANT: The attached reference image shows this exact same location. Edit that image: keep the camera "
+            + "position, framing, layout, furniture, props and wall colours identical so it is clearly the same place. Only change the "
+            + "lighting / time of day as described above. No people, no text.";
+
+    /** Câu dặn khi có ảnh gốc: bối cảnh giữ nguyên căn phòng, nhân vật giữ khuôn mặt. */
+    static String baseNote(ScriptReference r) {
+        return r.getKind() == ScriptReference.Kind.LOCATION ? SAME_SET_NOTE : OUTFIT_NOTE;
+    }
 
     /** Thêm câu dặn vào cuối prompt; trang phục mà prompt đã nói "same person / OUTFIT VARIANT" thì thôi. */
     static String withNote(String prompt, String note, boolean outfit) {

@@ -53,7 +53,10 @@ public class ScriptPromptWriter {
         user.append("Code: ").append(r.getCode()).append('\n');
         if (r.getName() != null) user.append("Name: ").append(r.getName()).append('\n');
         if (r.getDescription() != null) user.append("Description from the script: ").append(r.getDescription()).append('\n');
-        if (r.getIdentityCode() != null) {
+        if (r.getIdentityCode() != null && r.getKind() == ScriptReference.Kind.LOCATION) {
+            user.append("Base image: the image of ").append(r.getIdentityCode())
+                    .append(" is attached when generating – same room, same camera and layout, only the light / time of day changes.\n");
+        } else if (r.getIdentityCode() != null) {
             user.append("Face reference: the image of ").append(r.getIdentityCode())
                     .append(" is attached when generating – same person, different outfit.\n");
         }
