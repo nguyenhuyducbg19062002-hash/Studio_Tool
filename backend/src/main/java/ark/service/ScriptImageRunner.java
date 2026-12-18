@@ -827,7 +827,40 @@ public class ScriptImageRunner {
             fail(refId, msg);
             return;
         }
+        // Lỗi mạng (18/12/2026: 888API quá tải gửi GOAWAY / ngắt bắt tay, VPN bật tắt làm đứt kết nối): trước đây thử lại ngay → 3 lần thử
+        // cháy trong vài giây. Giờ cả dự án nghỉ NETWORK_PAUSE_SECONDS rồi mới gửi tiếp; lỗi chắc chắn chưa tới máy chủ (không nối được,
+        // bắt tay hỏng, bị chặn cổng) thì chưa tạo ảnh, chưa tốn tiền → không tính lần thử.
+        Network net = network(e);
+        if (net != Network.NONE) {
+            if (project != null) cooldown.merge(project.getId(), Instant.now().plusSeconds(NETWORK_PAUSE_SECONDS), (a, b) -> a.isAfter(b) ? a : b);
+            if (net == Network.NOT_SENT) {
+                update(refId, x -> {
+                    x.setImageStatus(ImageStatus.PENDING);
+                    x.setImageError("Mạng / 888API chưa nhận yêu cầu (" + msg + ") – nghỉ " + NETWORK_PAUSE_SECONDS + "s rồi tự gửi lại, không tính lần thử");
+                });
+                return;
+            }
+        }
         retryOrFail(refId, max, msg);
+    }
+
+    static final long NETWORK_PAUSE_SECONDS = 30;
+
+    enum Network { NONE, NOT_SENT, MAYBE_SENT }
+
+    /** Lỗi mạng: NOT_SENT = yêu cầu chưa tới máy chủ (an toàn gửi lại); MAYBE_SENT = đứt giữa chừng (có thể đã tạo); NONE = không phải lỗi mạng. */
+    static Network network(Throwable e) {
+        for (Throwable t = e; t != null; t = t.getCause()) {
+            String m = String.valueOf(t.getMessage()).toLowerCase(java.util.Locale.ROOT);
+            if (t instanceof java.net.ConnectException || t instanceof java.net.http.HttpConnectTimeoutException
+                    || t instanceof java.net.UnknownHostException || t instanceof javax.net.ssl.SSLHandshakeException
+                    || m.contains("terminated the handshake") || m.contains("permission denied") || m.contains("connection refused"))
+                return Network.NOT_SENT;
+            if (m.contains("goaway") || m.contains("connection reset") || m.contains("broken pipe") || t instanceof java.io.EOFException
+                    || t instanceof java.net.SocketException || t instanceof java.net.http.HttpTimeoutException)
+                return Network.MAYBE_SENT;
+        }
+        return Network.NONE;
     }
 
     private void retryOrFail(Long refId, int max, String msg) {
