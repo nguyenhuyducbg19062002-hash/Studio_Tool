@@ -152,13 +152,19 @@ public class ScriptImageRunner {
         int limit = imageLimit(p, projectBusy.getOrDefault(projectId, 0), rampLimit.get(projectId),
                 p.isVeo() ? veoImages.accountCount(p) : 0, veoImages.imagesPerAccount());
         if (rampLimit.containsKey(projectId) && limit >= p.getMaxParallel()) rampLimit.remove(projectId);
-        // Ảnh gốc trước, rồi theo loại / mã
+        // Ảnh gốc trước, rồi theo loại / mã; mã có ảnh đầu vào (PAM Seedance) sau cùng
         List<ScriptReference> ordered = new ArrayList<>(queue);
-        ordered.sort((a, b) -> Boolean.compare(a.getIdentityCode() != null, b.getIdentityCode() != null));
+        ordered.sort((a, b) -> Boolean.compare(a.getIdentityCode() != null || !a.inputList().isEmpty(), b.getIdentityCode() != null || !b.inputList().isEmpty()));
         for (ScriptReference r : ordered) {
             if (running >= limit) return;
             if (active.containsKey(r.getId())) continue;
-            if (r.getIdentityCode() != null) {
+            if (!r.inputList().isEmpty()) { // PAM Seedance: tạo theo đợt, chờ mọi ảnh đầu vào đã có và đã duyệt
+                String wait = waitingInput(r, all);
+                if (wait != null) {
+                    if (!wait.equals(r.getImageError())) update(r.getId(), x -> x.setImageError(wait));
+                    continue;
+                }
+            } else if (r.getIdentityCode() != null) {
                 ScriptReference base = all.get(r.getIdentityCode());
                 // Ảnh biến thể (CHAR-X-2…) chỉ tạo khi ảnh gốc ĐÃ DUYỆT và còn file. Trước đây chỉ chờ khi ảnh gốc đang
                 // tạo/chờ duyệt: ảnh gốc bị Flow THROTTLED → rơi khỏi hàng → biến thể tạo không kèm mặt → ra người khác
@@ -191,7 +197,15 @@ public class ScriptImageRunner {
             if (r.getImagePrompt() == null || r.getImagePrompt().isBlank()) {
                 throw new IllegalArgumentException("Chưa có prompt ảnh cho mã " + r.getCode());
             }
-            if (r.getIdentityCode() != null) { // kiểm lại lúc chạy: ảnh gốc có thể vừa bị bỏ duyệt / tạo lại
+            if (!r.inputList().isEmpty()) { // kiểm lại lúc chạy: ảnh đầu vào có thể vừa bị tạo lại
+                Map<String, ScriptReference> all = references.findByProjectIdOrderByKindAscCodeAsc(r.getProjectId()).stream()
+                        .collect(Collectors.toMap(ScriptReference::getCode, x -> x, (a, b) -> a));
+                String wait = waitingInput(r, all);
+                if (wait != null) {
+                    update(refId, x -> { x.setImageStatus(ImageStatus.PENDING); x.setImageError(wait); });
+                    return;
+                }
+            } else if (r.getIdentityCode() != null) { // kiểm lại lúc chạy: ảnh gốc có thể vừa bị bỏ duyệt / tạo lại
                 ScriptReference base = references.findByProjectIdAndCode(r.getProjectId(), r.getIdentityCode()).orElse(null);
                 if (base == null || !baseReady(base)) {
                     String code = r.getIdentityCode();
@@ -218,7 +232,9 @@ public class ScriptImageRunner {
             p.maxImages = 1;
             p.watermark = false;
             List<String> refs = new ArrayList<>();
-            if (r.getIdentityCode() != null) {
+            if (!r.inputList().isEmpty()) { // PAM Seedance: ảnh đầu vào đúng thứ tự, prompt đã nói ảnh nào là gì
+                for (String code : r.inputList()) refs.add(identityImage(r.getProjectId(), code));
+            } else if (r.getIdentityCode() != null) {
                 String id = identityImage(r.getProjectId(), r.getIdentityCode());
                 if (id != null) {
                     refs.add(id);
@@ -250,7 +266,7 @@ public class ScriptImageRunner {
                 });
                 if (oldPending != null && !oldPending.equals(f.getId())) deleteFileQuietly(oldPending);
                 say.accept("Đã tạo ảnh " + target.getFileName() + " – chờ duyệt");
-                if (project.isAutoApproveImages()) {
+                if (project.isAutoApproveImages() || r.isPipelineStep()) {
                     // Ảnh đã tạo xong: tự duyệt lỗi (vd không chép được vào thư mục riêng) không được biến mã thành “Tạo ảnh lỗi”
                     try {
                         approve(refId);
@@ -278,7 +294,8 @@ public class ScriptImageRunner {
         Long refId = r.getId();
         List<Path> refs = new ArrayList<>();
         String prompt = r.getImagePrompt();
-        if (r.getIdentityCode() != null) {
+        if (!r.inputList().isEmpty()) refs.addAll(inputFiles(r));
+        else if (r.getIdentityCode() != null) {
             Path base = identityFile(r.getProjectId(), r.getIdentityCode());
             if (base != null) {
                 refs.add(base);
@@ -301,7 +318,8 @@ public class ScriptImageRunner {
         Models.ImageModel m = model(project);
         List<Path> refs = new ArrayList<>();
         String prompt = r.getImagePrompt();
-        if (r.getIdentityCode() != null) {
+        if (!r.inputList().isEmpty()) refs.addAll(inputFiles(r));
+        else if (r.getIdentityCode() != null) {
             Path base = identityFile(r.getProjectId(), r.getIdentityCode());
             if (base != null) {
                 refs.add(base);
@@ -353,7 +371,8 @@ public class ScriptImageRunner {
         });
         if (oldPending != null && !oldPending.equals(f.getId())) deleteFileQuietly(oldPending);
         say.accept("Đã tạo ảnh " + target.getFileName() + " – chờ duyệt");
-        if (project.isAutoApproveImages()) {
+        // bước trung gian của PAM Seedance (LOC-X.space / .primary / .cam-…) tự duyệt để đợt sau chạy tiếp
+        if (project.isAutoApproveImages() || r.isPipelineStep()) {
             try {
                 approve(refId);
             } catch (Exception ex) {
@@ -378,6 +397,30 @@ public class ScriptImageRunner {
         String p = prompt == null ? "" : prompt.trim();
         if (outfit && p.matches("(?is).*(OUTFIT VARIANT|same (person|character)).*")) return p;
         return p + "\n\n" + note;
+    }
+
+    /**
+     * PAM Seedance (18/12/2026): mã ảnh đầu vào nào chưa sẵn sàng thì trả câu báo (mã chờ), đủ cả thì null. Ảnh đầu vào phải có
+     * trong dự án, đã có file và đã duyệt (không đang tạo lại / chờ duyệt), như ảnh gốc của trang phục.
+     */
+    String waitingInput(ScriptReference r, Map<String, ScriptReference> all) {
+        for (String code : r.inputList()) {
+            ScriptReference in = all.get(code);
+            if (in == null) return "Không có ảnh đầu vào " + code + " trong dự án — nhập reference-prompts.xlsx của PAM hoặc thêm ảnh " + code;
+            if (!baseReady(in)) return "Chờ ảnh đầu vào " + code + " (đợt trước) được tạo và duyệt";
+        }
+        return null;
+    }
+
+    /** File ảnh đầu vào theo đúng thứ tự (ảnh 1, ảnh 2…). */
+    private List<Path> inputFiles(ScriptReference r) {
+        List<Path> out = new ArrayList<>();
+        for (String code : r.inputList()) {
+            Path f = identityFile(r.getProjectId(), code);
+            if (f == null) throw new IllegalStateException("Ảnh đầu vào " + code + " không còn file trên máy");
+            out.add(f);
+        }
+        return out;
     }
 
     /** Ảnh mặt người dùng chọn cho ảnh chính (null nếu chưa chọn / file mất). */

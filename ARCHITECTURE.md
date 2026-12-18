@@ -33,7 +33,7 @@ flowchart TD
   B --> I
   I --> M["Gán ảnh cho mã tham chiếu<br/>ProjectFolderService (tên file = mã) · ScriptFileMatcher (chấm điểm)<br/>ScriptClip.refCodes = thứ tự Image 1, 2…"]
   M --> G{"Thiếu ảnh?"}
-  G -->|có| IM["ScriptImageRunner (Seedream) / VeoImageMaker (Banana trên Flow)"]
+  G -->|có| IM["ScriptImageRunner (Seedream) / VeoImageMaker (Banana trên Flow) / 888API<br/>PAM Seedance: theo đợt, ảnh đầu vào = cột ID reference"]
   IM --> M
   G -->|đủ| Q["ScriptRunner: clip PENDING đủ ảnh → chạy song song"]
   Q -->|Veo| V["VeoClipRunner: chọn tài khoản rảnh (VeoAccountPool)"]
@@ -44,6 +44,15 @@ flowchart TD
   SE --> DL
   DL --> F["FileLibraryService: thư viện file, xem / tải zip"]
 ```
+
+### PAM Seedance: ảnh tạo theo đợt (18/12/2026)
+
+`reference-prompts.xlsx` của PAM có cột **ID reference** = ảnh đầu vào của prompt theo thứ tự (ảnh 1 trước).
+`ScriptImportService` lưu vào `ScriptReference.inputCodes`; `ScriptImageRunner` chỉ tạo mã khi mọi ảnh đầu vào đã có và đã duyệt
+(`waitingInput`), rồi gửi đúng các file đó theo thứ tự (Seedream / Flow / 888API), không thêm câu dặn mặt / trang phục.
+Thứ tự đợt: nhân vật, đạo cụ → ảnh 3D không gian `LOC-X.space` → góc chính `LOC-X.primary` → góc phụ `LOC-X.secondary`
+→ ảnh góc quay `LOC-X.cam-<mã>`. Mã có dấu chấm là bước trung gian: tự duyệt (`ScriptReference.isPipelineStep`) để đợt sau chạy tiếp.
+Ảnh duyệt nằm ở `Ảnh tham chiếu/<MÃ>.<đuôi>`; PAM Studio đồng bộ về phim (bước `.space/.primary/.secondary` vào `board-work/`, tự ghép bảng địa điểm).
 
 ## 3. Bản đồ code (Codebase Map)
 
@@ -102,6 +111,7 @@ flowchart TD
 | `backend/src/test/java/ark/ArchitectureMapTest.java` | Kiểm bản đồ này còn khớp cây thư mục |
 | `backend/src/test/java/ark/integration/flow/FlowClientTest.java` | Test client Flow |
 | `backend/src/test/java/ark/service/veo/VeoErrorPolicyTest.java` | Test chính sách lỗi Veo |
+| `backend/src/test/java/ark/entity/PamSeedanceInputsTest.java` | Test ảnh đầu vào theo đợt / mã bước PAM Seedance |
 | `backend/src/test/resources/flow/flowVideoStatusFixtures.json` | Mẫu phản hồi trạng thái video Flow |
 | `frontend/vite.config.js` | Dev server :5183, proxy `/api` |
 | `frontend/src/api.js` | Cổng gọi backend |

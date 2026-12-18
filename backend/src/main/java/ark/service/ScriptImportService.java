@@ -52,7 +52,8 @@ public class ScriptImportService {
     private static final Pattern PROMPT_DURATION = Pattern.compile("DURATION:\\s*(\\d+(?:\\.\\d+)?)\\s*SECONDS");
     /** Mã nhân vật trần (không có hậu tố trang phục) xuất hiện trong prompt, vd "CHAR_STR". */
     private static final Pattern BARE_CHAR = Pattern.compile("\\bCHAR_[A-Z]{2,}\\b(?!_)");
-    private static final Pattern CODE = Pattern.compile("^[A-Za-z0-9][A-Za-z0-9_@-]{0,99}$");
+    /** Mã ảnh; dấu chấm cho bước của PAM Seedance (LOC-X.space, LOC-X.primary, LOC-X.cam-1a2b3c), 18/12/2026. */
+    private static final Pattern CODE = Pattern.compile("^[A-Za-z0-9][A-Za-z0-9_@.-]{0,99}$");
     /** Mã clip: như mã tham chiếu, thêm dấu + cho clip ghép 2 đoạn ("EP07-S1-B+EP07-S2-A"; IDEA 40, 10/12/2026: 11/148 clip bị bỏ). */
     private static final Pattern CLIP_CODE = Pattern.compile("^[A-Za-z0-9][A-Za-z0-9_@+-]{0,99}$");
     /** Mã nhân vật dạng gạch ngang có số bộ trang phục: CHAR-DANIEL-2 → nhân vật CHAR-DANIEL, bộ 2. */
@@ -155,6 +156,7 @@ public class ScriptImportService {
         List<ParsedClip> parsed = new ArrayList<>();
         List<String> warnings = new ArrayList<>();
         Map<String, String> voice = new LinkedHashMap<>();
+        Map<String, List<String>> inputsOf = new LinkedHashMap<>(); // cột "ID reference" của reference-prompts.xlsx
         String fileName = null;
         boolean oldScriptMissing = false;
 
@@ -174,7 +176,7 @@ public class ScriptImportService {
                         continue;
                     }
                     if (headerWith(s, fmt, eval, h -> h.containsKey("REFERENCE ID")) >= 0) {
-                        readReferencePrompts(s, fmt, eval, refs);
+                        readReferencePrompts(s, fmt, eval, refs, inputsOf);
                         used = true;
                         continue;
                     }
@@ -309,6 +311,7 @@ public class ScriptImportService {
                 base = r.code().substring(0, at);
             }
             e.setIdentityCode(base != null && !base.equals(r.code()) ? base : null);
+            if (inputsOf.containsKey(r.code())) e.setInputCodes(inputsOf.get(r.code()).isEmpty() ? null : cut(String.join(",", inputsOf.get(r.code())), 2000));
             // Mã chỉ được clip nhắc tới (không mô tả / prompt) thì giữ prompt ảnh đã có, vd từ reference-prompts.xlsx nhập trước
             // (mã CHAR-X-1 / LOC-8 của bộ file KET QUA chỉ lấy prompt ảnh từ reference-prompts.xlsx)
             boolean bare = r.sheetPrompt() == null && r.description() == null && r.look() == null && r.outfit() == null;
@@ -637,10 +640,11 @@ public class ScriptImportService {
 
     // ---------- bộ file "KET QUA": reference-prompts.xlsx ----------
 
-    private void readReferencePrompts(Sheet s, DataFormatter fmt, FormulaEvaluator eval, List<ParsedRef> out) {
+    private void readReferencePrompts(Sheet s, DataFormatter fmt, FormulaEvaluator eval, List<ParsedRef> out, Map<String, List<String>> inputsOf) {
         int header = headerWith(s, fmt, eval, h -> h.containsKey("REFERENCE ID"));
         Map<String, Integer> col = headers(s.getRow(header), fmt, eval);
         Integer cCode = find(col, "REFERENCE ID"), cPrompt = findContains(col, "PROMPT"), cNote = findContains(col, "CHÚ THÍCH");
+        Integer cInputs = find(col, "ID REFERENCE"); // PAM Seedance: ảnh đầu vào theo thứ tự (ảnh 1 trước), "; " ngăn cách
         List<ParsedRef> read = new ArrayList<>();
         for (int r = header + 1; r <= s.getLastRowNum(); r++) {
             Row row = s.getRow(r);
@@ -652,6 +656,11 @@ public class ScriptImportService {
             Matcher am = ANNOTATION.matcher(text(row, cNote, fmt, eval));
             while (am.find()) if (am.group(1).equals(code)) note = am.group(2);
             read.add(new ParsedRef(code, note == null ? null : annotationName(note), note, blankToNull(prompt)));
+            if (cInputs != null) {
+                List<String> in = new ArrayList<>();
+                for (String x : text(row, cInputs, fmt, eval).split("[;,\\n]")) if (CODE.matcher(x.trim()).matches()) in.add(x.trim());
+                inputsOf.put(code, in);
+            }
         }
         out.addAll(0, read); // đứng trước mã chỉ có tên (từ all-video-prompts) để giữ prompt và thứ tự này
     }
