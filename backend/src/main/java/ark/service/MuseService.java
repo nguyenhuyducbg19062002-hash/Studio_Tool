@@ -105,6 +105,23 @@ public class MuseService {
     /** Trang Chrome Web Store của Urban VPN (extension người dùng dùng để có IP Mỹ). */
     public static final String URBAN_VPN_STORE = "https://chromewebstore.google.com/detail/eppiocemhmnlbhjplcgkofciiegomcon";
 
+    /** Đã cài Urban VPN trong hồ sơ Chrome của tài khoản chưa (thư mục extension eppi… trong Default/Extensions). */
+    public boolean hasVpnExtension(String acct) {
+        return Files.isDirectory(MuseAccounts.profileDir(acct).resolve("Default").resolve("Extensions")
+                .resolve("eppiocemhmnlbhjplcgkofciiegomcon"));
+    }
+
+    /** Mở Chrome của mọi tài khoản bật để người dùng cài Urban VPN; trả số cửa sổ đã mở. */
+    public int openAllForVpn() throws Exception {
+        int n = 0;
+        for (MuseAccounts.Account a : accounts.all()) {
+            if (!a.enabled) continue;
+            openForLogin(a.id);
+            n++;
+        }
+        return n;
+    }
+
     /**
      * Đăng nhập tài khoản bằng cookie phiên (bên bán cấp, vd hatch_sess=…): chèn cookie vào hồ sơ Chrome riêng của tài khoản
      * rồi mở muse.ai; có ô nhắn tin = đăng nhập được. Không nhập mật khẩu, không gọi dịch vụ ngoài.
@@ -217,6 +234,7 @@ public class MuseService {
             x.put("otpUrl", a.otpUrl);
             x.put("hasCookie", a.cookie != null && !a.cookie.isBlank());
             x.put("cookieApplied", a.cookieApplied);
+            x.put("hasVpn", hasVpnExtension(a.id));
             x.put("enabled", a.enabled);
             x.put("used", a.used);
             x.put("exhaustedUntil", MuseAccounts.exhausted(a) ? a.exhaustedUntil : null);

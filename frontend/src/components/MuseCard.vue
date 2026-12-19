@@ -15,6 +15,7 @@ const loading = ref(false)
 const saving = ref(false)
 const busy = ref('')
 const importText = ref('')
+const URBAN_VPN = 'https://chromewebstore.google.com/detail/eppiocemhmnlbhjplcgkofciiegomcon'
 let timer = null
 
 async function load(check = false, silent = true) {
@@ -76,6 +77,22 @@ async function importAccounts() {
     status.value = r
     importText.value = ''
     ElMessage.success(`Đã nhập ${r.imported} tài khoản – bấm "Đăng nhập tất cả" để vào bằng cookie`)
+  } finally {
+    busy.value = ''
+  }
+}
+
+async function openAll() {
+  busy.value = 'openAll'
+  try {
+    const r = await api.post('/settings/muse/accounts/open-all')
+    status.value = r
+    ElMessageBox.alert(
+      `Đã mở ${r.opened} cửa sổ Chrome (mỗi tài khoản một cửa sổ). Trong TỪNG cửa sổ:\n` +
+      '1. Tab "Urban VPN" → "Thêm vào Chrome" → "Thêm tiện ích".\n' +
+      '2. Bấm biểu tượng Urban VPN → chọn United States → bật.\n\n' +
+      'Cài xong hết thì quay lại đây bấm "Bước 3: Đăng nhập tất cả".',
+      'Bước 2 — Cài Urban VPN cho từng tài khoản', { confirmButtonText: 'Đã hiểu' })
   } finally {
     busy.value = ''
   }
@@ -185,6 +202,12 @@ onUnmounted(() => clearInterval(timer))
       <el-table-column label="Trạng thái" width="140">
         <template #default="{ row }"><StatusBadge :status="badge(row).status" :label="badge(row).label" /></template>
       </el-table-column>
+      <el-table-column label="VPN" width="80" align="center">
+        <template #default="{ row }">
+          <StatusBadge v-if="row.hasVpn" status="ok" label="Đã cài" />
+          <StatusBadge v-else status="queued" label="Chưa" />
+        </template>
+      </el-table-column>
       <el-table-column label="Đã tạo tuần này" width="130" align="center">
         <template #default="{ row }">{{ row.used }}<span class="hint"> / {{ status?.limit || '∞' }} (còn {{ left(row) }})</span></template>
       </el-table-column>
@@ -200,22 +223,45 @@ onUnmounted(() => clearInterval(timer))
       </el-table-column>
     </el-table>
 
-    <div class="rounded-xl bg-slate-50 p-4 dark:bg-zinc-800/60">
-      <label class="field-label">Dán nhiều tài khoản (mỗi dòng một tài khoản)</label>
-      <el-input v-model="importText" type="textarea" :rows="4" :autosize="{ minRows: 4, maxRows: 10 }"
-        placeholder="email@... | https://...link đọc OTP... | hatch_sess=..." spellcheck="false" />
-      <p class="hint mt-1">
-        Định dạng mỗi dòng: <code>email | link đọc OTP | cookie</code> (cookie dạng <code>hatch_sess=…</code> bên bán gửi). Chỉ cần có cookie là đủ;
-        email và link OTP để nhận biết và tự lấy mã khi Muse đòi xác minh. Cookie chỉ lưu trên máy này, không gửi đi đâu.
-      </p>
-      <div class="mt-2 flex flex-wrap gap-2">
-        <el-button type="primary" :loading="busy === 'import'" @click="importAccounts">Nhập tài khoản</el-button>
-        <el-button :loading="busy === 'loginAll'" @click="loginAll">Đăng nhập tất cả (bằng cookie)</el-button>
+    <!-- Các bước thêm & dùng tài khoản, theo đúng thứ tự: nhập → cài VPN → đăng nhập -->
+    <div class="rounded-xl ring-1 ring-inset ring-slate-200 dark:ring-zinc-700">
+      <div class="border-b border-slate-200 px-4 py-2 text-sm font-semibold dark:border-zinc-700">Thêm tài khoản hàng loạt (3 bước)</div>
+
+      <div class="space-y-3 p-4">
+        <div>
+          <div class="mb-1 text-sm font-medium">Bước 1 — Dán tài khoản bên bán gửi</div>
+          <el-input v-model="importText" type="textarea" :autosize="{ minRows: 4, maxRows: 10 }"
+            placeholder="email@... | https://...link đọc OTP... | hatch_sess=...&#10;(mỗi dòng một tài khoản)" spellcheck="false" />
+          <p class="hint mt-1">
+            Mỗi dòng: <code>email | link đọc OTP | cookie</code> (cookie dạng <code>hatch_sess=…</code>). Chỉ cần có cookie là đủ; email và link OTP để nhận biết
+            và tự lấy mã khi Muse đòi xác minh. Cookie chỉ lưu trên máy này, không gửi đi đâu.
+          </p>
+          <el-button class="mt-2" type="primary" :loading="busy === 'import'" @click="importAccounts">Nhập tài khoản</el-button>
+        </div>
+
+        <el-divider class="!my-1" />
+
+        <div>
+          <div class="mb-1 text-sm font-medium">Bước 2 — Cài Urban VPN (IP Mỹ) cho từng tài khoản</div>
+          <p class="hint">
+            Muse chỉ tạo video khi IP là Mỹ. Bấm nút dưới để mở Chrome của mọi tài khoản; trong mỗi cửa sổ cài
+            <a :href="URBAN_VPN" target="_blank" class="text-sky-600 dark:text-sky-400">Urban VPN</a> rồi chọn United States và bật. Làm trước khi đăng nhập.
+          </p>
+          <el-button class="mt-2" :loading="busy === 'openAll'" @click="openAll">Mở Chrome tất cả để cài VPN</el-button>
+        </div>
+
+        <el-divider class="!my-1" />
+
+        <div>
+          <div class="mb-1 text-sm font-medium">Bước 3 — Đăng nhập (chèn cookie, không cần mật khẩu)</div>
+          <p class="hint">Sau khi cài VPN xong, bấm nút này để app tự đăng nhập mọi tài khoản bằng cookie đã dán.</p>
+          <el-button class="mt-2" type="success" :loading="busy === 'loginAll'" @click="loginAll">Đăng nhập tất cả (bằng cookie)</el-button>
+        </div>
       </div>
     </div>
 
     <div class="flex flex-wrap gap-2">
-      <el-button :loading="busy === 'add'" @click="add">+ Thêm tài khoản (đăng nhập tay)</el-button>
+      <el-button :loading="busy === 'add'" @click="add">+ Thêm 1 tài khoản (đăng nhập tay)</el-button>
       <el-button :loading="loading" @click="load(true, false)">Kiểm tra đăng nhập</el-button>
     </div>
 

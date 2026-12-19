@@ -86,6 +86,15 @@ public class SettingsController {
         return m;
     }
 
+    /** Muse: mở Chrome của mọi tài khoản để cài Urban VPN (bước làm trước khi đăng nhập). */
+    @PostMapping("/muse/accounts/open-all")
+    public java.util.Map<String, Object> museOpenAll() throws Exception {
+        int n = muse.openAllForVpn();
+        java.util.Map<String, Object> m = muse.status(false);
+        m.put("opened", n);
+        return m;
+    }
+
     /** Muse: đăng nhập tài khoản bằng cookie đã lưu (chèn vào hồ sơ Chrome riêng, mở muse.ai, kiểm tra ô nhắn tin). */
     @PostMapping("/muse/accounts/{id}/login")
     public java.util.Map<String, Object> museLogin(@org.springframework.web.bind.annotation.PathVariable String id) throws Exception {
