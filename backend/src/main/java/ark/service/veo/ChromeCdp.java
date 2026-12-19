@@ -43,7 +43,18 @@ public final class ChromeCdp implements AutoCloseable {
     }
 
     public boolean alive() {
-        if (process == null) return getJson("/json/version") != null; // Chrome gắn vào (không do app mở)
+        if (process == null) { // Chrome gắn vào (không do app mở): thử vài lần, tránh báo "chết" nhầm khi Chrome bận → mở lại thừa
+            for (int i = 0; i < 3; i++) {
+                if (getJson("/json/version") != null) return true;
+                try {
+                    Thread.sleep(300);
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                    break;
+                }
+            }
+            return false;
+        }
         return process.isAlive();
     }
 

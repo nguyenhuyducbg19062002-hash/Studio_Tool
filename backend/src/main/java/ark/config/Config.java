@@ -166,12 +166,12 @@ public class Config {
         return "-".equals(c) ? "" : c.toUpperCase();
     }
 
-    /** Số clip chạy cùng lúc trên MỖI tài khoản Muse (mỗi clip một đoạn chat phụ trong một tab). */
+    /** Số clip chạy cùng lúc trên MỖI tài khoản Muse (mặc định 1 cho ổn định: nhiều tab 1 hồ sơ Chrome dễ xung đột). */
     public int museMaxParallel() {
         try {
-            return Math.max(1, Math.min(10, Integer.parseInt(props.getProperty("muse_max_parallel", "3").trim())));
+            return Math.max(1, Math.min(10, Integer.parseInt(props.getProperty("muse_max_parallel", "1").trim())));
         } catch (NumberFormatException e) {
-            return 3;
+            return 1;
         }
     }
     public void setMuseMaxParallel(int v) { set("muse_max_parallel", String.valueOf(Math.max(1, Math.min(10, v)))); }
