@@ -117,6 +117,11 @@ public class ScriptProject {
         return "BOYESIR".equals(provider);
     }
 
+    /** Muse (muse.ai) bằng tài khoản Muse của người dùng – app điều khiển Chrome riêng. */
+    public boolean isMuse() {
+        return "MUSE".equals(provider);
+    }
+
     /** Model boyesir.com (vd nd-seedance-2.0-720p). null = model mặc định. */
     @Column(length = 120)
     private String boyesirModel;
@@ -131,7 +136,7 @@ public class ScriptProject {
 
     /** Nguồn gửi ảnh thẳng từ máy (không cần Virtual Portrait / không bị chặn mặt người kiểu BytePlus). */
     public boolean sendsRawImages() {
-        return isBotsd() || isApi888() || isBoyesir() || isVeo(); // Veo: engine tự tải file ảnh lên Google Flow
+        return isBotsd() || isApi888() || isBoyesir() || isMuse() || isVeo(); // Veo: engine tự tải file ảnh lên Google Flow
     }
 
     /**

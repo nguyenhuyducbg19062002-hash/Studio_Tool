@@ -133,6 +133,22 @@ public class Config {
     public String botsdToken() { return props.getProperty("botsd_token", "").trim(); }
     public void setBotsdToken(String v) { set("botsd_token", v); }
 
+    // ---- Muse (muse.ai) – tạo video bằng tài khoản Muse của người dùng, app điều khiển Chrome riêng (không có API) ----
+
+    /** Proxy host:port cho Chrome Muse (vd VPN Mỹ chạy trên máy); trống = mạng thường. */
+    public String museProxy() { return props.getProperty("muse_proxy", "").trim(); }
+    public void setMuseProxy(String v) { set("muse_proxy", v); }
+
+    /** Số clip Muse chạy cùng lúc (mỗi clip một đoạn chat phụ trong một tab). */
+    public int museMaxParallel() {
+        try {
+            return Math.max(1, Math.min(10, Integer.parseInt(props.getProperty("muse_max_parallel", "3").trim())));
+        } catch (NumberFormatException e) {
+            return 3;
+        }
+    }
+    public void setMuseMaxParallel(int v) { set("muse_max_parallel", String.valueOf(Math.max(1, Math.min(10, v)))); }
+
     // ---- 888API (888api.xin) – nguồn tạo video thứ ba, xác thực bằng API key "sk-…" ----
 
     public String api888BaseUrl() {

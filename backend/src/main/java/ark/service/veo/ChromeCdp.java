@@ -43,7 +43,25 @@ public final class ChromeCdp implements AutoCloseable {
     }
 
     public boolean alive() {
+        if (process == null) return getJson("/json/version") != null; // Chrome gắn vào (không do app mở)
         return process.isAlive();
+    }
+
+    /**
+     * Gắn vào Chrome đang chạy với hồ sơ này (đã mở cổng DevTools, ghi trong DevToolsActivePort) – vd Chrome người dùng
+     * đang dùng để đăng nhập / cài extension. null nếu không có Chrome nào như vậy.
+     */
+    public static ChromeCdp attach(Path profileDir) {
+        try {
+            Path portFile = profileDir.resolve("DevToolsActivePort");
+            if (!Files.isRegularFile(portFile)) return null;
+            String first = Files.readString(portFile).trim().split("\\R")[0].trim();
+            if (!first.matches("\\d+")) return null;
+            ChromeCdp c = new ChromeCdp(null, Integer.parseInt(first));
+            return c.getJson("/json/version") != null ? c : null;
+        } catch (IOException e) {
+            return null;
+        }
     }
 
     /** chrome.exe trên máy (Chrome, không có thì Edge); null nếu không có. */
@@ -130,6 +148,7 @@ public final class ChromeCdp implements AutoCloseable {
             for (Object t : l) {
                 if (!"page".equals(Json.str(t, "type")) || Json.str(t, "webSocketDebuggerUrl") == null) continue;
                 Map<String, Object> m = new LinkedHashMap<>();
+                m.put("id", Json.str(t, "id"));
                 m.put("url", String.valueOf(Json.str(t, "url")));
                 m.put("ws", Json.str(t, "webSocketDebuggerUrl"));
                 out.add(m);
@@ -158,6 +177,14 @@ public final class ChromeCdp implements AutoCloseable {
     /** Đóng Chrome êm (Browser.close), không được thì tắt tiến trình. */
     @Override
     public void close() {
+        if (process == null) { // Chrome gắn vào: chỉ đóng êm qua DevTools
+            try (Session s = browser()) {
+                s.send("Browser.close", Map.of());
+            } catch (Exception ignored) {
+                // đã tắt
+            }
+            return;
+        }
         if (!process.isAlive()) return;
         if (port > 0) {
             try (Session s = browser()) {
@@ -222,6 +249,11 @@ public final class ChromeCdp implements AutoCloseable {
 
         /** Gửi lệnh DevTools và chờ kết quả (tối đa 10 giây). */
         public Object send(String method, Map<String, Object> params) throws Exception {
+            return send(method, params, 10);
+        }
+
+        /** Gửi lệnh DevTools và chờ kết quả tối đa {@code seconds} giây. */
+        public Object send(String method, Map<String, Object> params, int seconds) throws Exception {
             int id = ids.incrementAndGet();
             CompletableFuture<Object> f = new CompletableFuture<>();
             pending.put(id, f);
@@ -230,12 +262,22 @@ public final class ChromeCdp implements AutoCloseable {
             m.put("method", method);
             m.put("params", params);
             ws.sendText(Json.write(m), true).get(5, TimeUnit.SECONDS);
-            return f.get(10, TimeUnit.SECONDS);
+            return f.get(seconds, TimeUnit.SECONDS);
         }
 
         /** Chạy JS trên trang, trả về giá trị (returnByValue). */
         public Object eval(String js) throws Exception {
             Object r = send("Runtime.evaluate", Map.of("expression", js, "returnByValue", true, "awaitPromise", true));
+            return Json.path(r, "result", "value");
+        }
+
+        /** Chạy JS trên trang (chờ tối đa {@code seconds} giây); lỗi JS ném IOException thay vì trả null. */
+        public Object evalStrict(String js, int seconds) throws Exception {
+            Object r = send("Runtime.evaluate", Map.of("expression", js, "returnByValue", true, "awaitPromise", true), seconds);
+            if (Json.path(r, "exceptionDetails") != null) {
+                String msg = Json.str(r, "exceptionDetails", "exception", "description");
+                throw new IOException("JS: " + (msg != null ? msg : Json.str(r, "exceptionDetails", "text")));
+            }
             return Json.path(r, "result", "value");
         }
 

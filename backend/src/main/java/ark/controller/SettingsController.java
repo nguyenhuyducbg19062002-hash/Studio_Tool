@@ -23,6 +23,8 @@ public class SettingsController {
     private final ark.service.BotsdService botsd;
     private final ark.service.Api888Service api888;
     private final ark.service.BoyesirService boyesir;
+    private final ark.service.MuseService muse;
+    private final ark.config.Config config;
 
     @GetMapping
     public SettingsDto get() {
@@ -37,6 +39,32 @@ public class SettingsController {
     @PostMapping("/connection-test")
     public ConnectionTestDto test() {
         return settingsService.testConnection();
+    }
+
+    /** Muse: trạng thái Chrome / đăng nhập, proxy, số clip chạy cùng lúc. */
+    @GetMapping("/muse/status")
+    public java.util.Map<String, Object> museStatus() throws Exception {
+        return muse.status();
+    }
+
+    /** Muse: lưu {proxy, maxParallel}. Đổi proxy thì tắt Chrome Muse để lần sau mở lại qua proxy mới. */
+    @PutMapping("/muse")
+    public java.util.Map<String, Object> museSave(@RequestBody java.util.Map<String, Object> body) throws Exception {
+        if (body.containsKey("proxy")) {
+            String proxy = String.valueOf(body.get("proxy") == null ? "" : body.get("proxy")).trim().replaceFirst("^https?://", "");
+            if (!proxy.isEmpty() && !proxy.matches("[A-Za-z0-9_.-]+:[0-9]{2,5}")) throw new IllegalArgumentException("Proxy phải dạng host:cổng, vd 127.0.0.1:8080");
+            if (!proxy.equals(config.museProxy())) muse.closeBrowser();
+            config.setMuseProxy(proxy);
+        }
+        if (body.get("maxParallel") instanceof Number n) config.setMuseMaxParallel(n.intValue());
+        config.save();
+        return muse.status();
+    }
+
+    /** Muse: mở Chrome Muse để người dùng đăng nhập muse.ai. */
+    @PostMapping("/muse/open")
+    public java.util.Map<String, Object> museOpen() throws Exception {
+        return muse.openForLogin();
     }
 
     /** Đăng nhập BOTSD {username, password} (để trống = dùng tài khoản đã lưu); trả về số dư + bảng giá. */

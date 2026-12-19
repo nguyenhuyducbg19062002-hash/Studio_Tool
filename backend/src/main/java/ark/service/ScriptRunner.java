@@ -67,6 +67,7 @@ public class ScriptRunner {
     private final AssetLibraryService assetLibrary;
     private final ScriptBlockAnalyzer blockAnalyzer;
     private final BotsdService botsd;
+    private final MuseService muse;
     private final Api888Service api888;
     private final BoyesirService boyesir;
     private final ark.service.veo.VeoClipRunner veoRunner;
@@ -80,6 +81,8 @@ public class ScriptRunner {
 
     /** taskId của clip chạy qua BOTSD có tiền tố này (phân biệt với task BytePlus). */
     static final String BOTSD_PREFIX = "botsd:";
+    /** taskId của clip chạy qua Muse (muse.ai): "muse:" + đường dẫn đoạn chat. */
+    static final String MUSE_PREFIX = "muse:";
     /** Gửi task BOTSD lần lượt: lỗi mạng lúc gửi thì so lịch sử trước/sau để biết task đã được nhận chưa (tránh trừ Point 2 lần). */
     private final Object botsdCreateLock = new Object();
 
@@ -413,6 +416,10 @@ public class ScriptRunner {
                 runBotsd(clip, project, say);
                 return;
             }
+            if (clip.getTaskId() != null ? clip.getTaskId().startsWith(MUSE_PREFIX) : project.isMuse()) {
+                runMuse(clip, project, say);
+                return;
+            }
             if (clip.getTaskId() != null ? clip.getTaskId().startsWith(BOYESIR_PREFIX) : project.isBoyesir()) {
                 runBoyesir(clip, project, say);
                 return;
@@ -563,6 +570,7 @@ public class ScriptRunner {
             case "BOTSD" -> "BOTSD";
             case "API888" -> "888API";
             case "BOYESIR" -> "boyesir";
+            case "MUSE" -> "Muse";
             default -> "BytePlus";
         };
         log.info("Clip {} chuyển Veo → Seedance ({}): {}", c.getCode(), src, why);
@@ -649,6 +657,53 @@ public class ScriptRunner {
             c.setError(null);
             c.setFinishedAt(Instant.now());
         });
+    }
+
+    // ---------- Muse (muse.ai, điều khiển Chrome) ----------
+
+    private void runMuse(ScriptClip clip, ScriptProject project, Consumer<String> say) throws Exception {
+        Long clipId = clip.getId();
+        String thread = clip.getTaskId() != null && clip.getTaskId().length() > MUSE_PREFIX.length()
+                ? clip.getTaskId().substring(MUSE_PREFIX.length()) : null;
+        List<Path> images = thread == null ? refImages(clip, project, 30, "Muse") : List.of();
+        int seconds = Math.max(4, Math.min(30, clip.getDuration()));
+        if (thread == null) markSent(clipId, "Muse · muse.ai");
+        Path target = freeTarget(project, clip.getCode(), "mp4");
+        MuseService.Result r;
+        try {
+            r = muse.generate(clip.getPrompt(), images, seconds, project.getRatio(), thread, target, say,
+                    url -> updateClip(clipId, c -> c.setTaskId(MUSE_PREFIX + url)), () -> cancelRequested.contains(clipId));
+        } catch (InterruptedException e) {
+            if (!cancelRequested.contains(clipId)) throw e;
+            finish(clipId, ScriptClip.Status.CANCELLED, e.getMessage(), true);
+            return;
+        }
+        GeneratedFile f = fileLibrary.recordFor(project.getId(), new SavedOutput(target, null), "muse-web", clip.getPrompt(),
+                MUSE_PREFIX + r.threadUrl());
+        updateClip(clipId, c -> {
+            c.setStatus(ScriptClip.Status.SUCCEEDED);
+            c.setFileId(f.getId());
+            c.setError(null);
+            c.setFinishedAt(Instant.now());
+        });
+    }
+
+    /** Ảnh tham chiếu của clip theo đúng thứ tự mã, là file trên máy (jpg / png / webp ≤30MB). */
+    private List<Path> refImages(ScriptClip clip, ScriptProject project, int max, String source) throws IOException {
+        List<String> codes = clip.refList();
+        if (codes.size() > max) throw new IllegalArgumentException(source + " nhận tối đa " + max + " ảnh, clip có " + codes.size() + " ảnh");
+        Map<String, ScriptReference> refs = references.findByProjectIdOrderByKindAscCodeAsc(project.getId()).stream()
+                .collect(Collectors.toMap(ScriptReference::getCode, r -> r, (a, b) -> a));
+        List<Path> out = new ArrayList<>();
+        for (String code : codes) {
+            ScriptReference r = refs.get(code);
+            if (r == null || r.getFileId() == null) throw new IllegalArgumentException("Chưa gán ảnh cho mã " + code);
+            Path path = fileLibrary.pathOf(fileLibrary.get(r.getFileId()));
+            if (!Files.isRegularFile(path)) throw new IllegalArgumentException("Ảnh của mã " + code + " không còn trên máy – " + source + " cần file ảnh");
+            if (Files.size(path) > MAX_IMAGE_BYTES) throw new IllegalArgumentException("Ảnh " + path.getFileName() + " của mã " + code + " > 30 MB");
+            out.add(path);
+        }
+        return out;
     }
 
     /** Payload /api/web/create (chưa có clientToken): ảnh tham chiếu theo đúng thứ tự clip, base64 không tiền tố data:. */

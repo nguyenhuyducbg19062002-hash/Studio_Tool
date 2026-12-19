@@ -293,6 +293,10 @@ public class ScriptService {
         } else if (p.isBoyesir()) {
             if (!boyesir.configured()) throw new IllegalStateException("Chưa nhập API key boyesir – vào Cài đặt › boyesir trước khi chạy");
             checkBoyesir(p);
+        } else if (p.isMuse()) {
+            if (!"16:9".equals(p.getRatio()) && !"9:16".equals(p.getRatio()) && !"1:1".equals(p.getRatio())) {
+                throw new IllegalArgumentException("Muse chỉ nên dùng tỉ lệ 16:9, 9:16 hoặc 1:1");
+            }
         } else if (p.isApi888()) {
             String why = api888.notReady();
             if (why != null) throw new IllegalStateException(why);

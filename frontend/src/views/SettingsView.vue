@@ -6,6 +6,7 @@ import PageHeader from '../components/PageHeader.vue'
 import AsyncState from '../components/AsyncState.vue'
 import StatusBadge from '../components/StatusBadge.vue'
 import BotsdCard from '../components/BotsdCard.vue'
+import MuseCard from '../components/MuseCard.vue'
 import Api888Card from '../components/Api888Card.vue'
 import BoyesirCard from '../components/BoyesirCard.vue'
 
@@ -122,6 +123,8 @@ onActivated(load)
         </section>
 
         <BotsdCard :settings="store.settings" @changed="load" />
+
+        <MuseCard />
 
         <Api888Card :settings="store.settings" @changed="load" />
 

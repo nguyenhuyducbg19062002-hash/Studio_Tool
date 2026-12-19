@@ -174,7 +174,7 @@ watch(() => settings.boyesirModel, (id) => {
   const m = boyesirModels.value.find((x) => x.id === id)
   if (m && m.family !== boyesirFamily.value) boyesirFamily.value = m.family
 })
-const providerRaw = computed(() => settings.provider === 'BOTSD' || settings.provider === 'API888' || settings.provider === 'BOYESIR')
+const providerRaw = computed(() => settings.provider === 'BOTSD' || settings.provider === 'API888' || settings.provider === 'BOYESIR' || settings.provider === 'MUSE')
 
 // ---------- tính năng theo nguồn video (theo tài liệu từng API) ----------
 /** Có API key BytePlus: cần cho tạo ảnh AI (Seedream), AI viết prompt, phân tích chặn – dù chọn nguồn video nào. */
@@ -202,18 +202,18 @@ const imageMaker = computed(() => {
 })
 /** Model viết prompt ảnh (đã lưu) – luôn là model ngôn ngữ của BytePlus. */
 const promptWriterName = computed(() => models.text.find((m) => m.id === project.value?.promptModel)?.name || project.value?.promptModel || '')
-const PROVIDER_LABEL = { BYTEPLUS: 'BytePlus', BOTSD: 'BOTSD', API888: '888API', BOYESIR: 'boyesir' }
+const PROVIDER_LABEL = { BYTEPLUS: 'BytePlus', BOTSD: 'BOTSD', API888: '888API', BOYESIR: 'boyesir', MUSE: 'Muse' }
 /** Nguồn · model theo cấu hình đã lưu của dự án (cùng dạng với clip.sentVia của backend) – để tô vàng clip gửi bằng model khác. */
 const currentVia = computed(() => {
   const p = project.value
   if (!p) return ''
   if (p.engine === 'VEO') return `Veo · ${p.veoModel}`
   const prv = p.provider || 'BYTEPLUS'
-  const model = { API888: p.api888Model, BOTSD: p.botsdModel, BOYESIR: p.boyesirModel }[prv] ?? p.model
+  const model = { API888: p.api888Model, BOTSD: p.botsdModel, BOYESIR: p.boyesirModel, MUSE: 'muse.ai' }[prv] ?? p.model
   return `${PROVIDER_LABEL[prv]} · ${model}`
 })
 /** Nơi task của clip đã được gửi (theo tiền tố mã task). */
-const taskSource = (t) => (!t ? null : t.startsWith('veo:') ? 'Veo' : t.startsWith('botsd:') ? 'BOTSD' : t.startsWith('888:') ? '888API' : t.startsWith('boyesir:') ? 'boyesir' : 'BytePlus')
+const taskSource = (t) => (!t ? null : t.startsWith('veo:') ? 'Veo' : t.startsWith('botsd:') ? 'BOTSD' : t.startsWith('888:') ? '888API' : t.startsWith('boyesir:') ? 'boyesir' : t.startsWith('muse:') ? 'Muse' : 'BytePlus')
 
 /** Model ảnh Banana trên Google Flow (dự án Veo). */
 const { list: FLOW_IMAGE_MODELS } = useFlowImageModels()
@@ -227,6 +227,7 @@ const ratioOptions = computed(() => {
   if (settings.provider === 'BOTSD') return settings.botsdModel === 'muse' ? ['16:9', '9:16'] : ALL_RATIOS
   if (settings.provider === 'API888') return api888Model.value?.ratios || ALL_RATIOS
   if (settings.provider === 'BOYESIR') return ALL_RATIOS
+  if (settings.provider === 'MUSE') return ['16:9', '9:16', '1:1']
   return [...ALL_RATIOS, 'adaptive']
 })
 watch(ratioOptions, (opts) => {
@@ -242,6 +243,7 @@ const durationRule = computed(() => {
     if (s.length > 6) return `Thời lượng: ${botsdModelName(settings.botsdModel)} nhận ${s[0]}–${s[s.length - 1]}s theo từng giây – clip ngắn hơn gửi ${s[0]}s, dài hơn bị cắt về ${s[s.length - 1]}s.`
     return `Thời lượng: BOTSD chỉ nhận ${s.join(' / ')}s – clip lẻ làm tròn lên mức gần nhất (vd 12s → 15s), clip dài hơn ${s[s.length - 1]}s bị cắt về ${s[s.length - 1]}s.`
   }
+  if (settings.provider === 'MUSE') return 'Thời lượng: app ghi số giây của clip (4–30s) vào lời dặn Muse; Muse thường làm đúng, đôi khi lệch 1–2s.'
   if (settings.provider === 'BOYESIR') {
     const m = boyesirModel.value
     if (!m) return 'Thời lượng: model tự nhập – app giữ trong 4–15s.'
@@ -276,6 +278,7 @@ function specOf(provider, id) {
     return { label: 'BOTSD · ' + botsdModelName(id), maxImages: BOTSD_MAX_IMAGES[id] || 30, durations: BOTSD_SECONDS[id] || [5, 10, 15],
       promptMax: id === 'sd25' || id === 'sd25hd' ? 15000 : 20000 }
   }
+  if (provider === 'MUSE') return { label: 'Muse · muse.ai', maxImages: 30, durations: null, min: 4, max: 30, promptMax: 30000 }
   if (provider === 'BOYESIR') {
     const m = boyesirModels.value.find((x) => x.id === id)
     if (!m && !boyesirModels.value.length) return { label: 'boyesir · ' + id, maxImages: null, durations: null, min: null, max: null, promptMax: null }
@@ -293,7 +296,7 @@ function specOf(provider, id) {
     max: m?.maxDuration ?? null, promptMax: null }
 }
 const modelIdOf = (o) => (o.engine === 'VEO' ? o.veoModel || 'veo_3_lite'
-  : o.provider === 'BOTSD' ? o.botsdModel : o.provider === 'API888' ? o.api888Model : o.provider === 'BOYESIR' ? o.boyesirModel : o.model)
+  : o.provider === 'BOTSD' ? o.botsdModel : o.provider === 'API888' ? o.api888Model : o.provider === 'BOYESIR' ? o.boyesirModel : o.provider === 'MUSE' ? 'muse.ai' : o.model)
 /** Nguồn để đối chiếu giới hạn clip: Veo nếu dự án chạy Veo, không thì nguồn Seedance. */
 const sourceOf = (o) => (o.engine === 'VEO' ? 'VEO' : o.provider || 'BYTEPLUS')
 const draftSpec = computed(() => specOf(sourceOf(settings), modelIdOf(settings)))
@@ -394,6 +397,9 @@ async function loadBalance(p) {
     } else if (p === 'API888' && appSettings.settings?.api888KeySet) {
       const s = await api.get('/settings/api888/status', { silent: true })
       balance.value = `Số dư 888API: ${s.balance ?? '?'} ${s.currency || ''}`
+    } else if (p === 'MUSE') {
+      const s = await api.get('/settings/muse/status', { silent: true })
+      balance.value = s.loggedIn === true ? 'Muse: đã đăng nhập (Chrome Muse đang mở)' : s.loggedIn === false ? '⚠ Muse: chưa đăng nhập – Cài đặt › Muse' : 'Muse: Chrome Muse chưa mở – app tự mở khi chạy (đăng nhập trước ở Cài đặt › Muse)'
     } else if (p === 'BOYESIR' && appSettings.settings?.boyesirKeySet) {
       const s = await api.get('/settings/boyesir/status', { silent: true })
       balance.value = s.balance != null ? `Hạn mức key boyesir: ${s.balance}` : 'Key boyesir dùng được'
@@ -1271,7 +1277,7 @@ function downloadZip(what) {
               <template #title>
                 <span class="text-sm font-medium">Cấu hình chạy</span>
                 <VeoProjectSummary :project="project" />
-                <span class="hint ml-3"><template v-if="project.engine === 'VEO'"></template><template v-else-if="project.provider === 'BOTSD'"><b class="text-emerald-600 dark:text-emerald-400">BOTSD</b> · {{ botsdModelName(project.botsdModel) }} · {{ project.botsdResolution }} · </template><template v-else-if="project.provider === 'API888'"><b class="text-amber-600 dark:text-amber-400">888API</b> · {{ project.api888Model }} · </template><template v-else-if="project.provider === 'BOYESIR'"><b class="text-sky-600 dark:text-sky-400">boyesir</b> · {{ project.boyesirModel }}<template v-if="project.boyesirResolution"> · {{ project.boyesirResolution }}</template> · </template><template v-else>BytePlus · {{ settingsModel?.name || project.model }} · {{ project.resolution }} · </template>{{ project.ratio }} · song song {{ project.maxParallel }} · thử lại {{ project.maxAttempts }} lần</span>
+                <span class="hint ml-3"><template v-if="project.engine === 'VEO'"></template><template v-else-if="project.provider === 'BOTSD'"><b class="text-emerald-600 dark:text-emerald-400">BOTSD</b> · {{ botsdModelName(project.botsdModel) }} · {{ project.botsdResolution }} · </template><template v-else-if="project.provider === 'API888'"><b class="text-amber-600 dark:text-amber-400">888API</b> · {{ project.api888Model }} · </template><template v-else-if="project.provider === 'MUSE'"><b class="text-fuchsia-600 dark:text-fuchsia-400">Muse</b> · muse.ai (Chrome) · </template><template v-else-if="project.provider === 'BOYESIR'"><b class="text-sky-600 dark:text-sky-400">boyesir</b> · {{ project.boyesirModel }}<template v-if="project.boyesirResolution"> · {{ project.boyesirResolution }}</template> · </template><template v-else>BytePlus · {{ settingsModel?.name || project.model }} · {{ project.resolution }} · </template>{{ project.ratio }} · song song {{ project.maxParallel }} · thử lại {{ project.maxAttempts }} lần</span>
               </template>
               <VeoRunConfig :settings="settings" />
               <!-- Veo + dự phòng: phần Seedance dự phòng thu gọn -->
@@ -1281,7 +1287,7 @@ function downloadZip(what) {
                 <span>
                   <b>Seedance dự phòng</b> (chạy các clip Veo không làm được):
                   {{ PROVIDER_LABEL[settings.provider] }} ·
-                  {{ settings.provider === 'BOTSD' ? botsdModelName(settings.botsdModel) : settings.provider === 'API888' ? settings.api888Model : settings.provider === 'BOYESIR' ? settings.boyesirModel : settingsModel?.name || settings.model }}
+                  {{ settings.provider === 'BOTSD' ? botsdModelName(settings.botsdModel) : settings.provider === 'API888' ? settings.api888Model : settings.provider === 'BOYESIR' ? settings.boyesirModel : settings.provider === 'MUSE' ? 'muse.ai' : settingsModel?.name || settings.model }}
                 </span>
                 <span class="text-xs text-slate-500">{{ fallbackOpen ? 'Thu gọn ▴' : 'Sửa ▾' }}</span>
               </button>
@@ -1294,6 +1300,7 @@ function downloadZip(what) {
                     <el-radio-button value="BOTSD">BOTSD</el-radio-button>
                     <el-radio-button value="API888">888API</el-radio-button>
                     <el-radio-button value="BOYESIR">boyesir</el-radio-button>
+                    <el-radio-button value="MUSE">Muse</el-radio-button>
                   </el-radio-group>
                 </div>
                 <template v-if="settings.provider === 'BOYESIR'">
@@ -1806,6 +1813,7 @@ function downloadZip(what) {
                 Thư viện ảnh <b>riêng của dự án này</b>: “Tự ghép theo tên file” và lúc nhập Excel chỉ tìm ảnh của dự án này; chọn ảnh dự án khác trong Thư viện thì app chép thành ảnh riêng.
                 <template v-if="isVeoProject"> · Veo: ảnh gửi thẳng từ máy lên Google Flow (app tự tải lên đúng tài khoản nhận clip), không cần Virtual Portrait.</template>
                 <template v-else-if="prov === 'BOTSD'"> · BOTSD: ảnh gửi thẳng từ máy (jpg / png / webp ≤30MB), không cần Virtual Portrait<template v-if="project.botsdModel === 'muse'">; Muse AI chỉ nhận 1 ảnh</template>.</template>
+                <template v-else-if="prov === 'MUSE'"> · Muse: ảnh gửi thẳng từ máy vào đoạn chat Muse (jpg / png / webp ≤30MB), không cần Virtual Portrait.</template>
                 <template v-else-if="prov === 'API888'"> · 888API: {{ api888HostNote }}<template v-if="project.api888Model?.endsWith('-face')"> Model -face chỉ nhận PNG / JPEG ≤10MB.</template></template>
                 <template v-else-if="prov === 'BOYESIR'"> · boyesir: ảnh trên máy được app tải lên kho tạm của boyesir (giữ 12 giờ), không cần Virtual Portrait<template v-if="!appSettings.settings?.boyesirKeySet"> – ⚠ chưa nhập API key (Cài đặt › boyesir)</template>.</template>
               </p>
