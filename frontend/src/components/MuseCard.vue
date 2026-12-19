@@ -82,6 +82,17 @@ async function importAccounts() {
   }
 }
 
+async function connectAll() {
+  busy.value = 'connectAll'
+  try {
+    const r = await api.post('/settings/muse/accounts/connect-vpn-all', {}, { timeout: 600000 })
+    status.value = r
+    ElMessage.success(`Đã bật VPN (US): ${r.connectedOk}/${r.connectedTotal} tài khoản`)
+  } finally {
+    busy.value = ''
+  }
+}
+
 async function openAll() {
   busy.value = 'openAll'
   try {
@@ -136,6 +147,10 @@ async function act(a, what) {
       } else {
         ElMessage.warning(r.vpnHint || 'Chưa cài được VPN')
       }
+    } else if (what === 'connectvpn') {
+      const r = await api.post(`/settings/muse/accounts/${a.id}/connect-vpn`, {}, { timeout: 120000 })
+      status.value = r
+      ElMessage[r.connected ? 'success' : 'warning'](r.connected ? `${a.name}: đã bật VPN (US)` : `${a.name}: chưa nối được US – thử lại hoặc đổi server Urban VPN`)
     } else if (what === 'login') {
       const r = await api.post(`/settings/muse/accounts/${a.id}/login`)
       status.value = r
@@ -214,9 +229,12 @@ onUnmounted(() => clearInterval(timer))
       <el-table-column label="Trạng thái" width="140">
         <template #default="{ row }"><StatusBadge :status="badge(row).status" :label="badge(row).label" /></template>
       </el-table-column>
-      <el-table-column label="VPN" width="120" align="center">
+      <el-table-column label="VPN" width="170" align="center">
         <template #default="{ row }">
-          <StatusBadge v-if="row.hasVpn" status="ok" label="Đã cài" />
+          <template v-if="row.hasVpn">
+            <StatusBadge status="ok" label="Đã cài" />
+            <el-button size="small" text type="success" :loading="busy === 'connectvpn' + row.id" @click="act(row, 'connectvpn')">Bật US</el-button>
+          </template>
           <el-button v-else size="small" text type="primary" :loading="busy === 'installvpn' + row.id" @click="act(row, 'installvpn')">Cài VPN</el-button>
         </template>
       </el-table-column>
@@ -256,13 +274,16 @@ onUnmounted(() => clearInterval(timer))
         <el-divider class="!my-1" />
 
         <div>
-          <div class="mb-1 text-sm font-medium">Bước 2 — Urban VPN (IP Mỹ)</div>
+          <div class="mb-1 text-sm font-medium">Bước 2 — Urban VPN (IP Mỹ) · app tự cài & tự bật</div>
           <p class="hint">
-            Muse chỉ tạo video khi IP là Mỹ. <b>Chỉ cần cài Urban VPN cho 1 tài khoản</b> (bấm "Mở Chrome" ở tài khoản đó, cài
-            <a :href="URBAN_VPN" target="_blank" class="text-sky-600 dark:text-sky-400">Urban VPN</a>, chọn United States). Các tài khoản mới app <b>tự chép Urban VPN</b> từ tài khoản đó khi đăng nhập
-            (cột VPN có nút "Cài VPN" để chép ngay). Riêng việc <b>bấm nút VPN để nối US</b> thì mỗi hồ sơ phải tự bấm một lần (Urban VPN miễn phí không tự nối được).
+            Muse chỉ tạo video khi IP là Mỹ. <b>Chỉ cần cài Urban VPN cho 1 tài khoản một lần</b> (bấm "Mở Chrome", cài
+            <a :href="URBAN_VPN" target="_blank" class="text-sky-600 dark:text-sky-400">Urban VPN</a>, chọn United States). Các tài khoản khác app <b>tự chép Urban VPN</b> (nút "Cài VPN" ở cột VPN) và
+            <b>tự bật nối US</b> (nút "Bật US", hoặc nút dưới cho tất cả). Lúc tạo video app cũng tự bật nếu chưa có IP Mỹ.
           </p>
-          <el-button class="mt-2" :loading="busy === 'openAll'" @click="openAll">Mở Chrome tất cả (để cài / nối VPN)</el-button>
+          <div class="mt-2 flex flex-wrap gap-2">
+            <el-button :loading="busy === 'connectAll'" @click="connectAll">Bật VPN (US) tất cả</el-button>
+            <el-button :loading="busy === 'openAll'" @click="openAll">Mở Chrome tất cả (cài tay nếu cần)</el-button>
+          </div>
         </div>
 
         <el-divider class="!my-1" />

@@ -246,6 +246,70 @@ public class MuseService {
         }
     }
 
+    /** Trang popup của Urban VPN (có nút nối). */
+    private static final String VPN_POPUP = "chrome-extension://" + VPN_EXT + "/popup/index.html";
+
+    /** Quốc gia IP hiện tại của hồ sơ (qua extension) đọc từ một session bất kỳ của hồ sơ đó. */
+    private static boolean egressIs(ChromeCdp.Session s, String want) {
+        try {
+            Object c = s.evalStrict("fetch('https://ipinfo.io/json', {cache: 'no-store'}).then(r => r.json()).then(j => j.country || '').catch(() => '')", 20);
+            return want.equalsIgnoreCase(String.valueOf(c));
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
+    /**
+     * Bật Urban VPN (nối US) cho tài khoản: mở popup extension, bấm nút nối, chờ IP đúng nước (mặc định US).
+     *
+     * @return true nếu IP đã là nước cần (US)
+     */
+    public boolean connectVpn(String acct) throws Exception {
+        String want = config.museCountry();
+        if (want.isEmpty()) want = "US";
+        if (!hasVpnExtension(acct)) return false;
+        browser(acct);
+        String tab = null;
+        try {
+            tab = openTab(acct, VPN_POPUP);
+            try (ChromeCdp.Session s = page(acct, tab)) {
+                keepActive(s);
+                if (egressIs(s, want)) return true; // đã nối sẵn
+                waitEval(s, "document.querySelector('.play-button')", 20_000);
+                for (int k = 0; k < 4; k++) {
+                    String st = String.valueOf(s.eval("(document.querySelector('.connection-state__status-text') || {}).textContent"));
+                    if (st == null || st.isBlank() || st.equalsIgnoreCase("Not connected")) {
+                        s.eval("document.querySelector('.play-button') && document.querySelector('.play-button').click()");
+                    }
+                    long end = System.currentTimeMillis() + 15_000L;
+                    while (System.currentTimeMillis() < end) {
+                        if (egressIs(s, want)) return true;
+                        Thread.sleep(2500);
+                    }
+                }
+                return egressIs(s, want);
+            }
+        } finally {
+            closeTarget(acct, tab);
+        }
+    }
+
+    /** Bật VPN cho mọi tài khoản đã có extension; trả [số nối được, tổng thử]. */
+    public int[] connectVpnAll(Consumer<String> say) throws Exception {
+        int ok = 0, total = 0;
+        for (MuseAccounts.Account a : accounts.all()) {
+            if (!a.enabled || !hasVpnExtension(a.id)) continue;
+            total++;
+            say.accept("Đang bật VPN cho " + a.name + "…");
+            try {
+                if (connectVpn(a.id)) ok++;
+            } catch (Exception e) {
+                log.warn("Bật VPN {} lỗi: {}", a.id, e.toString());
+            }
+        }
+        return new int[] {ok, total};
+    }
+
     /** Mở Chrome của mọi tài khoản bật để người dùng cài Urban VPN; trả số cửa sổ đã mở. */
     public int openAllForVpn() throws Exception {
         int n = 0;
@@ -694,7 +758,7 @@ public class MuseService {
                         throw new NotLoggedIn(label);
                     }
                     if (threadUrl == null) {
-                        requireCountry(s, label, say, cancelled);
+                        requireCountry(acct, s, label, say, cancelled);
                         if (small == null) small = images.isEmpty() ? List.of() : shrink(images, say);
                         if (!small.isEmpty()) attach(s, small, say);
                         say.accept("Đang gửi prompt lên " + label + (regionTries > 0 ? " (lần " + (regionTries + 1) + ")" : "") + "…");
@@ -791,18 +855,28 @@ public class MuseService {
         }
     }
 
-    /** Trước khi gửi: Chrome Muse phải ra IP đúng nước (mặc định US). Sai nước thì chờ người dùng bật lại VPN tối đa 5 phút. */
-    private void requireCountry(ChromeCdp.Session s, String label, Consumer<String> say, BooleanSupplier cancelled) throws Exception {
+    /** Trước khi gửi: Chrome Muse phải ra IP đúng nước (mặc định US). Sai nước thì tự bật Urban VPN; không được thì chờ người dùng. */
+    private void requireCountry(String acct, ChromeCdp.Session s, String label, Consumer<String> say, BooleanSupplier cancelled) throws Exception {
         String want = config.museCountry();
         if (want.isEmpty()) return;
+        boolean tried = false;
         long end = System.currentTimeMillis() + 5 * 60_000L;
         while (true) {
             String c = exitCountry(s);
             if (c == null || want.equalsIgnoreCase(c)) return; // không đọc được IP thì cứ gửi (Muse sẽ tự báo nếu bị chặn)
+            if (!tried && hasVpnExtension(acct)) { // tự bật VPN một lần
+                tried = true;
+                say.accept("Đang tự bật Urban VPN (US) cho " + label + "…");
+                try {
+                    if (connectVpn(acct)) continue;
+                } catch (Exception e) {
+                    log.debug("connectVpn {}: {}", acct, e.toString());
+                }
+            }
             if (System.currentTimeMillis() > end) {
                 throw new IOException("Chrome của " + label + " đang ra IP " + c + " (cần " + want + ") – bật Urban VPN chọn United States rồi chạy lại");
             }
-            say.accept("⚠ Chrome của " + label + " đang ra IP " + c + ", cần " + want + " – bật lại Urban VPN (United States); app chờ…");
+            say.accept("⚠ Chrome của " + label + " đang ra IP " + c + ", cần " + want + " – bật Urban VPN (United States); app chờ…");
             sleepUnlessCancelled(15_000, cancelled);
         }
     }

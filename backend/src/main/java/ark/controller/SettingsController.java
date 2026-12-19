@@ -141,6 +141,25 @@ public class SettingsController {
         return m;
     }
 
+    /** Muse: bật Urban VPN (nối US) cho một tài khoản. */
+    @PostMapping("/muse/accounts/{id}/connect-vpn")
+    public java.util.Map<String, Object> museConnectVpn(@org.springframework.web.bind.annotation.PathVariable String id) throws Exception {
+        boolean ok = muse.connectVpn(id);
+        java.util.Map<String, Object> m = muse.status(false);
+        m.put("connected", ok);
+        return m;
+    }
+
+    /** Muse: bật Urban VPN cho tất cả tài khoản đã cài. */
+    @PostMapping("/muse/accounts/connect-vpn-all")
+    public java.util.Map<String, Object> museConnectVpnAll() throws Exception {
+        int[] r = muse.connectVpnAll(msg -> {});
+        java.util.Map<String, Object> m = muse.status(false);
+        m.put("connectedOk", r[0]);
+        m.put("connectedTotal", r[1]);
+        return m;
+    }
+
     /** Muse: đặt lại lượt đã dùng / bỏ khoá hết lượt. */
     @PostMapping("/muse/accounts/{id}/reset")
     public java.util.Map<String, Object> museReset(@org.springframework.web.bind.annotation.PathVariable String id) {
