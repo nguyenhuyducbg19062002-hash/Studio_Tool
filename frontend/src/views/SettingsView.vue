@@ -6,7 +6,6 @@ import PageHeader from '../components/PageHeader.vue'
 import AsyncState from '../components/AsyncState.vue'
 import StatusBadge from '../components/StatusBadge.vue'
 import BotsdCard from '../components/BotsdCard.vue'
-import MuseCard from '../components/MuseCard.vue'
 import Api888Card from '../components/Api888Card.vue'
 import BoyesirCard from '../components/BoyesirCard.vue'
 
@@ -124,7 +123,13 @@ onActivated(load)
 
         <BotsdCard :settings="store.settings" @changed="load" />
 
-        <MuseCard />
+        <section class="card flex items-center justify-between gap-3 p-6">
+          <div>
+            <h2 class="font-semibold">Muse (muse.ai)</h2>
+            <p class="hint">Quản lý nhiều tài khoản Muse, cài VPN và đăng nhập đã chuyển sang trang riêng <b>Tài nguyên › Muse</b> cho dễ dùng.</p>
+          </div>
+          <router-link to="/muse"><el-button type="primary" plain>Mở trang Muse</el-button></router-link>
+        </section>
 
         <Api888Card :settings="store.settings" @changed="load" />
 

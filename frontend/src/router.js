@@ -6,6 +6,7 @@ export const routes = [
   { path: '/video', component: () => import('./views/VideoView.vue'), meta: { title: 'Tạo video', icon: 'VideoCamera', group: 'Sáng tạo' } },
   { path: '/script', component: () => import('./views/ScriptView.vue'), meta: { title: 'Kịch bản hàng loạt', icon: 'Film', group: 'Sáng tạo' } },
   { path: '/veo', component: () => import('./views/VeoView.vue'), meta: { title: 'Veo (Google Flow)', icon: 'VideoPlay', group: 'Tài nguyên' } },
+  { path: '/muse', component: () => import('./views/MuseView.vue'), meta: { title: 'Muse (muse.ai)', icon: 'VideoCamera', group: 'Tài nguyên' } },
   { path: '/assets', component: () => import('./views/AssetsView.vue'), meta: { title: 'Virtual Portrait', icon: 'User', group: 'Tài nguyên' } },
   { path: '/library', component: () => import('./views/LibraryView.vue'), meta: { title: 'Thư viện', icon: 'Files', group: 'Tài nguyên' } },
   { path: '/tasks', component: () => import('./views/TasksView.vue'), meta: { title: 'Task video', icon: 'List', group: 'Theo dõi' } },
