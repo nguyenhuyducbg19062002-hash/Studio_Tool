@@ -57,6 +57,7 @@ class MuseAccountsTest {
     void quotaMessageIsRecognised() {
         String re = MuseService.QUOTA_RE;
         Pattern p = Pattern.compile(re.substring(1, re.lastIndexOf('/')), Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE);
+        assertTrue(p.matcher("You’ve reached your weekly video generation limit. Upgrade now to create more videos.").find());
         assertTrue(p.matcher("You've reached your video generation limit for today.").find());
         assertTrue(p.matcher("Bạn đã hết lượt tạo video hôm nay.").find());
         assertTrue(p.matcher("Tài khoản đã đạt giới hạn tạo video").find());

@@ -315,8 +315,8 @@ public class MuseService {
                     return r;
                 }
             } catch (QuotaReached e) {
-                accounts.markExhausted(acct, config.museCooldownMs(), "Muse báo hết lượt");
-                say.accept(label + " hết lượt tạo video – chuyển sang tài khoản khác…");
+                accounts.markExhausted(acct, config.museCooldownMs(), "Hết lượt: Muse báo hết lượt tạo video của tuần");
+                say.accept(label + " hết lượt tạo video của tuần – nghỉ tài khoản này, chuyển sang tài khoản khác…");
                 skip.add(acct);
                 release(acct);
                 acct = null;
@@ -359,10 +359,13 @@ public class MuseService {
     }
 
     /** Muse báo hết lượt / đạt giới hạn tạo video (đọc trong khung đoạn chat). */
+    // Câu thật của Muse (19/12/2026): "You've reached your weekly video generation limit. Upgrade now to create more videos."
     static final String QUOTA_RE = "/(reached|hit|used up|exceeded|run out of)[^.]{0,50}(limit|quota|allowance|generations|videos)"
+            + "|upgrade (now )?to create more videos"
             + "|(video|generation|daily) (limit|quota)[^.]{0,30}(reached|hit|exceeded|used)|no (more )?(video )?generations left"
             + "|hết lượt|đạt (tới )?giới hạn|vượt (quá )?giới hạn|hết hạn mức|hết số lượt|giới hạn (tạo|số) video/i";
-    private static final String QUOTA_JS = "(() => { const t = (document.querySelector('[role=log]') || document.body).innerText.slice(-2500);"
+    /** Hết lượt là của cả tài khoản và có thể hiện thành banner ngoài khung chat → đọc cả trang. */
+    private static final String QUOTA_JS = "(() => { const t = document.body.innerText;"
             + " return " + QUOTA_RE + ".test(t) })()";
 
     /** Số lần gửi lại khi Muse chặn theo khu vực. */

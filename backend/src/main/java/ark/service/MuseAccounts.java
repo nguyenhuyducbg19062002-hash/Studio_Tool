@@ -19,14 +19,21 @@ import lombok.extern.slf4j.Slf4j;
 /**
  * Danh sách tài khoản Muse + lượt đã dùng, lưu ở ~/.studio-tool/muse-accounts.json.
  *
- * <p>Mỗi tài khoản một hồ sơ Chrome riêng (đăng nhập + extension VPN riêng). Mỗi tài khoản Muse chỉ tạo được một số video
- * (mặc định 10) → app đếm video đã tạo trong ngày; Muse báo hết lượt thì khoá tài khoản tới khi hết thời gian chờ.
+ * <p>Mỗi tài khoản một hồ sơ Chrome riêng (đăng nhập + extension VPN riêng). Muse giới hạn video THEO TUẦN (10 video, báo
+ * "You've reached your weekly video generation limit") → app đếm video trong 7 ngày kể từ video đầu của đợt; Muse báo hết
+ * lượt thì khoá tài khoản tới khi hết thời gian chờ (mặc định 7 ngày).
  * Tài khoản "1" dùng hồ sơ cũ ~/.studio-tool/muse-chrome (giữ đăng nhập của bản trước).
  */
 @Slf4j
 @Component
 public class MuseAccounts {
-    /** Một tài khoản Muse. used = video đã tạo trong ngày {@code day}; exhaustedUntil = Muse báo hết lượt, khoá tới lúc này. */
+    /** Đợt đếm lượt của Muse: 7 ngày. */
+    public static final long WINDOW_MS = 7L * 24 * 3_600_000L;
+
+    /**
+     * Một tài khoản Muse. used = video đã tạo trong đợt bắt đầu lúc {@code since} (7 ngày); exhaustedUntil = hết lượt,
+     * khoá tới lúc này. {@code day} giữ cho file của bản cũ (không dùng nữa).
+     */
     public static final class Account {
         public String id;
         public String name;
@@ -35,6 +42,7 @@ public class MuseAccounts {
         public String day;
         public long exhaustedUntil;
         public String note;
+        public long since;
     }
 
     private final Path file;
@@ -102,6 +110,7 @@ public class MuseAccounts {
         Account a = get(id);
         if (a == null) return;
         a.used = 0;
+        a.since = 0;
         a.exhaustedUntil = 0;
         a.note = null;
         a.day = today();
@@ -112,10 +121,11 @@ public class MuseAccounts {
     public synchronized void countVideo(String id, int limit, long cooldownMs) {
         Account a = get(id);
         if (a == null) return;
+        if (a.used == 0 || a.since == 0) a.since = System.currentTimeMillis();
         a.used++;
         if (limit > 0 && a.used >= limit && a.exhaustedUntil < System.currentTimeMillis()) {
             a.exhaustedUntil = System.currentTimeMillis() + cooldownMs;
-            a.note = "Đã tạo đủ " + limit + " video";
+            a.note = "Hết lượt: đã tạo đủ " + limit + " video trong tuần";
         }
         save();
     }
@@ -146,14 +156,25 @@ public class MuseAccounts {
         return LocalDate.now().toString();
     }
 
-    /** Sang ngày mới: đếm lại từ 0 (khoá hết lượt vẫn giữ tới exhaustedUntil). */
+    /** Hết đợt 7 ngày (và không còn bị khoá) → đếm lại từ 0. */
     private void rollDay() {
-        String t = today();
+        long now = System.currentTimeMillis();
         boolean changed = false;
         for (Account a : list) {
-            if (!t.equals(a.day)) {
-                a.day = t;
+            if (a.used > 0 && a.since > 0 && now - a.since >= WINDOW_MS && a.exhaustedUntil <= now) {
                 a.used = 0;
+                a.since = 0;
+                changed = true;
+            }
+            if (a.used > 0 && a.since == 0) { // file bản cũ (đếm theo ngày) → bắt đầu đợt từ bây giờ
+                a.since = now;
+                changed = true;
+            }
+            if (a.exhaustedUntil > 0 && a.exhaustedUntil <= now && a.note != null && a.note.startsWith("Hết lượt")) {
+                a.used = 0; // hết khoá → đợt mới
+                a.since = 0;
+                a.exhaustedUntil = 0;
+                a.note = null;
                 changed = true;
             }
         }
@@ -175,6 +196,7 @@ public class MuseAccounts {
                         a.day = Json.str(x, "day");
                         a.exhaustedUntil = Json.path(x, "exhaustedUntil") instanceof Number n ? n.longValue() : 0;
                         a.note = Json.str(x, "note");
+                        a.since = Json.path(x, "since") instanceof Number n ? n.longValue() : 0;
                         list.add(a);
                     }
                 }
@@ -204,6 +226,7 @@ public class MuseAccounts {
                 m.put("day", a.day);
                 m.put("exhaustedUntil", a.exhaustedUntil);
                 m.put("note", a.note);
+                m.put("since", a.since);
                 out.add(m);
             }
             Files.createDirectories(file.getParent());

@@ -403,7 +403,7 @@ async function loadBalance(p) {
       const ok = acc.filter((a) => !a.exhaustedUntil)
       const left = s.limit ? ok.reduce((n, a) => n + Math.max(0, s.limit - a.used), 0) : null
       balance.value = !acc.length ? '⚠ Muse: chưa có tài khoản – Cài đặt › Muse'
-        : `Muse: ${ok.length}/${acc.length} tài khoản còn lượt` + (left != null ? ` · còn khoảng ${left} video hôm nay` : '')
+        : `Muse: ${ok.length}/${acc.length} tài khoản còn lượt` + (left != null ? ` · còn khoảng ${left} video tuần này` : '')
     } else if (p === 'BOYESIR' && appSettings.settings?.boyesirKeySet) {
       const s = await api.get('/settings/boyesir/status', { silent: true })
       balance.value = s.balance != null ? `Hạn mức key boyesir: ${s.balance}` : 'Key boyesir dùng được'

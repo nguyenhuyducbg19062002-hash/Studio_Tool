@@ -139,7 +139,7 @@ public class Config {
     public String museProxy() { return props.getProperty("muse_proxy", "").trim(); }
     public void setMuseProxy(String v) { set("muse_proxy", v); }
 
-    /** Số video mỗi tài khoản Muse tạo được trước khi hết lượt (0 = không giới hạn). */
+    /** Số video mỗi tài khoản Muse tạo được mỗi tuần trước khi hết lượt (0 = không giới hạn). */
     public int museVideoLimit() {
         try {
             return Math.max(0, Integer.parseInt(props.getProperty("muse_video_limit", "10").trim()));
@@ -149,12 +149,12 @@ public class Config {
     }
     public void setMuseVideoLimit(int v) { set("muse_video_limit", String.valueOf(Math.max(0, v))); }
 
-    /** Tài khoản Muse hết lượt thì chờ bao nhiêu giờ mới dùng lại. */
+    /** Tài khoản Muse hết lượt thì chờ bao nhiêu giờ mới dùng lại (Muse giới hạn theo tuần → mặc định 168 giờ = 7 ngày). */
     public int museCooldownHours() {
         try {
-            return Math.max(1, Integer.parseInt(props.getProperty("muse_cooldown_hours", "24").trim()));
+            return Math.max(1, Integer.parseInt(props.getProperty("muse_cooldown_hours", "168").trim()));
         } catch (NumberFormatException e) {
-            return 24;
+            return 168;
         }
     }
     public void setMuseCooldownHours(int v) { set("muse_cooldown_hours", String.valueOf(Math.max(1, v))); }

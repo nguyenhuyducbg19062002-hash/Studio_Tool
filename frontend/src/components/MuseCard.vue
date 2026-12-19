@@ -10,7 +10,7 @@ import StatusBadge from './StatusBadge.vue'
  * app tự gửi prompt + ảnh cho từng clip. Mỗi tài khoản chỉ tạo được ~10 video → app đếm lượt, hết lượt tự chuyển tài khoản khác.
  */
 const status = ref(null)
-const form = reactive({ proxy: '', maxParallel: 3, limit: 10, cooldownHours: 24 })
+const form = reactive({ proxy: '', maxParallel: 3, limit: 10, cooldownHours: 168 })
 const loading = ref(false)
 const saving = ref(false)
 const busy = ref('')
@@ -24,7 +24,7 @@ async function load(check = false, silent = true) {
       form.proxy = status.value.proxy || ''
       form.maxParallel = status.value.maxParallel || 3
       form.limit = status.value.limit ?? 10
-      form.cooldownHours = status.value.cooldownHours || 24
+      form.cooldownHours = status.value.cooldownHours || 168
     }
   } catch {
     // giữ trạng thái cũ
@@ -120,7 +120,8 @@ onUnmounted(() => clearInterval(timer))
         <h2 class="font-semibold">Muse (muse.ai)</h2>
         <p class="hint">
           Tạo video bằng các tài khoản Muse của bạn (dùng lượt Muse, không tốn Point). Mỗi tài khoản một Chrome riêng: đăng nhập + bật
-          Urban VPN (Mỹ) một lần. Mỗi tài khoản chỉ tạo được khoảng {{ status?.limit || 10 }} video – hết lượt app tự chuyển sang tài khoản khác;
+          Urban VPN (Mỹ) một lần. Mỗi tài khoản chỉ tạo được {{ status?.limit || 10 }} video mỗi tuần – Muse báo "reached your weekly video
+          generation limit" thì app nghỉ tài khoản đó 7 ngày và tự chuyển sang tài khoản khác;
           hết ở mọi tài khoản thì dự án tạm dừng. Chọn nguồn "Muse" trong Kịch bản hàng loạt › Cấu hình chạy.
         </p>
       </div>
@@ -137,7 +138,7 @@ onUnmounted(() => clearInterval(timer))
       <el-table-column label="Trạng thái" width="140">
         <template #default="{ row }"><StatusBadge :status="badge(row).status" :label="badge(row).label" /></template>
       </el-table-column>
-      <el-table-column label="Đã tạo hôm nay" width="120" align="center">
+      <el-table-column label="Đã tạo tuần này" width="130" align="center">
         <template #default="{ row }">{{ row.used }}<span class="hint"> / {{ status?.limit || '∞' }} (còn {{ left(row) }})</span></template>
       </el-table-column>
       <el-table-column label="" min-width="280">
@@ -158,12 +159,12 @@ onUnmounted(() => clearInterval(timer))
 
     <div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
       <div>
-        <label class="field-label">Video mỗi tài khoản</label>
+        <label class="field-label">Video mỗi tài khoản / tuần</label>
         <el-input-number v-model="form.limit" :min="0" :max="1000" />
         <p class="hint mt-1">Đủ số này app nghỉ tài khoản đó (0 = không giới hạn). Muse báo hết lượt sớm hơn thì app cũng tự nghỉ.</p>
       </div>
       <div>
-        <label class="field-label">Hết lượt thì chờ (giờ)</label>
+        <label class="field-label">Hết lượt thì nghỉ (giờ, 168 = 7 ngày)</label>
         <el-input-number v-model="form.cooldownHours" :min="1" :max="720" />
         <p class="hint mt-1">Sau thời gian này app thử lại tài khoản. Muse cho lượt mới sớm hơn thì bấm "Đặt lại lượt".</p>
       </div>
