@@ -248,39 +248,83 @@ public class MuseService {
             tab = openTab(acct, HOME);
             try (ChromeCdp.Session s = page(acct, tab)) {
                 keepActive(s);
-                if (waitEval(s, "!!document.querySelector('textarea')", 8_000)) return true; // đã đăng nhập sẵn
-                if (!waitEval(s, "!!document.querySelector('input')", 40_000)) throw new IOException("Trang đăng nhập Muse không hiện ô email");
-                // 1) nhập email rồi Continue
-                s.eval("(() => { const i = document.querySelector('input[aria-label=\"Mobile number or email\"]') || document.querySelector('input[type=text]'); if (i) i.focus(); })()");
-                type(s, email);
-                Thread.sleep(600);
-                clickByText(s, "continue");
-                // 2) chờ ô nhập mã
-                String codeSel = "document.querySelector('input[aria-label=\"6-digit security code\"]') || [...document.querySelectorAll('input')].find(x => x.type !== 'checkbox' && x !== document.querySelector('input[aria-label=\"Mobile number or email\"]'))";
-                if (!waitEval(s, "!!(" + codeSel + ")", 40_000)) throw new IOException("Muse không chuyển sang bước nhập mã – email có thể sai hoặc bị chặn");
-                // 3) đọc mã OTP mới từ hộp thư
-                java.util.Set<String> before = inboxIds(inbox);
-                String code = null;
-                long end = System.currentTimeMillis() + 150_000L;
-                while (System.currentTimeMillis() < end) {
-                    code = newOtp(inbox, before);
-                    if (code != null) break;
-                    Thread.sleep(3000);
+                IOException last = null;
+                for (int attempt = 1; attempt <= 3; attempt++) { // Muse hay báo "login session expired" → tải lại rồi làm lại
+                    if (attempt > 1) {
+                        s.send("Page.navigate", Map.of("url", HOME), 30);
+                        Thread.sleep(3000);
+                    }
+                    try {
+                        if (otpAttempt(s, email, inbox)) {
+                            reloadMuseTabs(acct, tab);
+                            return true;
+                        }
+                        return false;
+                    } catch (SessionExpired e) {
+                        last = e;
+                        log.info("Muse OTP {} lần {}: {} – tải lại trang", acct, attempt, e.getMessage());
+                    }
                 }
-                if (code == null) throw new IOException("Không nhận được mã OTP sau 150s (xem hộp thư " + inbox + ")");
-                // 4) nhập mã + nhớ thiết bị + Next
-                s.eval("(" + codeSel + ").focus()");
-                type(s, code);
-                Thread.sleep(400);
-                s.eval("document.querySelector('input[type=checkbox]') && document.querySelector('input[type=checkbox]').click()");
-                clickByText(s, "next");
-                boolean ok = waitComposer(s, 45_000) != null;
-                if (ok) reloadMuseTabs(acct, tab);
-                return ok;
+                throw last != null ? last : new IOException("Đăng nhập OTP không xong");
             }
         } finally {
             closeTarget(acct, tab);
         }
+    }
+
+    /** muse.ai báo phiên đăng nhập hết hạn, phải tải lại trang. */
+    private static final class SessionExpired extends IOException {
+        SessionExpired() {
+            super("Muse: phiên đăng nhập hết hạn");
+        }
+    }
+
+    /** Trang đăng nhập Muse báo hết phiên ("Your login session expired. Refresh the page…"). */
+    private static final String EXPIRED_JS = "/login session (has )?expired|session (has )?expired|refresh the page to try again"
+            + "|phiên (đăng nhập )?(đã )?hết hạn|tải lại trang/i.test((document.querySelector('[role=log]') || document.body).innerText.slice(-2500))";
+
+    /** Một lượt đăng nhập OTP; ném {@link SessionExpired} nếu Muse đòi tải lại. */
+    private boolean otpAttempt(ChromeCdp.Session s, String email, String inbox) throws Exception {
+        if (waitEval(s, "!!document.querySelector('textarea')", 8_000)) return true; // đã đăng nhập sẵn
+        if (Boolean.TRUE.equals(s.eval(EXPIRED_JS))) throw new SessionExpired();
+        if (!waitEval(s, "!!document.querySelector('input')", 40_000)) throw new IOException("Trang đăng nhập Muse không hiện ô email");
+        // 1) nhập email rồi Continue
+        s.eval("(() => { const i = document.querySelector('input[aria-label=\"Mobile number or email\"]') || document.querySelector('input[type=text]'); if (i) i.focus(); })()");
+        type(s, email);
+        Thread.sleep(600);
+        clickByText(s, "continue");
+        // 2) chờ ô nhập mã (hoặc báo hết phiên)
+        String codeSel = "document.querySelector('input[aria-label=\"6-digit security code\"]') || [...document.querySelectorAll('input')].find(x => x.type !== 'checkbox' && x !== document.querySelector('input[aria-label=\"Mobile number or email\"]'))";
+        long codeEnd = System.currentTimeMillis() + 40_000L;
+        while (!Boolean.TRUE.equals(s.eval("!!(" + codeSel + ")"))) {
+            if (Boolean.TRUE.equals(s.eval(EXPIRED_JS))) throw new SessionExpired();
+            if (System.currentTimeMillis() > codeEnd) throw new IOException("Muse không chuyển sang bước nhập mã – email có thể sai hoặc bị chặn");
+            Thread.sleep(800);
+        }
+        // 3) đọc mã OTP mới từ hộp thư
+        java.util.Set<String> before = inboxIds(inbox);
+        String code = null;
+        long end = System.currentTimeMillis() + 150_000L;
+        while (System.currentTimeMillis() < end) {
+            code = newOtp(inbox, before);
+            if (code != null) break;
+            if (Boolean.TRUE.equals(s.eval(EXPIRED_JS))) throw new SessionExpired();
+            Thread.sleep(3000);
+        }
+        if (code == null) throw new IOException("Không nhận được mã OTP sau 150s (xem hộp thư " + inbox + ")");
+        // 4) nhập mã + nhớ thiết bị + Next
+        s.eval("(" + codeSel + ").focus()");
+        type(s, code);
+        Thread.sleep(400);
+        s.eval("document.querySelector('input[type=checkbox]') && document.querySelector('input[type=checkbox]').click()");
+        clickByText(s, "next");
+        long okEnd = System.currentTimeMillis() + 45_000L;
+        while (System.currentTimeMillis() < okEnd) {
+            if (Boolean.TRUE.equals(s.eval("!!document.querySelector('textarea')"))) return true;
+            if (Boolean.TRUE.equals(s.eval(EXPIRED_JS))) throw new SessionExpired();
+            Thread.sleep(1000);
+        }
+        return false;
     }
 
     /** Gõ chữ bằng phím thật (khung đăng nhập nhận value qua sự kiện bàn phím). */
@@ -915,6 +959,8 @@ public class MuseService {
                 names = s.eval(VIDEO_NAMES);
                 if (seen.isEmpty() && Boolean.TRUE.equals(s.eval(REGION_BLOCKED_JS))) throw new RegionBlocked();
                 if (seen.isEmpty() && Boolean.TRUE.equals(s.eval(QUOTA_JS))) throw new QuotaReached();
+                if (seen.isEmpty() && Boolean.TRUE.equals(s.eval(EXPIRED_JS))) throw new IOException(
+                        "Muse báo phiên đăng nhập hết hạn khi tạo video – đăng nhập lại tài khoản này (cookie mới hoặc đăng nhập OTP) rồi chạy lại. Đoạn chat: " + threadUrl);
                 if (now - start > 60_000 && now - start < 5 * 60_000 && Boolean.TRUE.equals(s.eval(UNDELIVERED))) {
                     throw new IOException("Muse báo tin nhắn chưa gửi tới máy chủ (Delivery not confirmed) – kiểm tra VPN / mạng của Chrome Muse rồi chạy lại clip");
                 }
