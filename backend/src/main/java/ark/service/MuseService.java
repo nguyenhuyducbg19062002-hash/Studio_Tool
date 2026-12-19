@@ -123,10 +123,29 @@ public class MuseService {
                 s.send("Network.enable", Map.of());
                 for (Map<String, Object> ck : cookies) s.send("Network.setCookie", ck);
                 s.send("Page.navigate", Map.of("url", HOME), 30);
-                return waitComposer(s, 45_000) != null;
+                boolean ok = waitComposer(s, 45_000) != null;
+                if (ok) reloadMuseTabs(acct, tab); // các tab muse.ai mở từ trước (lúc chưa có cookie) → tải lại cho hiện đăng nhập
+                return ok;
             }
         } finally {
             closeTarget(acct, tab);
+        }
+    }
+
+    /** Tải lại các tab muse.ai khác của hồ sơ (trừ tab {@code except}) để chúng nhận cookie vừa chèn. */
+    private void reloadMuseTabs(String acct, String except) {
+        try {
+            for (Map<String, Object> p : browser(acct).pages()) {
+                if (except != null && except.equals(p.get("id"))) continue;
+                if (!String.valueOf(p.get("url")).startsWith(HOME)) continue;
+                try (ChromeCdp.Session s = ChromeCdp.Session.connect(String.valueOf(p.get("ws")))) {
+                    s.send("Page.navigate", Map.of("url", HOME), 15);
+                } catch (Exception ignored) {
+                    // tab đang bận
+                }
+            }
+        } catch (Exception e) {
+            log.debug("reloadMuseTabs: {}", e.toString());
         }
     }
 
