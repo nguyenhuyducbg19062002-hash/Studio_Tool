@@ -98,8 +98,10 @@ async function openAll() {
   }
 }
 
+const canLogin = (a) => a.hasCookie || (a.email && a.otpUrl)
+
 async function loginAll() {
-  const rows = (status.value?.accounts || []).filter((a) => a.hasCookie && a.enabled && !a.exhaustedUntil)
+  const rows = (status.value?.accounts || []).filter((a) => canLogin(a) && a.enabled && !a.exhaustedUntil)
   if (!rows.length) {
     ElMessage.info('Không có tài khoản nào có cookie để đăng nhập')
     return
@@ -164,6 +166,7 @@ function badge(a) {
   if (a.loggedIn === true || a.cookieApplied) return { status: 'ok', label: 'Sẵn sàng' }
   if (a.loggedIn === false || a.note === 'Chưa đăng nhập') return { status: 'failed', label: 'Chưa đăng nhập' }
   if (a.hasCookie) return { status: 'queued', label: 'Có cookie – cần đăng nhập' }
+  if (a.email && a.otpUrl) return { status: 'queued', label: 'Email+OTP – cần đăng nhập' }
   return { status: 'queued', label: a.chromeOpen ? 'Chrome đang mở' : 'Chrome chưa mở' }
 }
 
@@ -213,7 +216,9 @@ onUnmounted(() => clearInterval(timer))
       </el-table-column>
       <el-table-column label="" min-width="320">
         <template #default="{ row }">
-          <el-button v-if="row.hasCookie" size="small" type="primary" :loading="busy === 'login' + row.id" @click="act(row, 'login')">Đăng nhập (cookie)</el-button>
+          <el-button v-if="row.hasCookie || (row.email && row.otpUrl)" size="small" type="primary" :loading="busy === 'login' + row.id" @click="act(row, 'login')">
+            {{ row.hasCookie ? 'Đăng nhập (cookie)' : 'Đăng nhập (OTP)' }}
+          </el-button>
           <el-button size="small" plain :loading="busy === 'open' + row.id" @click="act(row, 'open')">Mở Chrome</el-button>
           <el-button size="small" :loading="busy === 'reset' + row.id" @click="act(row, 'reset')">Đặt lại lượt</el-button>
           <el-button size="small" text @click="act(row, 'toggle')">{{ row.enabled ? 'Tắt' : 'Bật' }}</el-button>
@@ -231,10 +236,10 @@ onUnmounted(() => clearInterval(timer))
         <div>
           <div class="mb-1 text-sm font-medium">Bước 1 — Dán tài khoản bên bán gửi</div>
           <el-input v-model="importText" type="textarea" :autosize="{ minRows: 4, maxRows: 10 }"
-            placeholder="email@... | https://...link đọc OTP... | hatch_sess=...&#10;(mỗi dòng một tài khoản)" spellcheck="false" />
+            placeholder="Kiểu 1 (có cookie): email | link đọc OTP | hatch_sess=...&#10;Kiểu 2 (email + OTP): email | https://...link đọc OTP...&#10;(mỗi dòng một tài khoản)" spellcheck="false" />
           <p class="hint mt-1">
-            Mỗi dòng: <code>email | link đọc OTP | cookie</code> (cookie dạng <code>hatch_sess=…</code>). Chỉ cần có cookie là đủ; email và link OTP để nhận biết
-            và tự lấy mã khi Muse đòi xác minh. Cookie chỉ lưu trên máy này, không gửi đi đâu.
+            Nhận cả 2 kiểu bên bán gửi: <b>có cookie</b> (<code>email | link OTP | hatch_sess=…</code>) đăng nhập ngay bằng cookie; hoặc
+            <b>email + link OTP</b> (<code>email | https://…?email=…</code>) app tự nhập email, đọc mã từ link rồi đăng nhập. Chỉ lưu trên máy này.
           </p>
           <el-button class="mt-2" type="primary" :loading="busy === 'import'" @click="importAccounts">Nhập tài khoản</el-button>
         </div>

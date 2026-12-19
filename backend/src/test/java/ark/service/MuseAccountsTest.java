@@ -58,14 +58,35 @@ class MuseAccountsTest {
         String text = "alice@mail.test | https://otp.example/read?email=alice | hatch_sess=TOKEN_A\n"
                 + "  \n"
                 + "bob@mail.test|hatch_sess=TOKEN_B\n"
-                + "carol@mail.test | https://otp.example/read?email=carol\n"; // thiếu cookie → bỏ
+                + "carol@mail.test | https://otp.example/read?email=carol\n" // email+OTP, không cookie → tài khoản OTP
+                + "https://otp.example/read?email=nobody\n"; // chỉ link, không email/cookie → bỏ
         var rows = MuseAccounts.parse(text);
-        assertEquals(2, rows.size());
+        assertEquals(3, rows.size());
         assertEquals("alice@mail.test", rows.get(0).email());
         assertEquals("https://otp.example/read?email=alice", rows.get(0).otpUrl());
         assertEquals("hatch_sess=TOKEN_A", rows.get(0).cookie());
         assertEquals("bob@mail.test", rows.get(1).email());
         assertEquals("hatch_sess=TOKEN_B", rows.get(1).cookie());
+        assertEquals("carol@mail.test", rows.get(2).email());
+        assertEquals(null, rows.get(2).cookie());
+    }
+
+    @Test
+    void parsesEmailOtpLineWithoutCookie() {
+        var rows = MuseAccounts.parse("herop17094d7@tuan89.site | https://tuan89.site/?email=herop17094d7%40tuan89.site\n");
+        assertEquals(1, rows.size());
+        assertEquals("herop17094d7@tuan89.site", rows.get(0).email());
+        assertEquals("https://tuan89.site/?email=herop17094d7%40tuan89.site", rows.get(0).otpUrl());
+        assertEquals(null, rows.get(0).cookie());
+        // dòng chỉ có link, không email, không cookie → bỏ
+        assertTrue(MuseAccounts.parse("https://tuan89.site/?email=x").isEmpty());
+    }
+
+    @Test
+    void inboxApiDerivedFromOtpLink() {
+        assertEquals("https://tuan89.site/api/temp-mail/inbox?email=a%40b.site",
+                MuseService.inboxApi("https://tuan89.site/?email=a%40b.site", "a@b.site"));
+        assertEquals(null, MuseService.inboxApi(null, "a@b.site"));
     }
 
     @Test

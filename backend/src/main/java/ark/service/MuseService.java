@@ -149,6 +149,127 @@ public class MuseService {
         }
     }
 
+    /** HTTP để đọc hộp thư tạm (link OTP bên bán cấp). */
+    private static final java.net.http.HttpClient HTTP = java.net.http.HttpClient.newBuilder()
+            .connectTimeout(java.time.Duration.ofSeconds(15)).build();
+
+    /**
+     * Đăng nhập tài khoản bằng email + mã OTP (loại tài khoản chỉ có email và link hộp thư tạm). Mở muse.ai → nhập email →
+     * Muse gửi mã về hộp thư → app đọc mã từ link bên bán → nhập mã. Không mật khẩu, mã dùng một lần.
+     */
+    public boolean loginWithOtp(String acct, String email, String otpUrl) throws Exception {
+        if (email == null || email.isBlank()) throw new IllegalArgumentException("Thiếu email để đăng nhập OTP");
+        String inbox = inboxApi(otpUrl, email);
+        if (inbox == null) throw new IllegalArgumentException("Link đọc OTP không hợp lệ (cần link hộp thư tạm bên bán gửi)");
+        ChromeCdp c = browser(acct);
+        String tab = null;
+        try {
+            tab = openTab(acct, HOME);
+            try (ChromeCdp.Session s = page(acct, tab)) {
+                keepActive(s);
+                if (waitEval(s, "!!document.querySelector('textarea')", 8_000)) return true; // đã đăng nhập sẵn
+                if (!waitEval(s, "!!document.querySelector('input')", 40_000)) throw new IOException("Trang đăng nhập Muse không hiện ô email");
+                // 1) nhập email rồi Continue
+                s.eval("(() => { const i = document.querySelector('input[aria-label=\"Mobile number or email\"]') || document.querySelector('input[type=text]'); if (i) i.focus(); })()");
+                type(s, email);
+                Thread.sleep(600);
+                clickByText(s, "continue");
+                // 2) chờ ô nhập mã
+                String codeSel = "document.querySelector('input[aria-label=\"6-digit security code\"]') || [...document.querySelectorAll('input')].find(x => x.type !== 'checkbox' && x !== document.querySelector('input[aria-label=\"Mobile number or email\"]'))";
+                if (!waitEval(s, "!!(" + codeSel + ")", 40_000)) throw new IOException("Muse không chuyển sang bước nhập mã – email có thể sai hoặc bị chặn");
+                // 3) đọc mã OTP mới từ hộp thư
+                java.util.Set<String> before = inboxIds(inbox);
+                String code = null;
+                long end = System.currentTimeMillis() + 150_000L;
+                while (System.currentTimeMillis() < end) {
+                    code = newOtp(inbox, before);
+                    if (code != null) break;
+                    Thread.sleep(3000);
+                }
+                if (code == null) throw new IOException("Không nhận được mã OTP sau 150s (xem hộp thư " + inbox + ")");
+                // 4) nhập mã + nhớ thiết bị + Next
+                s.eval("(" + codeSel + ").focus()");
+                type(s, code);
+                Thread.sleep(400);
+                s.eval("document.querySelector('input[type=checkbox]') && document.querySelector('input[type=checkbox]').click()");
+                clickByText(s, "next");
+                boolean ok = waitComposer(s, 45_000) != null;
+                if (ok) reloadMuseTabs(acct, tab);
+                return ok;
+            }
+        } finally {
+            closeTarget(acct, tab);
+        }
+    }
+
+    /** Gõ chữ bằng phím thật (khung đăng nhập nhận value qua sự kiện bàn phím). */
+    private static void type(ChromeCdp.Session s, String text) throws Exception {
+        s.send("Input.insertText", Map.of("text", text));
+    }
+
+    /** Bấm nút / link có nội dung đúng {@code text} (không phân biệt hoa thường). */
+    private static void clickByText(ChromeCdp.Session s, String text) throws Exception {
+        s.eval("[...document.querySelectorAll('button,a')].find(b => b.textContent.trim().toLowerCase() === " + Json.write(text)
+                + " && b.offsetParent)?.click()");
+    }
+
+    private static boolean waitEval(ChromeCdp.Session s, String js, long ms) throws Exception {
+        long end = System.currentTimeMillis() + ms;
+        while (System.currentTimeMillis() < end) {
+            if (Boolean.TRUE.equals(s.eval("!!(" + js + ")"))) return true;
+            Thread.sleep(800);
+        }
+        return false;
+    }
+
+    /** Từ link hộp thư tạm (vd https://tuan89.site/?email=…) suy ra API đọc hộp thư cho {@code email}. */
+    static String inboxApi(String otpUrl, String email) {
+        if (otpUrl == null || otpUrl.isBlank()) return null;
+        try {
+            java.net.URI u = java.net.URI.create(otpUrl.trim());
+            String origin = u.getScheme() + "://" + u.getAuthority();
+            return origin + "/api/temp-mail/inbox?email=" + java.net.URLEncoder.encode(email, java.nio.charset.StandardCharsets.UTF_8);
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
+    private static Object fetchInbox(String inbox) throws Exception {
+        java.net.http.HttpResponse<String> r = HTTP.send(
+                java.net.http.HttpRequest.newBuilder(java.net.URI.create(inbox)).timeout(java.time.Duration.ofSeconds(20))
+                        .header("User-Agent", "Mozilla/5.0").GET().build(),
+                java.net.http.HttpResponse.BodyHandlers.ofString());
+        return Json.parse(r.body());
+    }
+
+    /** Id các mail hiện có (để bỏ qua mã cũ). */
+    private static java.util.Set<String> inboxIds(String inbox) {
+        java.util.Set<String> ids = new java.util.HashSet<>();
+        try {
+            for (Object m : Json.list(fetchInbox(inbox), "messages")) {
+                String id = Json.str(m, "id");
+                if (id != null) ids.add(id);
+            }
+        } catch (Exception ignored) {
+            // hộp thư chưa đọc được, coi như rỗng
+        }
+        return ids;
+    }
+
+    /** Mã OTP của mail MỚI (không nằm trong {@code before}); null nếu chưa có. */
+    private static String newOtp(String inbox, java.util.Set<String> before) {
+        try {
+            for (Object m : Json.list(fetchInbox(inbox), "messages")) {
+                String id = Json.str(m, "id");
+                String code = Json.str(m, "otp_code");
+                if (code != null && !code.isBlank() && (id == null || !before.contains(id))) return code.trim();
+            }
+        } catch (Exception ignored) {
+            // thử lại vòng sau
+        }
+        return null;
+    }
+
     /** Tải lại các tab muse.ai khác của hồ sơ (trừ tab {@code except}) để chúng nhận cookie vừa chèn. */
     private void reloadMuseTabs(String acct, String except) {
         try {

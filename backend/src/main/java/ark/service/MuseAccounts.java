@@ -134,7 +134,8 @@ public class MuseAccounts {
                     otp = v;
                 }
             }
-            if (cookie == null) continue; // không có cookie thì không đăng nhập được, bỏ qua
+            // nhận nếu có cookie (đăng nhập bằng cookie) HOẶC có email (đăng nhập bằng OTP qua link hộp thư)
+            if (cookie == null && (email == null || email.isBlank())) continue;
             out.add(new Parsed(email, otp, cookie));
         }
         return out;

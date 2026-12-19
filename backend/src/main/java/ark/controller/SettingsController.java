@@ -100,15 +100,17 @@ public class SettingsController {
     public java.util.Map<String, Object> museLogin(@org.springframework.web.bind.annotation.PathVariable String id) throws Exception {
         ark.service.MuseAccounts.Account a = museAccounts.get(id);
         if (a == null) throw new IllegalArgumentException("Không có tài khoản Muse " + id);
-        if (a.cookie == null || a.cookie.isBlank()) throw new IllegalArgumentException(a.name + " chưa có cookie – dán lại ở ô nhập tài khoản");
+        boolean byCookie = a.cookie != null && !a.cookie.isBlank();
+        boolean byOtp = a.email != null && !a.email.isBlank() && a.otpUrl != null && !a.otpUrl.isBlank();
+        if (!byCookie && !byOtp) throw new IllegalArgumentException(a.name + " chưa có cookie hoặc email+link OTP – dán lại ở ô nhập tài khoản");
         boolean ok;
         try {
-            ok = muse.applyCookie(id, a.cookie);
+            ok = byCookie ? muse.applyCookie(id, a.cookie) : muse.loginWithOtp(id, a.email, a.otpUrl);
         } catch (Exception e) {
-            museAccounts.setCookieApplied(id, false, "Lỗi đăng nhập cookie: " + ark.exception.GlobalExceptionHandler.describe(e));
+            museAccounts.setCookieApplied(id, false, "Lỗi đăng nhập: " + ark.exception.GlobalExceptionHandler.describe(e));
             throw e;
         }
-        museAccounts.setCookieApplied(id, ok, ok ? null : "Cookie không đăng nhập được – xin cookie mới từ bên bán");
+        museAccounts.setCookieApplied(id, ok, ok ? null : (byCookie ? "Cookie không đăng nhập được – xin cookie mới" : "Đăng nhập OTP không xong – thử lại"));
         java.util.Map<String, Object> m = muse.status(false);
         m.put("loggedIn", ok);
         return m;
