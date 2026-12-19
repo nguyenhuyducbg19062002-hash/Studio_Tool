@@ -337,7 +337,7 @@ public class MuseService {
 
     /** Trang đăng nhập Muse báo hết phiên ("Your login session expired. Refresh the page…"). */
     private static final String EXPIRED_JS = "/login session (has )?expired|session (has )?expired|refresh the page to try again"
-            + "|phiên (đăng nhập )?(đã )?hết hạn|tải lại trang/i.test((document.querySelector('[role=log]') || document.body).innerText.slice(-2500))";
+            + "|phiên (đăng nhập )?(đã )?hết hạn|tải lại trang/i.test(document.body.innerText)";
 
     /** Một lượt đăng nhập OTP; ném {@link SessionExpired} nếu Muse đòi tải lại. */
     private boolean otpAttempt(ChromeCdp.Session s, String email, String inbox) throws Exception {
