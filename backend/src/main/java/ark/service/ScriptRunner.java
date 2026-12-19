@@ -663,6 +663,7 @@ public class ScriptRunner {
 
     private void runMuse(ScriptClip clip, ScriptProject project, Consumer<String> say) throws Exception {
         Long clipId = clip.getId();
+        // taskId "muse:<tài khoản>|<url đoạn chat>" (bản cũ: "muse:<url>" = tài khoản 1)
         String thread = clip.getTaskId() != null && clip.getTaskId().length() > MUSE_PREFIX.length()
                 ? clip.getTaskId().substring(MUSE_PREFIX.length()) : null;
         List<Path> images = thread == null ? refImages(clip, project, 30, "Muse") : List.of();
@@ -672,14 +673,14 @@ public class ScriptRunner {
         MuseService.Result r;
         try {
             r = muse.generate(clip.getPrompt(), images, seconds, project.getRatio(), thread, target, say,
-                    url -> updateClip(clipId, c -> c.setTaskId(MUSE_PREFIX + url)), () -> cancelRequested.contains(clipId));
+                    tok -> updateClip(clipId, c -> c.setTaskId(MUSE_PREFIX + tok)), () -> cancelRequested.contains(clipId));
         } catch (InterruptedException e) {
             if (!cancelRequested.contains(clipId)) throw e;
             finish(clipId, ScriptClip.Status.CANCELLED, e.getMessage(), true);
             return;
         }
         GeneratedFile f = fileLibrary.recordFor(project.getId(), new SavedOutput(target, null), "muse-web", clip.getPrompt(),
-                MUSE_PREFIX + r.threadUrl());
+                MUSE_PREFIX + MuseService.token(r.account(), r.threadUrl()));
         updateClip(clipId, c -> {
             c.setStatus(ScriptClip.Status.SUCCEEDED);
             c.setFileId(f.getId());
@@ -1376,6 +1377,12 @@ public class ScriptRunner {
         }
         if (e instanceof ark.service.veo.VeoGaveUp || e instanceof ark.integration.veo.VeoException) {
             handleVeoError(clipId, project, e);
+            return;
+        }
+        if (e instanceof MuseService.Exhausted) {
+            // hết lượt ở mọi tài khoản Muse: clip quay lại hàng chờ, dự án tạm dừng tới khi thêm tài khoản / có lượt mới
+            requeue(clipId, msg);
+            pause(project, msg);
             return;
         }
         if (e instanceof Api888RefUnreadable || e instanceof Api888SubmitRejected) {

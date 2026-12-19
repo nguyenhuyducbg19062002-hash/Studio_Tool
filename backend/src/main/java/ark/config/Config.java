@@ -139,13 +139,34 @@ public class Config {
     public String museProxy() { return props.getProperty("muse_proxy", "").trim(); }
     public void setMuseProxy(String v) { set("muse_proxy", v); }
 
+    /** Số video mỗi tài khoản Muse tạo được trước khi hết lượt (0 = không giới hạn). */
+    public int museVideoLimit() {
+        try {
+            return Math.max(0, Integer.parseInt(props.getProperty("muse_video_limit", "10").trim()));
+        } catch (NumberFormatException e) {
+            return 10;
+        }
+    }
+    public void setMuseVideoLimit(int v) { set("muse_video_limit", String.valueOf(Math.max(0, v))); }
+
+    /** Tài khoản Muse hết lượt thì chờ bao nhiêu giờ mới dùng lại. */
+    public int museCooldownHours() {
+        try {
+            return Math.max(1, Integer.parseInt(props.getProperty("muse_cooldown_hours", "24").trim()));
+        } catch (NumberFormatException e) {
+            return 24;
+        }
+    }
+    public void setMuseCooldownHours(int v) { set("muse_cooldown_hours", String.valueOf(Math.max(1, v))); }
+    public long museCooldownMs() { return museCooldownHours() * 3_600_000L; }
+
     /** Nước mà IP của Chrome Muse phải ra (Muse chặn tạo video theo khu vực); mặc định US, "-" = không kiểm tra. */
     public String museCountry() {
         String c = props.getProperty("muse_country", "US").trim();
         return "-".equals(c) ? "" : c.toUpperCase();
     }
 
-    /** Số clip Muse chạy cùng lúc (mỗi clip một đoạn chat phụ trong một tab). */
+    /** Số clip chạy cùng lúc trên MỖI tài khoản Muse (mỗi clip một đoạn chat phụ trong một tab). */
     public int museMaxParallel() {
         try {
             return Math.max(1, Math.min(10, Integer.parseInt(props.getProperty("muse_max_parallel", "3").trim())));

@@ -1,54 +1,116 @@
 <script setup>
-import { ref, reactive, onMounted } from 'vue'
-import { ElMessage } from 'element-plus'
+import { ref, reactive, onMounted, onUnmounted } from 'vue'
+import { ElMessage, ElMessageBox } from 'element-plus'
 import api from '../api'
 import StatusBadge from './StatusBadge.vue'
 
 /**
- * Muse (muse.ai) – tạo video bằng tài khoản Muse của người dùng.
- * Muse không có API (tin nhắn mã hoá qua WebSocket), nên app mở một Chrome riêng: đăng nhập một lần, app tự gửi prompt + ảnh
- * vào đoạn chat phụ mới cho từng clip rồi tải video về.
+ * Muse (muse.ai) – tạo video bằng nhiều tài khoản Muse của người dùng.
+ * Muse không có API (tin nhắn mã hoá qua WebSocket) nên mỗi tài khoản một Chrome riêng: đăng nhập + bật Urban VPN (Mỹ) một lần,
+ * app tự gửi prompt + ảnh cho từng clip. Mỗi tài khoản chỉ tạo được ~10 video → app đếm lượt, hết lượt tự chuyển tài khoản khác.
  */
 const status = ref(null)
-const form = reactive({ proxy: '', maxParallel: 3 })
+const form = reactive({ proxy: '', maxParallel: 3, limit: 10, cooldownHours: 24 })
 const loading = ref(false)
-const opening = ref(false)
 const saving = ref(false)
+const busy = ref('')
+let timer = null
 
-async function load(silent = true) {
-  loading.value = true
+async function load(check = false, silent = true) {
+  loading.value = check
   try {
-    status.value = await api.get('/settings/muse/status', { silent })
-    form.proxy = status.value.proxy || ''
-    form.maxParallel = status.value.maxParallel || 3
+    status.value = await api.get('/settings/muse/status', { params: { check }, silent })
+    if (!saving.value) {
+      form.proxy = status.value.proxy || ''
+      form.maxParallel = status.value.maxParallel || 3
+      form.limit = status.value.limit ?? 10
+      form.cooldownHours = status.value.cooldownHours || 24
+    }
   } catch {
-    status.value = null
+    // giữ trạng thái cũ
   } finally {
     loading.value = false
-  }
-}
-
-async function open() {
-  opening.value = true
-  try {
-    await api.post('/settings/muse/open')
-    ElMessage.success('Đã mở Chrome Muse – đăng nhập muse.ai trong cửa sổ đó (bật VPN Mỹ nếu Muse đòi), xong bấm "Kiểm tra"')
-  } finally {
-    opening.value = false
   }
 }
 
 async function save() {
   saving.value = true
   try {
-    status.value = await api.put('/settings/muse', { proxy: form.proxy, maxParallel: form.maxParallel })
+    status.value = await api.put('/settings/muse', { ...form })
     ElMessage.success('Đã lưu cài đặt Muse')
   } finally {
     saving.value = false
   }
 }
 
-onMounted(() => load(true))
+async function add() {
+  let name = ''
+  try {
+    const r = await ElMessageBox.prompt('Đặt tên để dễ nhận (vd email của tài khoản Muse):', 'Thêm tài khoản Muse', {
+      inputPlaceholder: 'Tài khoản 2', confirmButtonText: 'Thêm & mở Chrome', cancelButtonText: 'Huỷ'
+    })
+    name = r.value || ''
+  } catch {
+    return
+  }
+  busy.value = 'add'
+  try {
+    status.value = await api.post('/settings/muse/accounts', { name })
+    ElMessageBox.alert(
+      'Đã mở một cửa sổ Chrome mới cho tài khoản này. Trong cửa sổ đó:\n1. Tab Urban VPN → "Thêm vào Chrome" → bật, chọn United States.\n2. Tab muse.ai → F5 → đăng nhập tài khoản Muse.\nXong bấm "Kiểm tra đăng nhập".',
+      'Đăng nhập tài khoản Muse mới', { confirmButtonText: 'OK' })
+  } finally {
+    busy.value = ''
+  }
+}
+
+async function act(a, what) {
+  busy.value = what + a.id
+  try {
+    if (what === 'open') {
+      status.value = await api.post(`/settings/muse/accounts/${a.id}/open`)
+      ElMessage.success(`Đã mở Chrome của ${a.name} – đăng nhập muse.ai (bật Urban VPN Mỹ)`)
+    } else if (what === 'reset') {
+      status.value = await api.post(`/settings/muse/accounts/${a.id}/reset`)
+      ElMessage.success(`Đã đặt lại lượt của ${a.name}`)
+    } else if (what === 'toggle') {
+      status.value = await api.put(`/settings/muse/accounts/${a.id}`, { enabled: !a.enabled })
+    } else if (what === 'rename') {
+      const r = await ElMessageBox.prompt('Tên mới:', 'Đổi tên', { inputValue: a.name })
+      status.value = await api.put(`/settings/muse/accounts/${a.id}`, { name: r.value })
+    } else if (what === 'delete') {
+      await ElMessageBox.confirm(`Xoá ${a.name} khỏi app? (Chrome của tài khoản này sẽ tắt; đăng nhập trên máy vẫn giữ)`, 'Xoá tài khoản Muse', { type: 'warning' })
+      status.value = await api.delete(`/settings/muse/accounts/${a.id}`)
+    }
+  } catch {
+    // huỷ hộp thoại
+  } finally {
+    busy.value = ''
+  }
+}
+
+function until(ms) {
+  if (!ms) return ''
+  const d = new Date(ms)
+  return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')} ${d.getDate()}/${d.getMonth() + 1}`
+}
+
+function badge(a) {
+  if (!a.enabled) return { status: 'off', label: 'Đã tắt' }
+  if (a.exhaustedUntil) return { status: 'failed', label: 'Hết lượt' }
+  if (a.loggedIn === false || a.note === 'Chưa đăng nhập') return { status: 'failed', label: 'Chưa đăng nhập' }
+  if (a.running) return { status: 'running', label: `Đang chạy ${a.running}` }
+  if (a.loggedIn === true) return { status: 'ok', label: 'Sẵn sàng' }
+  return { status: 'queued', label: a.chromeOpen ? 'Chrome đang mở' : 'Chrome chưa mở' }
+}
+
+const left = (a) => (status.value?.limit ? Math.max(0, status.value.limit - a.used) : '∞')
+
+onMounted(() => {
+  load(false)
+  timer = setInterval(() => load(false), 15000)
+})
+onUnmounted(() => clearInterval(timer))
 </script>
 
 <template>
@@ -57,33 +119,66 @@ onMounted(() => load(true))
       <div>
         <h2 class="font-semibold">Muse (muse.ai)</h2>
         <p class="hint">
-          Tạo video bằng tài khoản Muse của bạn (dùng token Muse, không tốn Point). Muse không có API nên app điều khiển một Chrome riêng:
-          mỗi clip một đoạn chat phụ mới, gắn ảnh tham chiếu + prompt, chờ video rồi tải về. Chọn nguồn "Muse" trong Kịch bản hàng loạt › Cấu hình chạy.
+          Tạo video bằng các tài khoản Muse của bạn (dùng lượt Muse, không tốn Point). Mỗi tài khoản một Chrome riêng: đăng nhập + bật
+          Urban VPN (Mỹ) một lần. Mỗi tài khoản chỉ tạo được khoảng {{ status?.limit || 10 }} video – hết lượt app tự chuyển sang tài khoản khác;
+          hết ở mọi tài khoản thì dự án tạm dừng. Chọn nguồn "Muse" trong Kịch bản hàng loạt › Cấu hình chạy.
         </p>
       </div>
-      <StatusBadge v-if="status?.loggedIn === true" status="ok" label="Đã đăng nhập" />
-      <StatusBadge v-else-if="status?.loggedIn === false" status="failed" label="Chưa đăng nhập" />
-      <StatusBadge v-else status="queued" label="Chrome Muse chưa mở" />
     </div>
 
-    <div class="grid gap-4 sm:grid-cols-2">
-      <div>
-        <label class="field-label">Proxy (IP Mỹ) – host:cổng</label>
-        <el-input v-model="form.proxy" placeholder="để trống = mạng thường, vd 127.0.0.1:8080" clearable />
-        <p class="hint mt-1">Cần khi Muse chỉ cho IP Mỹ: dùng proxy / VPN dạng ứng dụng có cổng proxy trên máy. Extension VPN trong Chrome thường không áp cho Chrome của app.</p>
-      </div>
-      <div>
-        <label class="field-label">Số clip chạy cùng lúc</label>
-        <el-input-number v-model="form.maxParallel" :min="1" :max="10" />
-        <p class="hint mt-1">Mỗi clip một tab / đoạn chat phụ. Bắt đầu 2–3, tăng dần nếu Muse không báo bận.</p>
-      </div>
-    </div>
+    <el-table :data="status?.accounts || []" size="small" class="w-full" empty-text="Chưa có tài khoản">
+      <el-table-column label="Tài khoản" min-width="150">
+        <template #default="{ row }">
+          <b>{{ row.name }}</b>
+          <div v-if="row.note && !row.exhaustedUntil" class="hint">{{ row.note }}</div>
+          <div v-if="row.exhaustedUntil" class="hint">{{ row.note || 'Hết lượt' }} – có lại lúc {{ until(row.exhaustedUntil) }}</div>
+        </template>
+      </el-table-column>
+      <el-table-column label="Trạng thái" width="140">
+        <template #default="{ row }"><StatusBadge :status="badge(row).status" :label="badge(row).label" /></template>
+      </el-table-column>
+      <el-table-column label="Đã tạo hôm nay" width="120" align="center">
+        <template #default="{ row }">{{ row.used }}<span class="hint"> / {{ status?.limit || '∞' }} (còn {{ left(row) }})</span></template>
+      </el-table-column>
+      <el-table-column label="" min-width="280">
+        <template #default="{ row }">
+          <el-button size="small" type="primary" plain :loading="busy === 'open' + row.id" @click="act(row, 'open')">Mở Chrome</el-button>
+          <el-button size="small" :loading="busy === 'reset' + row.id" @click="act(row, 'reset')">Đặt lại lượt</el-button>
+          <el-button size="small" text @click="act(row, 'toggle')">{{ row.enabled ? 'Tắt' : 'Bật' }}</el-button>
+          <el-button size="small" text @click="act(row, 'rename')">Đổi tên</el-button>
+          <el-button size="small" text type="danger" @click="act(row, 'delete')">Xoá</el-button>
+        </template>
+      </el-table-column>
+    </el-table>
 
     <div class="flex flex-wrap gap-2">
-      <el-button type="primary" :loading="opening" @click="open">Mở Chrome Muse (đăng nhập)</el-button>
-      <el-button :loading="loading" @click="load(false)">Kiểm tra</el-button>
-      <el-button :loading="saving" @click="save">Lưu</el-button>
+      <el-button type="primary" :loading="busy === 'add'" @click="add">+ Thêm tài khoản Muse</el-button>
+      <el-button :loading="loading" @click="load(true, false)">Kiểm tra đăng nhập</el-button>
     </div>
-    <p class="hint">Giữ Chrome Muse mở trong lúc chạy (có thể thu nhỏ). Đăng nhập được lưu trong hồ sơ Chrome riêng của app, lần sau không cần đăng nhập lại.</p>
+
+    <div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+      <div>
+        <label class="field-label">Video mỗi tài khoản</label>
+        <el-input-number v-model="form.limit" :min="0" :max="1000" />
+        <p class="hint mt-1">Đủ số này app nghỉ tài khoản đó (0 = không giới hạn). Muse báo hết lượt sớm hơn thì app cũng tự nghỉ.</p>
+      </div>
+      <div>
+        <label class="field-label">Hết lượt thì chờ (giờ)</label>
+        <el-input-number v-model="form.cooldownHours" :min="1" :max="720" />
+        <p class="hint mt-1">Sau thời gian này app thử lại tài khoản. Muse cho lượt mới sớm hơn thì bấm "Đặt lại lượt".</p>
+      </div>
+      <div>
+        <label class="field-label">Clip cùng lúc / tài khoản</label>
+        <el-input-number v-model="form.maxParallel" :min="1" :max="10" />
+        <p class="hint mt-1">Mỗi clip một tab / đoạn chat phụ.</p>
+      </div>
+      <div>
+        <label class="field-label">Proxy (tuỳ chọn) – host:cổng</label>
+        <el-input v-model="form.proxy" placeholder="trống = dùng Urban VPN trong Chrome" clearable />
+        <p class="hint mt-1">Chỉ khi dùng VPN / proxy dạng ứng dụng có cổng; áp cho mọi tài khoản.</p>
+      </div>
+    </div>
+    <div><el-button :loading="saving" @click="save">Lưu cài đặt</el-button></div>
+    <p class="hint">Giữ Chrome của các tài khoản mở trong lúc chạy (thu nhỏ được). Trước mỗi clip app kiểm tra IP Chrome là Mỹ; Muse báo "không khả dụng ở khu vực" thì tự gửi lại tối đa 3 lần.</p>
   </section>
 </template>

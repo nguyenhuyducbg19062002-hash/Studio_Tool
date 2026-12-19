@@ -24,6 +24,7 @@ public class SettingsController {
     private final ark.service.Api888Service api888;
     private final ark.service.BoyesirService boyesir;
     private final ark.service.MuseService muse;
+    private final ark.service.MuseAccounts museAccounts;
     private final ark.config.Config config;
 
     @GetMapping
@@ -41,30 +42,65 @@ public class SettingsController {
         return settingsService.testConnection();
     }
 
-    /** Muse: trạng thái Chrome / đăng nhập, proxy, số clip chạy cùng lúc. */
+    /** Muse: cài đặt chung + danh sách tài khoản (check=true: kiểm tra đăng nhập các tài khoản đang mở Chrome). */
     @GetMapping("/muse/status")
-    public java.util.Map<String, Object> museStatus() throws Exception {
-        return muse.status();
+    public java.util.Map<String, Object> museStatus(@org.springframework.web.bind.annotation.RequestParam(defaultValue = "false") boolean check) {
+        return muse.status(check);
     }
 
-    /** Muse: lưu {proxy, maxParallel}. Đổi proxy thì tắt Chrome Muse để lần sau mở lại qua proxy mới. */
+    /** Muse: lưu {proxy, maxParallel, limit, cooldownHours}. Đổi proxy thì tắt các Chrome Muse để lần sau mở lại qua proxy mới. */
     @PutMapping("/muse")
     public java.util.Map<String, Object> museSave(@RequestBody java.util.Map<String, Object> body) throws Exception {
         if (body.containsKey("proxy")) {
             String proxy = String.valueOf(body.get("proxy") == null ? "" : body.get("proxy")).trim().replaceFirst("^https?://", "");
             if (!proxy.isEmpty() && !proxy.matches("[A-Za-z0-9_.-]+:[0-9]{2,5}")) throw new IllegalArgumentException("Proxy phải dạng host:cổng, vd 127.0.0.1:8080");
-            if (!proxy.equals(config.museProxy())) muse.closeBrowser();
+            if (!proxy.equals(config.museProxy())) muse.closeAll();
             config.setMuseProxy(proxy);
         }
         if (body.get("maxParallel") instanceof Number n) config.setMuseMaxParallel(n.intValue());
+        if (body.get("limit") instanceof Number n) config.setMuseVideoLimit(n.intValue());
+        if (body.get("cooldownHours") instanceof Number n) config.setMuseCooldownHours(n.intValue());
         config.save();
-        return muse.status();
+        return muse.status(false);
     }
 
-    /** Muse: mở Chrome Muse để người dùng đăng nhập muse.ai. */
-    @PostMapping("/muse/open")
-    public java.util.Map<String, Object> museOpen() throws Exception {
-        return muse.openForLogin();
+    /** Muse: thêm tài khoản {name} → mở Chrome hồ sơ mới (muse.ai + trang cài Urban VPN) để đăng nhập. */
+    @PostMapping("/muse/accounts")
+    public java.util.Map<String, Object> museAdd(@RequestBody(required = false) java.util.Map<String, String> body) throws Exception {
+        ark.service.MuseAccounts.Account a = museAccounts.add(body == null ? null : body.get("name"));
+        muse.openForLogin(a.id);
+        return muse.status(false);
+    }
+
+    /** Muse: sửa tài khoản {name, enabled}. */
+    @PutMapping("/muse/accounts/{id}")
+    public java.util.Map<String, Object> museEdit(@org.springframework.web.bind.annotation.PathVariable String id,
+                                                  @RequestBody java.util.Map<String, Object> body) {
+        museAccounts.update(id, body.get("name") == null ? null : String.valueOf(body.get("name")),
+                body.get("enabled") instanceof Boolean b ? b : null);
+        return muse.status(false);
+    }
+
+    /** Muse: mở Chrome của tài khoản để đăng nhập / bật VPN. */
+    @PostMapping("/muse/accounts/{id}/open")
+    public java.util.Map<String, Object> museOpen(@org.springframework.web.bind.annotation.PathVariable String id) throws Exception {
+        muse.openForLogin(id);
+        return muse.status(false);
+    }
+
+    /** Muse: đặt lại lượt đã dùng / bỏ khoá hết lượt. */
+    @PostMapping("/muse/accounts/{id}/reset")
+    public java.util.Map<String, Object> museReset(@org.springframework.web.bind.annotation.PathVariable String id) {
+        museAccounts.reset(id);
+        return muse.status(false);
+    }
+
+    /** Muse: xoá tài khoản khỏi app (tắt Chrome của nó; hồ sơ Chrome trên máy giữ nguyên). */
+    @DeleteMapping("/muse/accounts/{id}")
+    public java.util.Map<String, Object> museDelete(@org.springframework.web.bind.annotation.PathVariable String id) {
+        muse.closeBrowser(id);
+        museAccounts.remove(id);
+        return muse.status(false);
     }
 
     /** Đăng nhập BOTSD {username, password} (để trống = dùng tài khoản đã lưu); trả về số dư + bảng giá. */

@@ -42,22 +42,23 @@ class MuseServiceTest {
     @Test
     @EnabledIfSystemProperty(named = "muse.manual", matches = "true")
     void manualGenerate() throws Exception {
-        MuseService muse = new MuseService(new Config());
+        MuseService muse = new MuseService(new Config(), new MuseAccounts());
         String prompt = Files.readString(Path.of(System.getProperty("muse.prompt")));
         List<Path> images = new ArrayList<>();
         for (String l : Files.readAllLines(Path.of(System.getProperty("muse.images")))) if (!l.isBlank()) images.add(Path.of(l.trim()));
         Path out = Path.of(System.getProperty("muse.out"));
         int seconds = Integer.parseInt(System.getProperty("muse.seconds", "10"));
-        muse.browser();
+        String acct = System.getProperty("muse.account", "1");
+        muse.browser(acct);
         System.out.println("[muse] Chrome Muse mở – chờ đăng nhập…");
         long end = System.currentTimeMillis() + 15 * 60_000L;
-        while (!Boolean.TRUE.equals(muse.status().get("loggedIn"))) {
+        while (!Boolean.TRUE.equals(muse.loggedIn(acct))) {
             if (System.currentTimeMillis() > end) throw new IllegalStateException("Chưa đăng nhập Muse sau 15 phút");
             System.out.println("[muse] chưa đăng nhập, chờ…");
             Thread.sleep(15_000);
         }
         String thread = System.getProperty("muse.thread"); // theo dõi tiếp đoạn chat đã gửi
-        MuseService.Result r = muse.generate(prompt, images, seconds, "16:9", thread == null || thread.isBlank() ? null : thread, out,
+        MuseService.Result r = muse.generate(prompt, images, seconds, "16:9", thread == null || thread.isBlank() ? null : MuseService.token(acct, thread), out,
                 m -> System.out.println("[muse] " + m), u -> System.out.println("[muse] thread " + u), () -> false);
         System.out.println("[muse] DONE " + r + " → " + out + " " + Files.size(out));
     }

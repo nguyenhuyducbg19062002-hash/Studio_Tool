@@ -1,0 +1,67 @@
+package ark.service;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import java.nio.file.Path;
+import java.util.regex.Pattern;
+
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+
+class MuseAccountsTest {
+    @TempDir
+    Path dir;
+
+    @Test
+    void firstRunHasAccountOneOnOldProfile() {
+        MuseAccounts a = new MuseAccounts(dir.resolve("muse-accounts.json"));
+        assertEquals(1, a.all().size());
+        assertEquals("1", a.all().get(0).id);
+        assertTrue(MuseAccounts.profileDir("1").endsWith("muse-chrome"));
+        assertTrue(MuseAccounts.profileDir("2").endsWith("muse-chrome-2"));
+    }
+
+    @Test
+    void countsVideosLocksAtLimitAndResets() {
+        Path f = dir.resolve("muse-accounts.json");
+        MuseAccounts a = new MuseAccounts(f);
+        MuseAccounts.Account b = a.add("Phụ");
+        assertEquals("2", b.id);
+        for (int i = 0; i < 9; i++) a.countVideo("2", 10, 3_600_000L);
+        assertFalse(MuseAccounts.exhausted(a.get("2")));
+        a.countVideo("2", 10, 3_600_000L);
+        assertTrue(MuseAccounts.exhausted(a.get("2")));
+        assertEquals(10, a.get("2").used);
+        // lưu xuống file, đọc lại vẫn đúng
+        MuseAccounts again = new MuseAccounts(f);
+        assertEquals(2, again.all().size());
+        assertTrue(MuseAccounts.exhausted(again.get("2")));
+        again.reset("2");
+        assertEquals(0, again.get("2").used);
+        assertFalse(MuseAccounts.exhausted(again.get("2")));
+    }
+
+    @Test
+    void markExhaustedAndDisable() {
+        MuseAccounts a = new MuseAccounts(dir.resolve("muse-accounts.json"));
+        a.markExhausted("1", 60_000L, "Muse báo hết lượt");
+        assertTrue(MuseAccounts.exhausted(a.get("1")));
+        a.update("1", "Chính", false);
+        assertEquals("Chính", a.get("1").name);
+        assertFalse(a.get("1").enabled);
+    }
+
+    @Test
+    void quotaMessageIsRecognised() {
+        String re = MuseService.QUOTA_RE;
+        Pattern p = Pattern.compile(re.substring(1, re.lastIndexOf('/')), Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE);
+        assertTrue(p.matcher("You've reached your video generation limit for today.").find());
+        assertTrue(p.matcher("Bạn đã hết lượt tạo video hôm nay.").find());
+        assertTrue(p.matcher("Tài khoản đã đạt giới hạn tạo video").find());
+        assertTrue(p.matcher("Daily limit reached").find());
+        assertFalse(p.matcher("Making it now — exactly one 26-second, 16:9 video from your brief, using all 15 reference images").find());
+        assertFalse(p.matcher("Helen keeps trimming as she answers, eyes on the stems.").find());
+    }
+}
