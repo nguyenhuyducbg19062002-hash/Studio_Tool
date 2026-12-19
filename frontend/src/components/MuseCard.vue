@@ -128,9 +128,14 @@ async function act(a, what) {
   busy.value = what + a.id
   try {
     if (what === 'installvpn') {
-      const r = await api.post(`/settings/muse/accounts/${a.id}/install-vpn`)
+      const r = await api.post(`/settings/muse/accounts/${a.id}/install-vpn`, {}, { timeout: 240000 })
       status.value = r
-      ElMessage[r.vpnInstalled ? 'success' : 'warning'](r.vpnInstalled ? `Đã cài Urban VPN cho ${a.name} (nhớ bấm nút VPN nối US)` : (r.vpnHint || 'Chưa cài được VPN'))
+      if (r.vpnInstalled) {
+        const relogin = r.loggedIn === false ? ' (đăng nhập lại chưa xong – bấm Đăng nhập lại)' : r.loggedIn === true ? ' và đã đăng nhập lại' : ''
+        ElMessage.success(`Đã cài Urban VPN cho ${a.name}${relogin}. Mở Chrome tài khoản này bấm nút VPN để nối US.`)
+      } else {
+        ElMessage.warning(r.vpnHint || 'Chưa cài được VPN')
+      }
     } else if (what === 'login') {
       const r = await api.post(`/settings/muse/accounts/${a.id}/login`)
       status.value = r

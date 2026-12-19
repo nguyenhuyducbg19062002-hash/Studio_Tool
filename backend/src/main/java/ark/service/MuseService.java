@@ -169,6 +169,62 @@ public class MuseService {
         }
     }
 
+    /**
+     * Cài Urban VPN cho tài khoản. Hồ sơ mới trống → chép thẳng. Hồ sơ đã đăng nhập → tạo lại hồ sơ có VPN rồi đăng nhập lại
+     * (cookie hoặc OTP). Trả {vpnInstalled, loggedIn?, vpnHint?}.
+     */
+    public Map<String, Object> installVpn(String acct) throws Exception {
+        Map<String, Object> r = new LinkedHashMap<>();
+        if (hasVpnExtension(acct)) {
+            r.put("vpnInstalled", true);
+            return r;
+        }
+        if (vpnTemplateDir(acct) == null) {
+            r.put("vpnInstalled", false);
+            r.put("vpnHint", "Chưa có hồ sơ nào cài Urban VPN để làm mẫu – mở Chrome một tài khoản, cài Urban VPN (chọn US) rồi thử lại.");
+            return r;
+        }
+        MuseAccounts.Account a = accounts.get(acct);
+        Path dir = MuseAccounts.profileDir(acct);
+        boolean used = Files.isDirectory(dir.resolve("Default"));
+        boolean canRelogin = a != null && ((a.cookie != null && !a.cookie.isBlank()) || (a.email != null && a.otpUrl != null && !a.otpUrl.isBlank()));
+        if (used && !canRelogin) {
+            r.put("vpnInstalled", false);
+            r.put("vpnHint", "Hồ sơ đã đăng nhập nhưng không có cookie / email+OTP để đăng nhập lại – mở Chrome tài khoản này cài Urban VPN bằng tay.");
+            return r;
+        }
+        if (used) { // tạo lại hồ sơ: xoá hồ sơ cũ (sẽ đăng nhập lại sau khi có VPN)
+            closeBrowser(acct);
+            Thread.sleep(1000);
+            deleteDir(dir);
+        }
+        boolean cloned = cloneVpn(acct);
+        r.put("vpnInstalled", cloned);
+        if (cloned && used) {
+            boolean ok;
+            if (a.cookie != null && !a.cookie.isBlank()) ok = applyCookie(acct, a.cookie);
+            else ok = loginWithOtp(acct, a.email, a.otpUrl);
+            accounts.setCookieApplied(acct, ok, ok ? null : "Cài VPN xong nhưng đăng nhập lại chưa được – bấm Đăng nhập lại");
+            r.put("loggedIn", ok);
+        }
+        return r;
+    }
+
+    private static void deleteDir(Path dir) {
+        if (!Files.exists(dir)) return;
+        try (java.util.stream.Stream<Path> walk = Files.walk(dir)) {
+            walk.sorted(java.util.Comparator.reverseOrder()).forEach(p -> {
+                try {
+                    Files.deleteIfExists(p);
+                } catch (IOException ignored) {
+                    // file đang bị khoá, bỏ qua
+                }
+            });
+        } catch (IOException e) {
+            log.debug("deleteDir {}: {}", dir, e.toString());
+        }
+    }
+
     private static void copyTree(Path src, Path dst) throws IOException {
         if (!Files.exists(src)) return;
         if (Files.isDirectory(src)) {

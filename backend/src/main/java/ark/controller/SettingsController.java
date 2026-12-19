@@ -134,12 +134,10 @@ public class SettingsController {
 
     /** Muse: tự cài Urban VPN cho tài khoản (chép từ hồ sơ đã có VPN; chỉ dùng cho hồ sơ chưa đăng nhập). */
     @PostMapping("/muse/accounts/{id}/install-vpn")
-    public java.util.Map<String, Object> museInstallVpn(@org.springframework.web.bind.annotation.PathVariable String id) {
-        boolean ok = muse.cloneVpn(id);
+    public java.util.Map<String, Object> museInstallVpn(@org.springframework.web.bind.annotation.PathVariable String id) throws Exception {
+        java.util.Map<String, Object> res = muse.installVpn(id);
         java.util.Map<String, Object> m = muse.status(false);
-        m.put("vpnInstalled", ok);
-        if (!ok) m.put("vpnHint", "Chưa chép được – cần một tài khoản đã cài Urban VPN làm mẫu, và hồ sơ này phải chưa đăng nhập. "
-                + "Hoặc mở Chrome tài khoản này cài tay.");
+        m.putAll(res);
         return m;
     }
 
