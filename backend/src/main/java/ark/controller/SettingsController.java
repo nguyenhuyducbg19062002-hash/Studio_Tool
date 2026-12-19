@@ -72,6 +72,39 @@ public class SettingsController {
         return muse.status(false);
     }
 
+    /**
+     * Muse: dán nhiều tài khoản, mỗi dòng "email | link-otp | hatch_sess=…". Tạo / cập nhật tài khoản (chưa mở Chrome);
+     * đăng nhập bằng cookie làm riêng ở /muse/accounts/{id}/login để không treo request khi có nhiều tài khoản.
+     */
+    @PostMapping("/muse/accounts/import")
+    public java.util.Map<String, Object> museImport(@RequestBody java.util.Map<String, String> body) {
+        java.util.List<ark.service.MuseAccounts.Parsed> rows = ark.service.MuseAccounts.parse(body == null ? null : body.get("text"));
+        if (rows.isEmpty()) throw new IllegalArgumentException("Không đọc được tài khoản nào – mỗi dòng cần có cookie (hatch_sess=…)");
+        for (ark.service.MuseAccounts.Parsed r : rows) museAccounts.addWithCookie(r.email(), r.otpUrl(), r.cookie());
+        java.util.Map<String, Object> m = muse.status(false);
+        m.put("imported", rows.size());
+        return m;
+    }
+
+    /** Muse: đăng nhập tài khoản bằng cookie đã lưu (chèn vào hồ sơ Chrome riêng, mở muse.ai, kiểm tra ô nhắn tin). */
+    @PostMapping("/muse/accounts/{id}/login")
+    public java.util.Map<String, Object> museLogin(@org.springframework.web.bind.annotation.PathVariable String id) throws Exception {
+        ark.service.MuseAccounts.Account a = museAccounts.get(id);
+        if (a == null) throw new IllegalArgumentException("Không có tài khoản Muse " + id);
+        if (a.cookie == null || a.cookie.isBlank()) throw new IllegalArgumentException(a.name + " chưa có cookie – dán lại ở ô nhập tài khoản");
+        boolean ok;
+        try {
+            ok = muse.applyCookie(id, a.cookie);
+        } catch (Exception e) {
+            museAccounts.setCookieApplied(id, false, "Lỗi đăng nhập cookie: " + ark.exception.GlobalExceptionHandler.describe(e));
+            throw e;
+        }
+        museAccounts.setCookieApplied(id, ok, ok ? null : "Cookie không đăng nhập được – xin cookie mới từ bên bán");
+        java.util.Map<String, Object> m = muse.status(false);
+        m.put("loggedIn", ok);
+        return m;
+    }
+
     /** Muse: sửa tài khoản {name, enabled}. */
     @PutMapping("/muse/accounts/{id}")
     public java.util.Map<String, Object> museEdit(@org.springframework.web.bind.annotation.PathVariable String id,

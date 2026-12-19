@@ -43,6 +43,14 @@ public class MuseAccounts {
         public long exhaustedUntil;
         public String note;
         public long since;
+        /** Email tài khoản Muse (để hiển thị / nhận biết). */
+        public String email;
+        /** Link đọc OTP của email (bên bán cấp) – để người dùng tự mở khi Muse đòi xác minh. */
+        public String otpUrl;
+        /** Cookie phiên hatch_sess (bí mật, chỉ lưu trên máy này) – app chèn vào hồ sơ Chrome để đăng nhập. */
+        public String cookie;
+        /** true khi đã chèn cookie vào hồ sơ Chrome và muse.ai nhận đăng nhập. */
+        public boolean cookieApplied;
     }
 
     private final Path file;
@@ -97,6 +105,63 @@ public class MuseAccounts {
         if (a == null) throw new IllegalArgumentException("Không có tài khoản Muse " + id);
         if (name != null && !name.isBlank()) a.name = name.trim();
         if (enabled != null) a.enabled = enabled;
+        save();
+    }
+
+    /** Một dòng dán vào: email, link OTP, cookie. */
+    public record Parsed(String email, String otpUrl, String cookie) {}
+
+    /**
+     * Tách mỗi dòng "email | link-otp | hatch_sess=…" (hoặc chỉ "email | cookie"). Trường cookie giữ nguyên chuỗi dán
+     * (có thể là "hatch_sess=…" hoặc nhiều cookie ngăn bởi ';'). Dòng trống / thiếu cookie bị bỏ qua.
+     */
+    public static List<Parsed> parse(String text) {
+        List<Parsed> out = new ArrayList<>();
+        if (text == null) return out;
+        for (String raw : text.split("\\R")) {
+            String line = raw.trim();
+            if (line.isEmpty()) continue;
+            String[] parts = line.split("\\s*\\|\\s*");
+            String email = null, otp = null, cookie = null;
+            for (String p : parts) {
+                String v = p.trim();
+                if (v.isEmpty()) continue;
+                if (cookie == null && (v.contains("hatch_sess=") || (!v.contains("@") && !v.startsWith("http") && v.length() > 40))) {
+                    cookie = v;
+                } else if (email == null && v.contains("@")) {
+                    email = v;
+                } else if (otp == null && v.startsWith("http")) {
+                    otp = v;
+                }
+            }
+            if (cookie == null) continue; // không có cookie thì không đăng nhập được, bỏ qua
+            out.add(new Parsed(email, otp, cookie));
+        }
+        return out;
+    }
+
+    /** Thêm tài khoản từ email + cookie; trùng email thì cập nhật cookie của tài khoản cũ. */
+    public synchronized Account addWithCookie(String email, String otpUrl, String cookie) {
+        Account a = null;
+        if (email != null) {
+            for (Account x : list) if (email.equalsIgnoreCase(x.email)) { a = x; break; }
+        }
+        if (a == null) {
+            a = add(email != null && !email.isBlank() ? email : null);
+        }
+        a.email = email;
+        a.otpUrl = otpUrl;
+        a.cookie = cookie;
+        a.cookieApplied = false;
+        save();
+        return a;
+    }
+
+    public synchronized void setCookieApplied(String id, boolean ok, String note) {
+        Account a = get(id);
+        if (a == null) return;
+        a.cookieApplied = ok;
+        if (note != null) a.note = note;
         save();
     }
 
@@ -197,6 +262,10 @@ public class MuseAccounts {
                         a.exhaustedUntil = Json.path(x, "exhaustedUntil") instanceof Number n ? n.longValue() : 0;
                         a.note = Json.str(x, "note");
                         a.since = Json.path(x, "since") instanceof Number n ? n.longValue() : 0;
+                        a.email = Json.str(x, "email");
+                        a.otpUrl = Json.str(x, "otpUrl");
+                        a.cookie = Json.str(x, "cookie");
+                        a.cookieApplied = Boolean.TRUE.equals(Json.path(x, "cookieApplied"));
                         list.add(a);
                     }
                 }
@@ -227,6 +296,10 @@ public class MuseAccounts {
                 m.put("exhaustedUntil", a.exhaustedUntil);
                 m.put("note", a.note);
                 m.put("since", a.since);
+                m.put("email", a.email);
+                m.put("otpUrl", a.otpUrl);
+                m.put("cookie", a.cookie);
+                m.put("cookieApplied", a.cookieApplied);
                 out.add(m);
             }
             Files.createDirectories(file.getParent());

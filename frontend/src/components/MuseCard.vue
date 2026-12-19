@@ -14,6 +14,7 @@ const form = reactive({ proxy: '', maxParallel: 3, limit: 10, cooldownHours: 168
 const loading = ref(false)
 const saving = ref(false)
 const busy = ref('')
+const importText = ref('')
 let timer = null
 
 async function load(check = false, silent = true) {
@@ -64,10 +65,54 @@ async function add() {
   }
 }
 
+async function importAccounts() {
+  if (!importText.value.trim()) {
+    ElMessage.warning('Dán các dòng tài khoản vào ô trên')
+    return
+  }
+  busy.value = 'import'
+  try {
+    const r = await api.post('/settings/muse/accounts/import', { text: importText.value })
+    status.value = r
+    importText.value = ''
+    ElMessage.success(`Đã nhập ${r.imported} tài khoản – bấm "Đăng nhập tất cả" để vào bằng cookie`)
+  } finally {
+    busy.value = ''
+  }
+}
+
+async function loginAll() {
+  const rows = (status.value?.accounts || []).filter((a) => a.hasCookie && a.enabled && !a.exhaustedUntil)
+  if (!rows.length) {
+    ElMessage.info('Không có tài khoản nào có cookie để đăng nhập')
+    return
+  }
+  busy.value = 'loginAll'
+  let ok = 0
+  try {
+    for (const a of rows) {
+      try {
+        const r = await api.post(`/settings/muse/accounts/${a.id}/login`, {}, { silent: true })
+        status.value = r
+        if (r.loggedIn) ok++
+      } catch {
+        // tài khoản này lỗi, tiếp tài khoản khác
+      }
+    }
+    ElMessage.success(`Đăng nhập bằng cookie: ${ok}/${rows.length} tài khoản vào được`)
+  } finally {
+    busy.value = ''
+  }
+}
+
 async function act(a, what) {
   busy.value = what + a.id
   try {
-    if (what === 'open') {
+    if (what === 'login') {
+      const r = await api.post(`/settings/muse/accounts/${a.id}/login`)
+      status.value = r
+      ElMessage[r.loggedIn ? 'success' : 'warning'](r.loggedIn ? `${a.name} đã đăng nhập bằng cookie` : `${a.name}: cookie không vào được – xin cookie mới`)
+    } else if (what === 'open') {
       status.value = await api.post(`/settings/muse/accounts/${a.id}/open`)
       ElMessage.success(`Đã mở Chrome của ${a.name} – đăng nhập muse.ai (bật Urban VPN Mỹ)`)
     } else if (what === 'reset') {
@@ -98,9 +143,10 @@ function until(ms) {
 function badge(a) {
   if (!a.enabled) return { status: 'off', label: 'Đã tắt' }
   if (a.exhaustedUntil) return { status: 'failed', label: 'Hết lượt' }
-  if (a.loggedIn === false || a.note === 'Chưa đăng nhập') return { status: 'failed', label: 'Chưa đăng nhập' }
   if (a.running) return { status: 'running', label: `Đang chạy ${a.running}` }
-  if (a.loggedIn === true) return { status: 'ok', label: 'Sẵn sàng' }
+  if (a.loggedIn === true || a.cookieApplied) return { status: 'ok', label: 'Sẵn sàng' }
+  if (a.loggedIn === false || a.note === 'Chưa đăng nhập') return { status: 'failed', label: 'Chưa đăng nhập' }
+  if (a.hasCookie) return { status: 'queued', label: 'Có cookie – cần đăng nhập' }
   return { status: 'queued', label: a.chromeOpen ? 'Chrome đang mở' : 'Chrome chưa mở' }
 }
 
@@ -128,9 +174,10 @@ onUnmounted(() => clearInterval(timer))
     </div>
 
     <el-table :data="status?.accounts || []" size="small" class="w-full" empty-text="Chưa có tài khoản">
-      <el-table-column label="Tài khoản" min-width="150">
+      <el-table-column label="Tài khoản" min-width="170">
         <template #default="{ row }">
-          <b>{{ row.name }}</b>
+          <b>{{ row.email || row.name }}</b>
+          <a v-if="row.otpUrl" :href="row.otpUrl" target="_blank" class="hint block text-sky-600 dark:text-sky-400">Mở link đọc OTP</a>
           <div v-if="row.note && !row.exhaustedUntil" class="hint">{{ row.note }}</div>
           <div v-if="row.exhaustedUntil" class="hint">{{ row.note || 'Hết lượt' }} – có lại lúc {{ until(row.exhaustedUntil) }}</div>
         </template>
@@ -141,9 +188,10 @@ onUnmounted(() => clearInterval(timer))
       <el-table-column label="Đã tạo tuần này" width="130" align="center">
         <template #default="{ row }">{{ row.used }}<span class="hint"> / {{ status?.limit || '∞' }} (còn {{ left(row) }})</span></template>
       </el-table-column>
-      <el-table-column label="" min-width="280">
+      <el-table-column label="" min-width="320">
         <template #default="{ row }">
-          <el-button size="small" type="primary" plain :loading="busy === 'open' + row.id" @click="act(row, 'open')">Mở Chrome</el-button>
+          <el-button v-if="row.hasCookie" size="small" type="primary" :loading="busy === 'login' + row.id" @click="act(row, 'login')">Đăng nhập (cookie)</el-button>
+          <el-button size="small" plain :loading="busy === 'open' + row.id" @click="act(row, 'open')">Mở Chrome</el-button>
           <el-button size="small" :loading="busy === 'reset' + row.id" @click="act(row, 'reset')">Đặt lại lượt</el-button>
           <el-button size="small" text @click="act(row, 'toggle')">{{ row.enabled ? 'Tắt' : 'Bật' }}</el-button>
           <el-button size="small" text @click="act(row, 'rename')">Đổi tên</el-button>
@@ -152,8 +200,22 @@ onUnmounted(() => clearInterval(timer))
       </el-table-column>
     </el-table>
 
+    <div class="rounded-xl bg-slate-50 p-4 dark:bg-zinc-800/60">
+      <label class="field-label">Dán nhiều tài khoản (mỗi dòng một tài khoản)</label>
+      <el-input v-model="importText" type="textarea" :rows="4" :autosize="{ minRows: 4, maxRows: 10 }"
+        placeholder="email@... | https://...link đọc OTP... | hatch_sess=..." spellcheck="false" />
+      <p class="hint mt-1">
+        Định dạng mỗi dòng: <code>email | link đọc OTP | cookie</code> (cookie dạng <code>hatch_sess=…</code> bên bán gửi). Chỉ cần có cookie là đủ;
+        email và link OTP để nhận biết và tự lấy mã khi Muse đòi xác minh. Cookie chỉ lưu trên máy này, không gửi đi đâu.
+      </p>
+      <div class="mt-2 flex flex-wrap gap-2">
+        <el-button type="primary" :loading="busy === 'import'" @click="importAccounts">Nhập tài khoản</el-button>
+        <el-button :loading="busy === 'loginAll'" @click="loginAll">Đăng nhập tất cả (bằng cookie)</el-button>
+      </div>
+    </div>
+
     <div class="flex flex-wrap gap-2">
-      <el-button type="primary" :loading="busy === 'add'" @click="add">+ Thêm tài khoản Muse</el-button>
+      <el-button :loading="busy === 'add'" @click="add">+ Thêm tài khoản (đăng nhập tay)</el-button>
       <el-button :loading="loading" @click="load(true, false)">Kiểm tra đăng nhập</el-button>
     </div>
 

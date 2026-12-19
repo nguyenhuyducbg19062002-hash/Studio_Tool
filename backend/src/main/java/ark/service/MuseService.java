@@ -105,6 +105,60 @@ public class MuseService {
     /** Trang Chrome Web Store của Urban VPN (extension người dùng dùng để có IP Mỹ). */
     public static final String URBAN_VPN_STORE = "https://chromewebstore.google.com/detail/eppiocemhmnlbhjplcgkofciiegomcon";
 
+    /**
+     * Đăng nhập tài khoản bằng cookie phiên (bên bán cấp, vd hatch_sess=…): chèn cookie vào hồ sơ Chrome riêng của tài khoản
+     * rồi mở muse.ai; có ô nhắn tin = đăng nhập được. Không nhập mật khẩu, không gọi dịch vụ ngoài.
+     *
+     * @return true nếu muse.ai nhận đăng nhập
+     */
+    public boolean applyCookie(String acct, String cookieStr) throws Exception {
+        List<Map<String, Object>> cookies = parseCookies(cookieStr);
+        if (cookies.isEmpty()) throw new IllegalArgumentException("Không đọc được cookie (cần chuỗi dạng hatch_sess=…)");
+        ChromeCdp c = browser(acct);
+        String tab = null;
+        try {
+            tab = openTab(acct, HOME);
+            try (ChromeCdp.Session s = page(acct, tab)) {
+                keepActive(s);
+                s.send("Network.enable", Map.of());
+                for (Map<String, Object> ck : cookies) s.send("Network.setCookie", ck);
+                s.send("Page.navigate", Map.of("url", HOME), 30);
+                return waitComposer(s, 45_000) != null;
+            }
+        } finally {
+            closeTarget(acct, tab);
+        }
+    }
+
+    /** Tách chuỗi cookie dán vào thành các cookie đặt cho muse.ai (giữ nguyên value đã URL-encode). */
+    static List<Map<String, Object>> parseCookies(String cookieStr) {
+        List<Map<String, Object>> out = new ArrayList<>();
+        if (cookieStr == null) return out;
+        String s = cookieStr.trim();
+        // bỏ tiền tố "Cookie:" nếu có, rồi tách theo ';'
+        s = s.replaceFirst("(?i)^cookie:\\s*", "");
+        for (String part : s.split(";")) {
+            String p = part.trim();
+            int eq = p.indexOf('=');
+            if (eq <= 0) continue;
+            String name = p.substring(0, eq).trim();
+            String value = p.substring(eq + 1).trim();
+            if (name.isEmpty() || value.isEmpty()) continue;
+            Map<String, Object> ck = new LinkedHashMap<>();
+            ck.put("url", HOME);
+            ck.put("name", name);
+            ck.put("value", value);
+            ck.put("domain", ".muse.ai");
+            ck.put("path", "/");
+            ck.put("secure", true);
+            ck.put("httpOnly", true);
+            ck.put("sameSite", "Lax");
+            ck.put("expires", System.currentTimeMillis() / 1000.0 + 180L * 24 * 3600);
+            out.add(ck);
+        }
+        return out;
+    }
+
     /** Đã đăng nhập chưa (null = Chrome của tài khoản chưa mở). */
     public Boolean loggedIn(String acct) throws Exception {
         if (!running(acct)) return null;
@@ -140,6 +194,10 @@ public class MuseService {
             Map<String, Object> x = new LinkedHashMap<>();
             x.put("id", a.id);
             x.put("name", a.name);
+            x.put("email", a.email);
+            x.put("otpUrl", a.otpUrl);
+            x.put("hasCookie", a.cookie != null && !a.cookie.isBlank());
+            x.put("cookieApplied", a.cookieApplied);
             x.put("enabled", a.enabled);
             x.put("used", a.used);
             x.put("exhaustedUntil", MuseAccounts.exhausted(a) ? a.exhaustedUntil : null);

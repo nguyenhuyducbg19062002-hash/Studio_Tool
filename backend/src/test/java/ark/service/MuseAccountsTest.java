@@ -54,6 +54,41 @@ class MuseAccountsTest {
     }
 
     @Test
+    void parsesPastedAccountLines() {
+        String text = "alice@mail.test | https://otp.example/read?email=alice | hatch_sess=TOKEN_A\n"
+                + "  \n"
+                + "bob@mail.test|hatch_sess=TOKEN_B\n"
+                + "carol@mail.test | https://otp.example/read?email=carol\n"; // thiếu cookie → bỏ
+        var rows = MuseAccounts.parse(text);
+        assertEquals(2, rows.size());
+        assertEquals("alice@mail.test", rows.get(0).email());
+        assertEquals("https://otp.example/read?email=alice", rows.get(0).otpUrl());
+        assertEquals("hatch_sess=TOKEN_A", rows.get(0).cookie());
+        assertEquals("bob@mail.test", rows.get(1).email());
+        assertEquals("hatch_sess=TOKEN_B", rows.get(1).cookie());
+    }
+
+    @Test
+    void parseCookiesBuildsMuseCookies() {
+        var cks = MuseService.parseCookies("hatch_sess=abc%3Adef; other=xyz");
+        assertEquals(2, cks.size());
+        assertEquals("hatch_sess", cks.get(0).get("name"));
+        assertEquals("abc%3Adef", cks.get(0).get("value")); // giữ nguyên URL-encode
+        assertEquals(".muse.ai", cks.get(0).get("domain"));
+        assertEquals(Boolean.TRUE, cks.get(0).get("secure"));
+        assertTrue(MuseService.parseCookies("  ").isEmpty());
+    }
+
+    @Test
+    void addWithCookieDedupesByEmail() {
+        MuseAccounts a = new MuseAccounts(dir.resolve("muse-accounts.json"));
+        MuseAccounts.Account x = a.addWithCookie("z@mail.test", null, "hatch_sess=OLD");
+        MuseAccounts.Account y = a.addWithCookie("z@mail.test", null, "hatch_sess=NEW");
+        assertEquals(x.id, y.id); // cùng email → cùng tài khoản
+        assertEquals("hatch_sess=NEW", a.get(x.id).cookie);
+    }
+
+    @Test
     void quotaMessageIsRecognised() {
         String re = MuseService.QUOTA_RE;
         Pattern p = Pattern.compile(re.substring(1, re.lastIndexOf('/')), Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE);
