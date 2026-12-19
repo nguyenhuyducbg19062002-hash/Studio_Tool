@@ -117,10 +117,30 @@ public class MuseService {
     private static final String[] VPN_PARTS = {"Local State", "Default/Extensions", "Default/Local Extension Settings",
             "Default/Secure Preferences", "Default/Preferences"};
 
-    /** Một tài khoản khác đã cài Urban VPN, dùng làm hồ sơ mẫu để chép. */
-    private String vpnTemplate(String except) {
-        for (MuseAccounts.Account a : accounts.all()) if (!a.id.equals(except) && hasVpnExtension(a.id)) return a.id;
+    private static final String VPN_EXT = "eppiocemhmnlbhjplcgkofciiegomcon";
+
+    /** Hồ sơ Chrome đã cài Urban VPN để làm mẫu chép: ưu tiên tài khoản đã đăng ký, rồi mọi hồ sơ muse-chrome* trên đĩa. */
+    private Path vpnTemplateDir(String exceptAcct) {
+        Path exceptDir = MuseAccounts.profileDir(exceptAcct);
+        for (MuseAccounts.Account a : accounts.all()) if (!a.id.equals(exceptAcct) && hasVpnExtension(a.id)) return MuseAccounts.profileDir(a.id);
+        Path base = Path.of(System.getProperty("user.home"), ".studio-tool");
+        try (java.util.stream.Stream<Path> s = Files.list(base)) {
+            for (java.util.Iterator<Path> it = s.iterator(); it.hasNext();) {
+                Path p = it.next();
+                String n = p.getFileName().toString();
+                if ((n.equals("muse-chrome") || n.startsWith("muse-chrome-")) && !p.equals(exceptDir)
+                        && Files.isDirectory(p.resolve("Default").resolve("Extensions").resolve(VPN_EXT))) return p;
+            }
+        } catch (IOException ignored) {
+            // không liệt kê được
+        }
         return null;
+    }
+
+    /** Đóng êm Chrome đang mở hồ sơ {@code dir} (để chép LevelDB không bị khoá). */
+    private static void closeProfile(Path dir) {
+        ChromeCdp c = ChromeCdp.attach(dir);
+        if (c != null) c.close();
     }
 
     /**
@@ -134,14 +154,14 @@ public class MuseService {
             if (hasVpnExtension(acct)) return true;
             Path dst = MuseAccounts.profileDir(acct);
             if (Files.isDirectory(dst.resolve("Default"))) return false; // hồ sơ đã dùng → không đụng (cài tay)
-            String template = vpnTemplate(acct);
-            if (template == null) return false; // chưa có hồ sơ mẫu nào cài VPN
-            closeBrowser(template); // đóng Chrome mẫu để chép LevelDB không bị khoá
+            Path src = vpnTemplateDir(acct);
+            if (src == null) return false; // chưa có hồ sơ mẫu nào cài VPN
+            closeBrowser(acct);
+            closeProfile(src); // đóng Chrome mẫu để chép LevelDB không bị khoá
             Thread.sleep(1200);
-            Path src = MuseAccounts.profileDir(template);
-            for (String rel : VPN_PARTS) copyTree(src.resolve(rel), dst.resolve(rel));
+            for (String rel : VPN_PARTS) copyTree(src.resolve(rel.replace("/", java.io.File.separator)), dst.resolve(rel.replace("/", java.io.File.separator)));
             boolean ok = hasVpnExtension(acct);
-            log.info("Chép Urban VPN cho {} từ {}: {}", acct, template, ok ? "xong" : "chưa thấy ext");
+            log.info("Chép Urban VPN cho {} từ {}: {}", acct, src.getFileName(), ok ? "xong" : "chưa thấy ext");
             return ok;
         } catch (Exception e) {
             log.warn("Chép VPN cho {} lỗi: {}", acct, e.toString());
