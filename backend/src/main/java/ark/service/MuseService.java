@@ -156,30 +156,97 @@ public class MuseService {
         Semaphore sem = slots();
         say.accept("Chờ lượt Muse (tối đa " + slotCount + " clip cùng lúc)…");
         sem.acquire();
-        String tab = null;
         try {
-            tab = openTab(threadUrl != null ? threadUrl : NEW_THREAD);
-            try (ChromeCdp.Session s = page(tab)) {
-                keepActive(s);
-                if (waitComposer(s, 60_000) == null) {
-                    throw new IllegalStateException("Chưa đăng nhập Muse – vào Cài đặt › Muse bấm \"Mở Chrome Muse\" và đăng nhập (bật VPN Mỹ nếu cần)");
+            List<Path> small = null;
+            for (int attempt = 1; ; attempt++) {
+                String tab = null;
+                try {
+                    tab = openTab(threadUrl != null ? threadUrl : NEW_THREAD);
+                    try (ChromeCdp.Session s = page(tab)) {
+                        keepActive(s);
+                        if (waitComposer(s, 60_000) == null) {
+                            throw new IllegalStateException("Chưa đăng nhập Muse – vào Cài đặt › Muse bấm \"Mở Chrome Muse\" và đăng nhập (bật VPN Mỹ nếu cần)");
+                        }
+                        if (threadUrl == null) {
+                            requireCountry(s, say, cancelled);
+                            if (small == null) small = images.isEmpty() ? List.of() : shrink(images, say);
+                            if (!small.isEmpty()) attach(s, small, say);
+                            say.accept("Đang gửi prompt lên Muse" + (attempt > 1 ? " (lần " + attempt + ")" : "") + "…");
+                            send(s, wrap(prompt, images.size(), seconds, ratio));
+                            waitDelivered(s, say);
+                            threadUrl = String.valueOf(s.eval("location.href"));
+                            onSent.accept(threadUrl);
+                        } else {
+                            say.accept("Theo dõi tiếp đoạn chat Muse " + threadUrl);
+                        }
+                        return waitAndDownload(tab, s, seconds, target, say, cancelled, threadUrl);
+                    }
+                } catch (RegionBlocked e) {
+                    // Muse chặn theo khu vực (IP VPN lúc đó không được nhận là Mỹ): gửi lại ở đoạn chat mới sau 1 phút
+                    if (attempt >= REGION_RETRIES) {
+                        throw new IOException("Muse chặn tạo video theo khu vực " + attempt + " lần liền (IP VPN không được nhận là Mỹ) – đổi server Urban VPN "
+                                + "(chọn United States khác) rồi chạy lại clip. Đoạn chat cuối: " + threadUrl);
+                    }
+                    say.accept("Muse báo không khả dụng ở khu vực này (lần " + attempt + ") – 60s sau gửi lại ở đoạn chat mới…");
+                    threadUrl = null;
+                    sleepUnlessCancelled(60_000, cancelled);
+                } finally {
+                    closeTarget(tab);
                 }
-                if (threadUrl == null) {
-                    List<Path> small = images.isEmpty() ? List.of() : shrink(images, say);
-                    if (!small.isEmpty()) attach(s, small, say);
-                    say.accept("Đang gửi prompt lên Muse…");
-                    send(s, wrap(prompt, images.size(), seconds, ratio));
-                    waitDelivered(s, say);
-                    threadUrl = String.valueOf(s.eval("location.href"));
-                    onSent.accept(threadUrl);
-                } else {
-                    say.accept("Theo dõi tiếp đoạn chat Muse " + threadUrl);
-                }
-                return waitAndDownload(tab, s, seconds, target, say, cancelled, threadUrl);
             }
         } finally {
-            closeTarget(tab);
             sem.release();
+        }
+    }
+
+    /** Số lần gửi lại khi Muse chặn theo khu vực. */
+    private static final int REGION_RETRIES = 3;
+
+    /** Muse trả lời "tạo video không khả dụng cho tài khoản ở khu vực của bạn". */
+    static final class RegionBlocked extends IOException {
+        RegionBlocked() {
+            super("Muse: tạo video không khả dụng ở khu vực này");
+        }
+    }
+
+    /** JS: tin nhắn cuối của Muse nói tạo video bị chặn theo khu vực. */
+    static final String REGION_BLOCKED_RE = "/(not|isn.t|is not|unavailable)[^.]{0,60}(your|this) (region|country|area|location)"
+            + "|không khả dụng[^.]{0,60}khu vực|khu vực của bạn[^.]{0,40}(chặn|không)/i";
+    /** Chỉ đọc khung đoạn chat (role=log), không đọc danh sách việc bên phải (có tóm tắt của các clip khác). */
+    private static final String REGION_BLOCKED_JS = "(() => { const t = (document.querySelector('[role=log]') || document.body).innerText.slice(-2500);"
+            + " return " + REGION_BLOCKED_RE + ".test(t) })()";
+
+    /** Quốc gia của IP mà Chrome Muse đang đi ra (qua extension VPN); null nếu không đọc được. */
+    private static String exitCountry(ChromeCdp.Session s) {
+        try {
+            Object c = s.evalStrict("fetch('https://ipinfo.io/json', {cache: 'no-store'}).then(r => r.json()).then(j => j.country || null).catch(() => null)", 20);
+            return c instanceof String str ? str : null;
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
+    /** Trước khi gửi: Chrome Muse phải ra IP đúng nước (mặc định US). Sai nước thì chờ người dùng bật lại VPN tối đa 5 phút. */
+    private void requireCountry(ChromeCdp.Session s, Consumer<String> say, BooleanSupplier cancelled) throws Exception {
+        String want = config.museCountry();
+        if (want.isEmpty()) return;
+        long end = System.currentTimeMillis() + 5 * 60_000L;
+        while (true) {
+            String c = exitCountry(s);
+            if (c == null || want.equalsIgnoreCase(c)) return; // không đọc được IP thì cứ gửi (Muse sẽ tự báo nếu bị chặn)
+            if (System.currentTimeMillis() > end) {
+                throw new IOException("Chrome Muse đang ra IP " + c + " (cần " + want + ") – bật Urban VPN chọn United States trong Chrome Muse rồi chạy lại");
+            }
+            say.accept("⚠ Chrome Muse đang ra IP " + c + ", cần " + want + " – bật lại Urban VPN (United States); app chờ…");
+            sleepUnlessCancelled(15_000, cancelled);
+        }
+    }
+
+    private static void sleepUnlessCancelled(long ms, BooleanSupplier cancelled) throws InterruptedException {
+        long end = System.currentTimeMillis() + ms;
+        while (System.currentTimeMillis() < end) {
+            if (cancelled.getAsBoolean()) throw new InterruptedException("Đã dừng");
+            Thread.sleep(1000);
         }
     }
 
@@ -289,7 +356,7 @@ public class MuseService {
         long start = System.currentTimeMillis();
         while (System.currentTimeMillis() - start < 10 * 60_000L) {
             Thread.sleep(3000);
-            Object sending = s.eval("/still sending|sending…|đang gửi/i.test(document.body.innerText.slice(-2000))");
+            Object sending = s.eval("/still sending|sending…|đang gửi/i.test((document.querySelector('[role=log]') || document.body).innerText.slice(-2500))");
             if (!Boolean.TRUE.equals(sending)) return;
             if (Boolean.TRUE.equals(s.eval(UNDELIVERED))) break;
             say.accept("Muse đang nhận tin nhắn + ảnh (" + (System.currentTimeMillis() - start) / 1000 + "s)…");
@@ -310,7 +377,7 @@ public class MuseService {
 
     /** Muse báo tin nhắn chưa tới máy chủ ("Delivery not confirmed" / "chưa gửi được"). */
     private static final String UNDELIVERED = "/delivery not confirmed|not delivered|couldn.t send|failed to send|chưa gửi được|không gửi được|gửi không thành công/i"
-            + ".test(document.body.innerText.slice(-3000))";
+            + ".test((document.querySelector('[role=log]') || document.body).innerText.slice(-2500))";
 
     /** JS tìm ô nhắn tin (textarea đang hiện, không nằm trong hộp thoại). */
     private static final String COMPOSER = "[...document.querySelectorAll('textarea')].find(t => t.offsetParent && !t.closest('[role=dialog]'))";
@@ -390,6 +457,7 @@ public class MuseService {
             Object names;
             try {
                 names = s.eval(VIDEO_NAMES);
+                if (seen.isEmpty() && Boolean.TRUE.equals(s.eval(REGION_BLOCKED_JS))) throw new RegionBlocked();
                 if (now - start > 60_000 && now - start < 5 * 60_000 && Boolean.TRUE.equals(s.eval(UNDELIVERED))) {
                     throw new IOException("Muse báo tin nhắn chưa gửi tới máy chủ (Delivery not confirmed) – kiểm tra VPN / mạng của Chrome Muse rồi chạy lại clip");
                 }
@@ -453,7 +521,7 @@ public class MuseService {
 
     /** Muse còn đang làm (có dòng trạng thái "Tạo video" / "đang"…) – chỉ để quyết định có nhắc hay không. */
     private static boolean busy(ChromeCdp.Session s) throws Exception {
-        Object r = s.eval("/tạo video|tạo nhạc|đang làm|generating|creating/i.test(document.body.innerText.slice(-4000))");
+        Object r = s.eval("/tạo video|tạo nhạc|đang làm|generating|creating/i.test((document.querySelector('[role=log]') || document.body).innerText.slice(-2500))");
         return Boolean.TRUE.equals(r);
     }
 

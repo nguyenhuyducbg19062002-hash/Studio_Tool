@@ -139,6 +139,12 @@ public class Config {
     public String museProxy() { return props.getProperty("muse_proxy", "").trim(); }
     public void setMuseProxy(String v) { set("muse_proxy", v); }
 
+    /** Nước mà IP của Chrome Muse phải ra (Muse chặn tạo video theo khu vực); mặc định US, "-" = không kiểm tra. */
+    public String museCountry() {
+        String c = props.getProperty("muse_country", "US").trim();
+        return "-".equals(c) ? "" : c.toUpperCase();
+    }
+
     /** Số clip Muse chạy cùng lúc (mỗi clip một đoạn chat phụ trong một tab). */
     public int museMaxParallel() {
         try {

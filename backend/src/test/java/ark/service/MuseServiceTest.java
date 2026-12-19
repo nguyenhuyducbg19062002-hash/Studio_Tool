@@ -24,6 +24,17 @@ class MuseServiceTest {
         assertTrue(!MuseService.wrap("x", 0, 10, null).contains("@Image"));
     }
 
+    @Test
+    void regionBlockedMessageIsRecognised() {
+        String re = MuseService.REGION_BLOCKED_RE;
+        java.util.regex.Pattern p = java.util.regex.Pattern.compile(re.substring(1, re.lastIndexOf('/')),
+                java.util.regex.Pattern.CASE_INSENSITIVE | java.util.regex.Pattern.UNICODE_CASE);
+        assertTrue(p.matcher("Mình chưa tạo được video này — dịch vụ tạo video báo tính năng hiện không khả dụng cho tài khoản ở khu vực của bạn, nên quá trình bị chặn").find());
+        assertTrue(p.matcher("Video generation isn't available for accounts in your region yet.").find());
+        assertTrue(p.matcher("This feature is not available in your country.").find());
+        assertTrue(!p.matcher("Making it now — exactly one 26-second, 16:9 video from your brief").find());
+    }
+
     /**
      * Chạy thật trên muse.ai (tốn token Muse): mvnw test -Dtest=MuseServiceTest -Dmuse.manual=true
      * -Dmuse.prompt=<file prompt> -Dmuse.images=<file liệt kê đường dẫn ảnh, mỗi dòng một ảnh> -Dmuse.out=<file mp4> -Dmuse.seconds=26
