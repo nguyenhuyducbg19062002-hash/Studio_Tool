@@ -91,7 +91,8 @@ const BOTSD_MODELS = [
   { id: 'sd20', name: 'Seedance 2.0', hint: '5/10/15s · 2/6/8P' },
   { id: 'sd25', name: 'Seedance 2.5', hint: '5/10/15/30s · 9/18/25/50P' },
   { id: 'sd25hd', name: 'Seedance 2.5 1080P', hint: '5/10/15/30s · 12/24/35/70P' },
-  { id: 'muse', name: 'Muse AI', hint: '5/10s · 2/4P · tối đa 1 ảnh, chỉ 16:9 / 9:16' }
+  { id: 'muse', name: 'Muse AI', hint: '5/10s · 2/4P · tối đa 1 ảnh, chỉ 16:9 / 9:16' },
+  { id: 'musevideo2', name: 'Muse Video 2', hint: '4–30s theo từng giây · ~2,5P/giây · nhiều ảnh tham chiếu' }
 ]
 const botsdModelName = (id) => BOTSD_MODELS.find((m) => m.id === id)?.name || id
 // Nguồn thứ ba: 888API (888api.xin) – danh sách model lấy từ backend (giới hạn thời lượng / tỉ lệ / số ảnh)
@@ -217,8 +218,9 @@ const taskSource = (t) => (!t ? null : t.startsWith('veo:') ? 'Veo' : t.startsWi
 /** Model ảnh Banana trên Google Flow (dự án Veo). */
 const { list: FLOW_IMAGE_MODELS } = useFlowImageModels()
 const ALL_RATIOS = ['16:9', '9:16', '1:1', '4:3', '3:4', '21:9']
-const BOTSD_SECONDS = { sd20: [5, 10, 15], sd25: [5, 10, 15, 30], sd25hd: [5, 10, 15, 30], muse: [5, 10] }
-const BOTSD_MAX_IMAGES = { sd20: 30, sd25: 30, sd25hd: 30, muse: 1 }
+const secRange = (a, b) => Array.from({ length: b - a + 1 }, (_, i) => a + i)
+const BOTSD_SECONDS = { sd20: [5, 10, 15], sd25: [5, 10, 15, 30], sd25hd: [5, 10, 15, 30], muse: [5, 10], musevideo2: secRange(4, 30) }
+const BOTSD_MAX_IMAGES = { sd20: 30, sd25: 30, sd25hd: 30, muse: 1, musevideo2: 30 }
 const ratioOptions = computed(() => {
   // Veo chỉ có khung ngang / dọc
   if (settings.engine === 'VEO') return ['16:9', '9:16']
@@ -237,6 +239,7 @@ watch(ratioOptions, (opts) => {
 const durationRule = computed(() => {
   if (settings.provider === 'BOTSD') {
     const s = BOTSD_SECONDS[settings.botsdModel] || [5, 10, 15]
+    if (s.length > 6) return `Thời lượng: ${botsdModelName(settings.botsdModel)} nhận ${s[0]}–${s[s.length - 1]}s theo từng giây – clip ngắn hơn gửi ${s[0]}s, dài hơn bị cắt về ${s[s.length - 1]}s.`
     return `Thời lượng: BOTSD chỉ nhận ${s.join(' / ')}s – clip lẻ làm tròn lên mức gần nhất (vd 12s → 15s), clip dài hơn ${s[s.length - 1]}s bị cắt về ${s[s.length - 1]}s.`
   }
   if (settings.provider === 'BOYESIR') {

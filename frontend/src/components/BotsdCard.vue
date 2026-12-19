@@ -21,7 +21,8 @@ const MODELS = [
   { id: 'sd20', name: 'Seedance 2.0', price: '5s 2P · 10s 6P · 15s 8P' },
   { id: 'sd25', name: 'Seedance 2.5', price: '5s 9P · 10s 18P · 15s 25P · 30s 50P' },
   { id: 'sd25hd', name: 'Seedance 2.5 1080P', price: '5s 12P · 10s 24P · 15s 35P · 30s 70P' },
-  { id: 'muse', name: 'Muse AI', price: '5s 2P · 10s 4P (16:9 / 9:16, tối đa 1 ảnh)' }
+  { id: 'muse', name: 'Muse AI', price: '5s 2P · 10s 4P (16:9 / 9:16, tối đa 1 ảnh)' },
+  { id: 'musevideo2', name: 'Muse Video 2', price: '4–30s theo giây · 10s 25P · 20s 50P · 30s 75P (nhiều ảnh tham chiếu)' }
 ]
 
 watch(

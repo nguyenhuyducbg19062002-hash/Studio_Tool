@@ -89,6 +89,11 @@ class BotsdClientTest {
         assertEquals(15, BotsdService.seconds(sd25, 12));
         assertEquals(30, BotsdService.seconds(sd25, 22));
         assertEquals(10, BotsdService.seconds(BotsdService.model("muse"), 15));
+        BotsdService.BotsdModel mv2 = BotsdService.model("musevideo2");
+        assertEquals(4, BotsdService.seconds(mv2, 2));
+        assertEquals(26, BotsdService.seconds(mv2, 26));
+        assertEquals(30, BotsdService.seconds(mv2, 40));
+        assertEquals(65, mv2.basePoints().get(mv2.seconds().indexOf(26)));
     }
 
     private static String read(HttpExchange ex) throws IOException {

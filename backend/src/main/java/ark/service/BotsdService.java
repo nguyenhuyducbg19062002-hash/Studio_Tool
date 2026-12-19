@@ -30,7 +30,14 @@ public class BotsdService {
             new BotsdModel("sd20", "Seedance 2.0", List.of(5, 10, 15), List.of(2, 6, 8), 30),
             new BotsdModel("sd25", "Seedance 2.5", List.of(5, 10, 15, 30), List.of(9, 18, 25, 50), 30),
             new BotsdModel("sd25hd", "Seedance 2.5 1080P", List.of(5, 10, 15, 30), List.of(12, 24, 35, 70), 30),
-            new BotsdModel("muse", "Muse AI", List.of(5, 10), List.of(2, 4), 1));
+            new BotsdModel("muse", "Muse AI", List.of(5, 10), List.of(2, 4), 1),
+            // Muse Video 2 (mã musevideo2, có trên web BOTSD, chưa có trong tài liệu API 10/11/2026): tính theo từng giây 4–30s,
+            // ~2,5P/giây. Thử 19/12/2026: nhận đủ 15 ảnh tham chiếu, 16:9, 26s → 65P.
+            new BotsdModel("musevideo2", "Muse Video 2", range(4, 30), range(4, 30).stream().map(s -> (s * 5 + 1) / 2).toList(), 30));
+
+    private static List<Integer> range(int from, int to) {
+        return java.util.stream.IntStream.rangeClosed(from, to).boxed().toList();
+    }
 
     public static final List<String> RATIOS = List.of("16:9", "9:16", "1:1", "4:3", "3:4", "21:9");
 
