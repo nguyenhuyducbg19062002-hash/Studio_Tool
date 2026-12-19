@@ -127,7 +127,11 @@ async function loginAll() {
 async function act(a, what) {
   busy.value = what + a.id
   try {
-    if (what === 'login') {
+    if (what === 'installvpn') {
+      const r = await api.post(`/settings/muse/accounts/${a.id}/install-vpn`)
+      status.value = r
+      ElMessage[r.vpnInstalled ? 'success' : 'warning'](r.vpnInstalled ? `Đã cài Urban VPN cho ${a.name} (nhớ bấm nút VPN nối US)` : (r.vpnHint || 'Chưa cài được VPN'))
+    } else if (what === 'login') {
       const r = await api.post(`/settings/muse/accounts/${a.id}/login`)
       status.value = r
       ElMessage[r.loggedIn ? 'success' : 'warning'](r.loggedIn ? `${a.name} đã đăng nhập bằng cookie` : `${a.name}: cookie không vào được – xin cookie mới`)
@@ -205,10 +209,10 @@ onUnmounted(() => clearInterval(timer))
       <el-table-column label="Trạng thái" width="140">
         <template #default="{ row }"><StatusBadge :status="badge(row).status" :label="badge(row).label" /></template>
       </el-table-column>
-      <el-table-column label="VPN" width="80" align="center">
+      <el-table-column label="VPN" width="120" align="center">
         <template #default="{ row }">
           <StatusBadge v-if="row.hasVpn" status="ok" label="Đã cài" />
-          <StatusBadge v-else status="queued" label="Chưa" />
+          <el-button v-else size="small" text type="primary" :loading="busy === 'installvpn' + row.id" @click="act(row, 'installvpn')">Cài VPN</el-button>
         </template>
       </el-table-column>
       <el-table-column label="Đã tạo tuần này" width="130" align="center">
@@ -247,12 +251,13 @@ onUnmounted(() => clearInterval(timer))
         <el-divider class="!my-1" />
 
         <div>
-          <div class="mb-1 text-sm font-medium">Bước 2 — Cài Urban VPN (IP Mỹ) cho từng tài khoản</div>
+          <div class="mb-1 text-sm font-medium">Bước 2 — Urban VPN (IP Mỹ)</div>
           <p class="hint">
-            Muse chỉ tạo video khi IP là Mỹ. Bấm nút dưới để mở Chrome của mọi tài khoản; trong mỗi cửa sổ cài
-            <a :href="URBAN_VPN" target="_blank" class="text-sky-600 dark:text-sky-400">Urban VPN</a> rồi chọn United States và bật. Làm trước khi đăng nhập.
+            Muse chỉ tạo video khi IP là Mỹ. <b>Chỉ cần cài Urban VPN cho 1 tài khoản</b> (bấm "Mở Chrome" ở tài khoản đó, cài
+            <a :href="URBAN_VPN" target="_blank" class="text-sky-600 dark:text-sky-400">Urban VPN</a>, chọn United States). Các tài khoản mới app <b>tự chép Urban VPN</b> từ tài khoản đó khi đăng nhập
+            (cột VPN có nút "Cài VPN" để chép ngay). Riêng việc <b>bấm nút VPN để nối US</b> thì mỗi hồ sơ phải tự bấm một lần (Urban VPN miễn phí không tự nối được).
           </p>
-          <el-button class="mt-2" :loading="busy === 'openAll'" @click="openAll">Mở Chrome tất cả để cài VPN</el-button>
+          <el-button class="mt-2" :loading="busy === 'openAll'" @click="openAll">Mở Chrome tất cả (để cài / nối VPN)</el-button>
         </div>
 
         <el-divider class="!my-1" />

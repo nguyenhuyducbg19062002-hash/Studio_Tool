@@ -94,6 +94,8 @@ public class MuseService {
     /** Mở Chrome của tài khoản cho người dùng đăng nhập; hồ sơ mới thì mở kèm trang cài Urban VPN. */
     public void openForLogin(String acct) throws Exception {
         boolean fresh = !Files.isDirectory(MuseAccounts.profileDir(acct).resolve("Default"));
+        if (fresh) cloneVpn(acct); // hồ sơ mới: tự cài Urban VPN trước
+        fresh = !Files.isDirectory(MuseAccounts.profileDir(acct).resolve("Default")); // tính lại sau khi chép
         boolean wasRunning = running(acct);
         ChromeCdp c = browser(acct);
         try (ChromeCdp.Session b = c.browser()) {
@@ -109,6 +111,63 @@ public class MuseService {
     public boolean hasVpnExtension(String acct) {
         return Files.isDirectory(MuseAccounts.profileDir(acct).resolve("Default").resolve("Extensions")
                 .resolve("eppiocemhmnlbhjplcgkofciiegomcon"));
+    }
+
+    /** Các phần của hồ sơ Chrome cần chép để mang theo Urban VPN (+ cấu hình nước US). */
+    private static final String[] VPN_PARTS = {"Local State", "Default/Extensions", "Default/Local Extension Settings",
+            "Default/Secure Preferences", "Default/Preferences"};
+
+    /** Một tài khoản khác đã cài Urban VPN, dùng làm hồ sơ mẫu để chép. */
+    private String vpnTemplate(String except) {
+        for (MuseAccounts.Account a : accounts.all()) if (!a.id.equals(except) && hasVpnExtension(a.id)) return a.id;
+        return null;
+    }
+
+    /**
+     * Tự cài Urban VPN cho hồ sơ MỚI của tài khoản bằng cách chép từ một hồ sơ đã cài (bỏ bước "Thêm vào Chrome").
+     * Chỉ chép vào hồ sơ chưa dùng (chưa có Default) để không làm mất đăng nhập của hồ sơ đang có. Best-effort.
+     *
+     * @return true nếu sau khi xong hồ sơ đã có Urban VPN
+     */
+    public boolean cloneVpn(String acct) {
+        try {
+            if (hasVpnExtension(acct)) return true;
+            Path dst = MuseAccounts.profileDir(acct);
+            if (Files.isDirectory(dst.resolve("Default"))) return false; // hồ sơ đã dùng → không đụng (cài tay)
+            String template = vpnTemplate(acct);
+            if (template == null) return false; // chưa có hồ sơ mẫu nào cài VPN
+            closeBrowser(template); // đóng Chrome mẫu để chép LevelDB không bị khoá
+            Thread.sleep(1200);
+            Path src = MuseAccounts.profileDir(template);
+            for (String rel : VPN_PARTS) copyTree(src.resolve(rel), dst.resolve(rel));
+            boolean ok = hasVpnExtension(acct);
+            log.info("Chép Urban VPN cho {} từ {}: {}", acct, template, ok ? "xong" : "chưa thấy ext");
+            return ok;
+        } catch (Exception e) {
+            log.warn("Chép VPN cho {} lỗi: {}", acct, e.toString());
+            return false;
+        }
+    }
+
+    private static void copyTree(Path src, Path dst) throws IOException {
+        if (!Files.exists(src)) return;
+        if (Files.isDirectory(src)) {
+            try (java.util.stream.Stream<Path> walk = Files.walk(src)) {
+                for (java.util.Iterator<Path> it = walk.iterator(); it.hasNext();) {
+                    Path p = it.next();
+                    Path target = dst.resolve(src.relativize(p).toString());
+                    if (Files.isDirectory(p)) {
+                        Files.createDirectories(target);
+                    } else {
+                        Files.createDirectories(target.getParent());
+                        Files.copy(p, target, StandardCopyOption.REPLACE_EXISTING);
+                    }
+                }
+            }
+        } else {
+            Files.createDirectories(dst.getParent());
+            Files.copy(src, dst, StandardCopyOption.REPLACE_EXISTING);
+        }
     }
 
     /** Mở Chrome của mọi tài khoản bật để người dùng cài Urban VPN; trả số cửa sổ đã mở. */
@@ -131,6 +190,7 @@ public class MuseService {
     public boolean applyCookie(String acct, String cookieStr) throws Exception {
         List<Map<String, Object>> cookies = parseCookies(cookieStr);
         if (cookies.isEmpty()) throw new IllegalArgumentException("Không đọc được cookie (cần chuỗi dạng hatch_sess=…)");
+        cloneVpn(acct); // hồ sơ mới: tự cài Urban VPN trước khi mở
         ChromeCdp c = browser(acct);
         String tab = null;
         try {
@@ -161,6 +221,7 @@ public class MuseService {
         if (email == null || email.isBlank()) throw new IllegalArgumentException("Thiếu email để đăng nhập OTP");
         String inbox = inboxApi(otpUrl, email);
         if (inbox == null) throw new IllegalArgumentException("Link đọc OTP không hợp lệ (cần link hộp thư tạm bên bán gửi)");
+        cloneVpn(acct); // hồ sơ mới: tự cài Urban VPN trước khi mở
         ChromeCdp c = browser(acct);
         String tab = null;
         try {
