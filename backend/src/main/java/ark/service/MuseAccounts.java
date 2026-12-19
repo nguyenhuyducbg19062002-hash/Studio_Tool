@@ -162,7 +162,7 @@ public class MuseAccounts {
         Account a = get(id);
         if (a == null) return;
         a.cookieApplied = ok;
-        if (note != null) a.note = note;
+        a.note = ok ? null : note; // đăng nhập được thì xoá ghi chú lỗi cũ
         save();
     }
 
