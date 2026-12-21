@@ -39,6 +39,9 @@ public final class Api888Client {
         this.baseUrl = (baseUrl == null || baseUrl.isBlank() ? DEFAULT_BASE_URL : baseUrl.trim()).replaceAll("/+$", "").replaceAll("/v1$", "");
         this.key = Objects.requireNonNull(key, "key");
         this.http = HttpClient.newBuilder()
+                // HTTP/1.1: mỗi yêu cầu một kết nối riêng. Mặc định HTTP/2 dồn mọi ảnh vào MỘT kết nối; 888API gửi GOAWAY (hoặc mạng / VPN
+                // đổi đường) là mọi ảnh đang chạy hỏng cùng lúc (18/12/2026: 99 ảnh "GOAWAY received" trong 4 phút).
+                .version(HttpClient.Version.HTTP_1_1)
                 .connectTimeout(Duration.ofSeconds(20))
                 .followRedirects(HttpClient.Redirect.NEVER) // tự theo redirect để không gửi key sang máy chủ khác
                 .build();

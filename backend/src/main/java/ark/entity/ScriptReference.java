@@ -97,6 +97,33 @@ public class ScriptReference {
         return imageAttempt == null ? 0 : imageAttempt;
     }
 
+    /**
+     * Ảnh đầu vào theo thứ tự (cột "ID reference" của reference-prompts.xlsx PAM Seedance, 18/12/2026), cách nhau dấu phẩy:
+     * ảnh 1, ảnh 2… của prompt. Mã này chỉ tạo khi mọi ảnh đầu vào đã có và đã duyệt (tạo theo đợt: nhân vật / đạo cụ → ảnh 3D
+     * không gian → góc chính → góc phụ → ảnh góc quay). Có trường này thì không dùng identityCode / ảnh mặt khi tạo ảnh.
+     */
+    @Column(length = 2000)
+    private String inputCodes;
+
+    /** Danh sách mã ảnh đầu vào (rỗng nếu không có). */
+    public java.util.List<String> inputList() {
+        if (inputCodes == null || inputCodes.isBlank()) return java.util.List.of();
+        return java.util.Arrays.stream(inputCodes.split("[,;]")).map(String::trim).filter(x -> !x.isEmpty()).toList();
+    }
+
+    /** Bước trung gian của bảng địa điểm / ảnh góc quay PAM (mã có dấu chấm: LOC-X.space, LOC-X.primary, LOC-X.cam-…): tự duyệt. */
+    public boolean isPipelineStep() {
+        return code != null && code.indexOf('.') > 0;
+    }
+
+    /**
+     * Sơ đồ vị trí máy PAM (LOC-X.cam-….plan, 18/12/2026): PAM vẽ bằng code và giao sẵn file trong "Ảnh tham chiếu" — không bao
+     * giờ tạo bằng AI; là ảnh đầu vào số 4 của ảnh góc quay.
+     */
+    public boolean isPamPlan() {
+        return code != null && code.toLowerCase(java.util.Locale.ROOT).endsWith(".plan");
+    }
+
     public ImageStatus getImageStatus() {
         return imageStatus == null ? ImageStatus.NONE : imageStatus;
     }

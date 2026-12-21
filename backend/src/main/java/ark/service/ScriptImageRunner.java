@@ -152,13 +152,19 @@ public class ScriptImageRunner {
         int limit = imageLimit(p, projectBusy.getOrDefault(projectId, 0), rampLimit.get(projectId),
                 p.isVeo() ? veoImages.accountCount(p) : 0, veoImages.imagesPerAccount());
         if (rampLimit.containsKey(projectId) && limit >= p.getMaxParallel()) rampLimit.remove(projectId);
-        // Ảnh gốc trước, rồi theo loại / mã
+        // Ảnh gốc trước, rồi theo loại / mã; mã có ảnh đầu vào (PAM Seedance) sau cùng
         List<ScriptReference> ordered = new ArrayList<>(queue);
-        ordered.sort((a, b) -> Boolean.compare(a.getIdentityCode() != null, b.getIdentityCode() != null));
+        ordered.sort((a, b) -> Boolean.compare(a.getIdentityCode() != null || !a.inputList().isEmpty(), b.getIdentityCode() != null || !b.inputList().isEmpty()));
         for (ScriptReference r : ordered) {
             if (running >= limit) return;
             if (active.containsKey(r.getId())) continue;
-            if (r.getIdentityCode() != null) {
+            if (!r.inputList().isEmpty() || isBoard(r, all.keySet())) { // PAM Seedance: tạo theo đợt, chờ mọi ảnh đầu vào đã có và đã duyệt
+                String wait = waitingInput(r, all);
+                if (wait != null) {
+                    if (!wait.equals(r.getImageError())) update(r.getId(), x -> x.setImageError(wait));
+                    continue;
+                }
+            } else if (r.getIdentityCode() != null) {
                 ScriptReference base = all.get(r.getIdentityCode());
                 // Ảnh biến thể (CHAR-X-2…) chỉ tạo khi ảnh gốc ĐÃ DUYỆT và còn file. Trước đây chỉ chờ khi ảnh gốc đang
                 // tạo/chờ duyệt: ảnh gốc bị Flow THROTTLED → rơi khỏi hàng → biến thể tạo không kèm mặt → ra người khác
@@ -188,10 +194,34 @@ public class ScriptImageRunner {
         try {
             ScriptReference r = references.findById(refId).orElseThrow();
             project = projects.findById(r.getProjectId()).orElseThrow();
+            Map<String, ScriptReference> sib = references.findByProjectIdOrderByKindAscCodeAsc(r.getProjectId()).stream()
+                    .collect(Collectors.toMap(ScriptReference::getCode, x -> x, (a, b) -> a));
+            if (isBoard(r, sib.keySet())) { // bảng bối cảnh PAM: ghép bằng máy từ góc chính + góc phụ, không tạo AI
+                String wait = waitingInput(r, sib);
+                if (wait != null) {
+                    update(refId, x -> { x.setImageStatus(ImageStatus.PENDING); x.setImageError(wait); });
+                    return;
+                }
+                makeBoard(r, project, say);
+                return;
+            }
+            if (r.isPamPlan()) { // sơ đồ vị trí máy PAM vẽ bằng code: không tạo bằng AI, chỉ nhận file trong Ảnh tham chiếu
+                fail(refId, "Sơ đồ vị trí máy do PAM vẽ (không tạo bằng AI): giao lại bộ từ PAM để có file " + r.getCode()
+                        + ".png trong Ảnh tham chiếu, rồi đồng bộ thư mục");
+                return;
+            }
             if (r.getImagePrompt() == null || r.getImagePrompt().isBlank()) {
                 throw new IllegalArgumentException("Chưa có prompt ảnh cho mã " + r.getCode());
             }
-            if (r.getIdentityCode() != null) { // kiểm lại lúc chạy: ảnh gốc có thể vừa bị bỏ duyệt / tạo lại
+            if (!r.inputList().isEmpty()) { // kiểm lại lúc chạy: ảnh đầu vào có thể vừa bị tạo lại
+                Map<String, ScriptReference> all = references.findByProjectIdOrderByKindAscCodeAsc(r.getProjectId()).stream()
+                        .collect(Collectors.toMap(ScriptReference::getCode, x -> x, (a, b) -> a));
+                String wait = waitingInput(r, all);
+                if (wait != null) {
+                    update(refId, x -> { x.setImageStatus(ImageStatus.PENDING); x.setImageError(wait); });
+                    return;
+                }
+            } else if (r.getIdentityCode() != null) { // kiểm lại lúc chạy: ảnh gốc có thể vừa bị bỏ duyệt / tạo lại
                 ScriptReference base = references.findByProjectIdAndCode(r.getProjectId(), r.getIdentityCode()).orElse(null);
                 if (base == null || !baseReady(base)) {
                     String code = r.getIdentityCode();
@@ -218,7 +248,9 @@ public class ScriptImageRunner {
             p.maxImages = 1;
             p.watermark = false;
             List<String> refs = new ArrayList<>();
-            if (r.getIdentityCode() != null) {
+            if (!r.inputList().isEmpty()) { // PAM Seedance: ảnh đầu vào đúng thứ tự, prompt đã nói ảnh nào là gì
+                for (String code : r.inputList()) refs.add(identityImage(r.getProjectId(), code));
+            } else if (r.getIdentityCode() != null) {
                 String id = identityImage(r.getProjectId(), r.getIdentityCode());
                 if (id != null) {
                     refs.add(id);
@@ -250,7 +282,7 @@ public class ScriptImageRunner {
                 });
                 if (oldPending != null && !oldPending.equals(f.getId())) deleteFileQuietly(oldPending);
                 say.accept("Đã tạo ảnh " + target.getFileName() + " – chờ duyệt");
-                if (project.isAutoApproveImages()) {
+                if (project.isAutoApproveImages() || r.isPipelineStep()) {
                     // Ảnh đã tạo xong: tự duyệt lỗi (vd không chép được vào thư mục riêng) không được biến mã thành “Tạo ảnh lỗi”
                     try {
                         approve(refId);
@@ -278,7 +310,8 @@ public class ScriptImageRunner {
         Long refId = r.getId();
         List<Path> refs = new ArrayList<>();
         String prompt = r.getImagePrompt();
-        if (r.getIdentityCode() != null) {
+        if (!r.inputList().isEmpty()) refs.addAll(inputFiles(r));
+        else if (r.getIdentityCode() != null) {
             Path base = identityFile(r.getProjectId(), r.getIdentityCode());
             if (base != null) {
                 refs.add(base);
@@ -301,7 +334,8 @@ public class ScriptImageRunner {
         Models.ImageModel m = model(project);
         List<Path> refs = new ArrayList<>();
         String prompt = r.getImagePrompt();
-        if (r.getIdentityCode() != null) {
+        if (!r.inputList().isEmpty()) refs.addAll(inputFiles(r));
+        else if (r.getIdentityCode() != null) {
             Path base = identityFile(r.getProjectId(), r.getIdentityCode());
             if (base != null) {
                 refs.add(base);
@@ -353,7 +387,8 @@ public class ScriptImageRunner {
         });
         if (oldPending != null && !oldPending.equals(f.getId())) deleteFileQuietly(oldPending);
         say.accept("Đã tạo ảnh " + target.getFileName() + " – chờ duyệt");
-        if (project.isAutoApproveImages()) {
+        // bước trung gian của PAM Seedance (LOC-X.space / .primary / .cam-…) tự duyệt để đợt sau chạy tiếp
+        if (project.isAutoApproveImages() || r.isPipelineStep()) {
             try {
                 approve(refId);
             } catch (Exception ex) {
@@ -363,6 +398,81 @@ public class ScriptImageRunner {
                 });
             }
         }
+    }
+
+    // ---------- bảng bối cảnh PAM Seedance (18/12/2026) ----------
+    // Prompt video của PAM gắn ảnh LOC-X (bảng 2 góc). Excel của PAM không có dòng nào tạo LOC-X: PAM ghép nó bằng máy từ
+    // LOC-X.primary (trên) + LOC-X.secondary (dưới) (tools/pack_env_board.py). Trước đây Studio Tool tự đặt prompt "ảnh toàn cảnh"
+    // cho LOC-X và tạo bằng AI → bối cảnh trong clip không khớp không gian 3D. Giờ ghép giống PAM: mỗi góc 1920x1080, khe trắng 30 px.
+    static final int BOARD_W = 1920, BOARD_H = 1080, BOARD_GAP = 30;
+    static final String BOARD_PROMPT = "Bảng bối cảnh PAM (không tạo bằng AI): ghép bằng máy góc chính .primary (trên) + góc phụ .secondary (dưới), "
+            + "mỗi góc 1920x1080, khe trắng 30 px — tự ghép khi hai góc đã duyệt.";
+
+    /** LOC-X là bảng bối cảnh khi dự án có cả LOC-X.primary và LOC-X.secondary. */
+    static boolean isBoard(ScriptReference r, Set<String> codes) {
+        return r.getKind() == ScriptReference.Kind.LOCATION && r.inputList().isEmpty() && r.getCode() != null && !r.getCode().contains(".")
+                && codes.contains(r.getCode() + ".primary") && codes.contains(r.getCode() + ".secondary");
+    }
+
+    /** Ảnh đầu vào của mã: cột "ID reference", hoặc hai góc của bảng bối cảnh. */
+    static List<String> inputsOf(ScriptReference r, Set<String> codes) {
+        if (!r.inputList().isEmpty()) return r.inputList();
+        return isBoard(r, codes) ? List.of(r.getCode() + ".primary", r.getCode() + ".secondary") : List.of();
+    }
+
+    /** Vừa duyệt góc chính / góc phụ → xếp bảng LOC-X vào hàng ghép (tự chờ góc còn lại). */
+    private void queueBoard(ScriptReference view) {
+        String c = view.getCode();
+        if (c == null || !(c.endsWith(".primary") || c.endsWith(".secondary"))) return;
+        String board = c.substring(0, c.lastIndexOf('.'));
+        references.findByProjectIdAndCode(view.getProjectId(), board).ifPresent(b -> {
+            if (b.getKind() != ScriptReference.Kind.LOCATION || b.isAwaitingImage()) return;
+            update(b.getId(), x -> {
+                x.setImagePrompt(BOARD_PROMPT);
+                x.setImageStatus(ImageStatus.PENDING);
+                x.setImageError(null);
+            });
+        });
+    }
+
+    /** Ghép bảng bằng máy (không AI) rồi duyệt luôn: ảnh nằm ở Ảnh tham chiếu/LOC-X.png, PAM đọc được ngay. */
+    private void makeBoard(ScriptReference r, ScriptProject project, Consumer<String> say) throws Exception {
+        say.accept("Ghép bảng bối cảnh từ " + r.getCode() + ".primary + .secondary");
+        Path prim = identityFile(r.getProjectId(), r.getCode() + ".primary");
+        Path sec = identityFile(r.getProjectId(), r.getCode() + ".secondary");
+        if (prim == null || sec == null) throw new IllegalStateException("Ảnh góc chính / góc phụ của " + r.getCode() + " không còn file trên máy");
+        Path target = unique(pendingDir(project), r.getCode() + "_" + java.time.LocalDateTime.now().format(STAMP), "png");
+        packBoard(prim, sec, target);
+        if (!BOARD_PROMPT.equals(r.getImagePrompt())) update(r.getId(), x -> x.setImagePrompt(BOARD_PROMPT));
+        toReview(references.findById(r.getId()).orElseThrow(), project, target, "ghép bảng (máy)", say);
+        if (!project.isAutoApproveImages()) approve(r.getId());
+    }
+
+    /** Như pack_env_board.py của PAM: góc chính trên, góc phụ dưới, mỗi góc 1920x1080 (cắt giữa nếu không đúng 16:9), khe trắng 30 px. */
+    static void packBoard(Path primary, Path secondary, Path out) throws IOException {
+        java.awt.image.BufferedImage board = new java.awt.image.BufferedImage(BOARD_W, 2 * BOARD_H + BOARD_GAP, java.awt.image.BufferedImage.TYPE_INT_RGB);
+        java.awt.Graphics2D g = board.createGraphics();
+        try {
+            g.setRenderingHint(java.awt.RenderingHints.KEY_INTERPOLATION, java.awt.RenderingHints.VALUE_INTERPOLATION_BICUBIC);
+            g.setRenderingHint(java.awt.RenderingHints.KEY_RENDERING, java.awt.RenderingHints.VALUE_RENDER_QUALITY);
+            g.setColor(java.awt.Color.WHITE);
+            g.fillRect(0, 0, board.getWidth(), board.getHeight());
+            drawView(g, primary, 0);
+            drawView(g, secondary, BOARD_H + BOARD_GAP);
+        } finally {
+            g.dispose();
+        }
+        Files.createDirectories(out.getParent());
+        if (!javax.imageio.ImageIO.write(board, "png", out.toFile())) throw new IOException("Không ghi được PNG " + out);
+    }
+
+    private static void drawView(java.awt.Graphics2D g, Path file, int y) throws IOException {
+        java.awt.image.BufferedImage im = javax.imageio.ImageIO.read(file.toFile());
+        if (im == null) throw new IOException("Không đọc được ảnh " + file.getFileName() + " (định dạng lạ)");
+        int w = im.getWidth(), h = im.getHeight(), sx = 0, sy = 0, sw = w, sh = h;
+        if ((long) w * BOARD_H > (long) h * BOARD_W) { sw = (int) Math.round(h * (double) BOARD_W / BOARD_H); sx = (w - sw) / 2; }
+        else { sh = (int) Math.round(w * (double) BOARD_H / BOARD_W); sy = (h - sh) / 2; }
+        g.drawImage(im, 0, y, BOARD_W, y + BOARD_H, sx, sy, sx + sw, sy + sh, null);
     }
 
     /** Câu dặn khi tạo trang phục từ ảnh chính (như OUTFIT_NOTE của Vidora). */
@@ -388,6 +498,30 @@ public class ScriptImageRunner {
         String p = prompt == null ? "" : prompt.trim();
         if (outfit && p.matches("(?is).*(OUTFIT VARIANT|same (person|character)).*")) return p;
         return p + "\n\n" + note;
+    }
+
+    /**
+     * PAM Seedance (18/12/2026): mã ảnh đầu vào nào chưa sẵn sàng thì trả câu báo (mã chờ), đủ cả thì null. Ảnh đầu vào phải có
+     * trong dự án, đã có file và đã duyệt (không đang tạo lại / chờ duyệt), như ảnh gốc của trang phục.
+     */
+    String waitingInput(ScriptReference r, Map<String, ScriptReference> all) {
+        for (String code : inputsOf(r, all.keySet())) {
+            ScriptReference in = all.get(code);
+            if (in == null) return "Không có ảnh đầu vào " + code + " trong dự án — nhập reference-prompts.xlsx của PAM hoặc thêm ảnh " + code;
+            if (!baseReady(in)) return "Chờ ảnh đầu vào " + code + " (đợt trước) được tạo và duyệt";
+        }
+        return null;
+    }
+
+    /** File ảnh đầu vào theo đúng thứ tự (ảnh 1, ảnh 2…). */
+    private List<Path> inputFiles(ScriptReference r) {
+        List<Path> out = new ArrayList<>();
+        for (String code : r.inputList()) {
+            Path f = identityFile(r.getProjectId(), code);
+            if (f == null) throw new IllegalStateException("Ảnh đầu vào " + code + " không còn file trên máy");
+            out.add(f);
+        }
+        return out;
     }
 
     /** Ảnh mặt người dùng chọn cho ảnh chính (null nếu chưa chọn / file mất). */
@@ -467,6 +601,7 @@ public class ScriptImageRunner {
             x.setBlockedReason(null);
         });
         log.info("Approved reference image {} -> {}", r.getCode(), target);
+        queueBoard(r);
         if ("FOLDER".equals(project.getRefSaveMode()) && project.getRefSaveDir() != null) {
             try {
                 Path copy = copyToUserFolder(project, r, target);
@@ -702,7 +837,40 @@ public class ScriptImageRunner {
             fail(refId, msg);
             return;
         }
+        // Lỗi mạng (18/12/2026: 888API quá tải gửi GOAWAY / ngắt bắt tay, VPN bật tắt làm đứt kết nối): trước đây thử lại ngay → 3 lần thử
+        // cháy trong vài giây. Giờ cả dự án nghỉ NETWORK_PAUSE_SECONDS rồi mới gửi tiếp; lỗi chắc chắn chưa tới máy chủ (không nối được,
+        // bắt tay hỏng, bị chặn cổng) thì chưa tạo ảnh, chưa tốn tiền → không tính lần thử.
+        Network net = network(e);
+        if (net != Network.NONE) {
+            if (project != null) cooldown.merge(project.getId(), Instant.now().plusSeconds(NETWORK_PAUSE_SECONDS), (a, b) -> a.isAfter(b) ? a : b);
+            if (net == Network.NOT_SENT) {
+                update(refId, x -> {
+                    x.setImageStatus(ImageStatus.PENDING);
+                    x.setImageError("Mạng / 888API chưa nhận yêu cầu (" + msg + ") – nghỉ " + NETWORK_PAUSE_SECONDS + "s rồi tự gửi lại, không tính lần thử");
+                });
+                return;
+            }
+        }
         retryOrFail(refId, max, msg);
+    }
+
+    static final long NETWORK_PAUSE_SECONDS = 30;
+
+    enum Network { NONE, NOT_SENT, MAYBE_SENT }
+
+    /** Lỗi mạng: NOT_SENT = yêu cầu chưa tới máy chủ (an toàn gửi lại); MAYBE_SENT = đứt giữa chừng (có thể đã tạo); NONE = không phải lỗi mạng. */
+    static Network network(Throwable e) {
+        for (Throwable t = e; t != null; t = t.getCause()) {
+            String m = String.valueOf(t.getMessage()).toLowerCase(java.util.Locale.ROOT);
+            if (t instanceof java.net.ConnectException || t instanceof java.net.http.HttpConnectTimeoutException
+                    || t instanceof java.net.UnknownHostException || t instanceof javax.net.ssl.SSLHandshakeException
+                    || m.contains("terminated the handshake") || m.contains("permission denied") || m.contains("connection refused"))
+                return Network.NOT_SENT;
+            if (m.contains("goaway") || m.contains("connection reset") || m.contains("broken pipe") || t instanceof java.io.EOFException
+                    || t instanceof java.net.SocketException || t instanceof java.net.http.HttpTimeoutException)
+                return Network.MAYBE_SENT;
+        }
+        return Network.NONE;
     }
 
     private void retryOrFail(Long refId, int max, String msg) {

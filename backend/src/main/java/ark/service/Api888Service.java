@@ -211,6 +211,10 @@ public class Api888Service {
             if (v == null) v = m.values().iterator().next();
             return v.toString();
         }
+        // 19/12/2026: model chỉ ghi tỉ lệ (specs.ratios, không có sizes: C3-nanobanana, MF-NanoBanana, image2.5-pro, seedream…)
+        // nhận size dạng "16:9" (888api.xin/docs: "size 默认 1:1，可选 1:1、16:9…"). Trước đây gửi trống → ảnh vuông 1024x1024.
+        if (Json.list(specs, "ratios").stream().anyMatch(r -> ratio.equals(String.valueOf(r)))) return ratio;
+        if (specs == null && (id.startsWith("C3-") || id.startsWith("MF-"))) return ratio; // chưa lấy được bảng giá
         if (!"16:9".equals(ratio)) return null;
         return switch (id + "|" + level) {
             case "gpt-image-2|2K" -> "2048x1152";

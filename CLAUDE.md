@@ -1,5 +1,7 @@
 # Project Architecture Guidelines (Spring Boot + Vue 3)
 
+**Luật đồng bộ:** mọi thay đổi code / luồng / schema / prompt / test / cấu trúc thư mục phải cập nhật `ARCHITECTURE.md` trong cùng thay đổi (`ArchitectureMapTest` kiểm).
+
 ## Backend (Spring Boot 3 + Java 17)
 - Use standard layered architecture: Controller -> Service -> Repository.
 - Follow RESTful API naming conventions (e.g., `/api/v1/products`).
