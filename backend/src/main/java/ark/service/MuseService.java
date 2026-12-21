@@ -480,7 +480,7 @@ public class MuseService {
                         Thread.sleep(3000);
                     }
                     try {
-                        if (otpAttempt(s, email, inbox)) {
+                        if (otpAttempt(acct, s, email, inbox)) {
                             reloadMuseTabs(acct, tab);
                             return true;
                         }
@@ -509,7 +509,7 @@ public class MuseService {
             + "|phiên (đăng nhập )?(đã )?hết hạn|tải lại trang/i.test(document.body.innerText)";
 
     /** Một lượt đăng nhập OTP; ném {@link SessionExpired} nếu Muse đòi tải lại. */
-    private boolean otpAttempt(ChromeCdp.Session s, String email, String inbox) throws Exception {
+    private boolean otpAttempt(String acct, ChromeCdp.Session s, String email, String inbox) throws Exception {
         if (waitEval(s, "!!document.querySelector('textarea')", 8_000)) return true; // đã đăng nhập sẵn
         if (Boolean.TRUE.equals(s.eval(EXPIRED_JS))) throw new SessionExpired();
         if (!waitEval(s, "!!document.querySelector('input')", 40_000)) throw new IOException("Trang đăng nhập Muse không hiện ô email");
@@ -527,17 +527,22 @@ public class MuseService {
             Thread.sleep(800);
         }
         // 3) đọc mã OTP mới từ hộp thư
-        java.util.Set<String> before = inboxIds(inbox);
+        java.util.Set<String> before = inboxIds(acct, inbox);
         String code = null;
         long end = System.currentTimeMillis() + 150_000L;
         while (System.currentTimeMillis() < end) {
-            code = newOtp(inbox, before);
+            code = newOtp(acct, inbox, before);
             if (code != null) break;
             if (Boolean.TRUE.equals(s.eval(EXPIRED_JS))) throw new SessionExpired();
             Thread.sleep(3000);
         }
         if (code == null) throw new IOException("Không nhận được mã OTP sau 150s (xem hộp thư " + inbox + ")");
-        // 4) nhập mã + nhớ thiết bị + Next
+        // 4) nhập mã + nhớ thiết bị + Next (tab đăng nhập lên trước: có thể vừa mở tab đọc hộp thư)
+        try {
+            s.send("Page.bringToFront", Map.of());
+        } catch (Exception ignored) {
+            // không quan trọng
+        }
         s.eval("(" + codeSel + ").focus()");
         type(s, code);
         Thread.sleep(400);
@@ -584,19 +589,41 @@ public class MuseService {
         }
     }
 
-    private static Object fetchInbox(String inbox) throws Exception {
-        java.net.http.HttpResponse<String> r = HTTP.send(
-                java.net.http.HttpRequest.newBuilder(java.net.URI.create(inbox)).timeout(java.time.Duration.ofSeconds(20))
-                        .header("User-Agent", "Mozilla/5.0").GET().build(),
-                java.net.http.HttpResponse.BodyHandlers.ofString());
-        return Json.parse(r.body());
+    /**
+     * Đọc hộp thư tạm. Thử trực tiếp từ app trước; không được (21/12/2026: DNS của máy – VPN bật toàn máy – không phân giải được
+     * tuan89.site, DNS công cộng thì được) thì đọc qua chính Chrome của tài khoản (mở tab tới API, lấy chữ trên trang): Chrome
+     * đi qua Urban VPN / proxy riêng nên phân giải tên miền ở phía máy chủ VPN.
+     */
+    private Object fetchInbox(String acct, String inbox) throws Exception {
+        try {
+            java.net.http.HttpResponse<String> r = HTTP.send(
+                    java.net.http.HttpRequest.newBuilder(java.net.URI.create(inbox)).timeout(java.time.Duration.ofSeconds(20))
+                            .header("User-Agent", "Mozilla/5.0").GET().build(),
+                    java.net.http.HttpResponse.BodyHandlers.ofString());
+            return Json.parse(r.body());
+        } catch (Exception direct) {
+            if (acct == null) throw direct;
+            String tab = openTab(acct, inbox);
+            try (ChromeCdp.Session s = page(acct, tab)) {
+                for (int i = 0; i < 20; i++) {
+                    Object t = s.eval("document.readyState === 'complete' && document.body ? document.body.innerText : null");
+                    if (t instanceof String str && str.indexOf('{') >= 0 && str.lastIndexOf('}') > str.indexOf('{')) {
+                        return Json.parse(str.substring(str.indexOf('{'), str.lastIndexOf('}') + 1));
+                    }
+                    Thread.sleep(500);
+                }
+                throw new IOException("Không đọc được hộp thư qua Chrome (" + direct.getClass().getSimpleName() + ")");
+            } finally {
+                closeTarget(acct, tab);
+            }
+        }
     }
 
     /** Id các mail hiện có (để bỏ qua mã cũ). */
-    private static java.util.Set<String> inboxIds(String inbox) {
+    private java.util.Set<String> inboxIds(String acct, String inbox) {
         java.util.Set<String> ids = new java.util.HashSet<>();
         try {
-            for (Object m : Json.list(fetchInbox(inbox), "messages")) {
+            for (Object m : Json.list(fetchInbox(acct, inbox), "messages")) {
                 String id = Json.str(m, "id");
                 if (id != null) ids.add(id);
             }
@@ -607,9 +634,9 @@ public class MuseService {
     }
 
     /** Mã OTP của mail MỚI (không nằm trong {@code before}); null nếu chưa có. */
-    private static String newOtp(String inbox, java.util.Set<String> before) {
+    private String newOtp(String acct, String inbox, java.util.Set<String> before) {
         try {
-            for (Object m : Json.list(fetchInbox(inbox), "messages")) {
+            for (Object m : Json.list(fetchInbox(acct, inbox), "messages")) {
                 String id = Json.str(m, "id");
                 String code = Json.str(m, "otp_code");
                 if (code != null && !code.isBlank() && (id == null || !before.contains(id))) return code.trim();
