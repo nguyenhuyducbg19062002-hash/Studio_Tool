@@ -7,10 +7,10 @@ import StatusBadge from './StatusBadge.vue'
 /**
  * Muse (muse.ai) – tạo video bằng nhiều tài khoản Muse của người dùng.
  * Muse không có API (tin nhắn mã hoá qua WebSocket) nên mỗi tài khoản một Chrome riêng: đăng nhập + bật Urban VPN (Mỹ) một lần,
- * app tự gửi prompt + ảnh cho từng clip. Mỗi tài khoản chỉ tạo được ~10 video → app đếm lượt, hết lượt tự chuyển tài khoản khác.
+ * app tự gửi prompt + ảnh cho từng clip. Mỗi tài khoản chỉ tạo được ~5 video/tuần → app đếm lượt, hết lượt tự chuyển tài khoản khác.
  */
 const status = ref(null)
-const form = reactive({ proxy: '', maxParallel: 3, limit: 10, cooldownHours: 168 })
+const form = reactive({ proxy: '', maxParallel: 3, limit: 5, cooldownHours: 168 })
 const loading = ref(false)
 const saving = ref(false)
 const busy = ref('')
@@ -25,7 +25,7 @@ async function load(check = false, silent = true) {
     if (!saving.value) {
       form.proxy = status.value.proxy || ''
       form.maxParallel = status.value.maxParallel || 3
-      form.limit = status.value.limit ?? 10
+      form.limit = status.value.limit ?? 5
       form.cooldownHours = status.value.cooldownHours || 168
     }
   } catch {
@@ -210,8 +210,9 @@ onUnmounted(() => clearInterval(timer))
         <h2 class="font-semibold">Muse (muse.ai)</h2>
         <p class="hint">
           Tạo video bằng các tài khoản Muse của bạn (dùng lượt Muse, không tốn Point). Mỗi tài khoản một Chrome riêng: đăng nhập + bật
-          Urban VPN (Mỹ) một lần. Mỗi tài khoản chỉ tạo được {{ status?.limit || 10 }} video mỗi tuần – Muse báo "reached your weekly video
-          generation limit" thì app nghỉ tài khoản đó 7 ngày và tự chuyển sang tài khoản khác;
+          Urban VPN (Mỹ) một lần. Mỗi tài khoản chỉ tạo được {{ status?.limit || 5 }} video mỗi tuần – Muse báo "reached your weekly video
+          generation limit" thì app nghỉ tài khoản đó 7 ngày và tự chuyển sang tài khoản khác. Mỗi hồ sơ có Urban VPN riêng, nối riêng – thường mỗi hồ sơ
+          một IP Mỹ khác nhau nhưng KHÔNG chắc chắn (Urban VPN miễn phí có thể cấp trùng máy chủ): cột VPN hiện IP, trùng thì báo vàng;
           hết ở mọi tài khoản thì dự án tạm dừng. Chọn nguồn "Muse" trong Kịch bản hàng loạt › Cấu hình chạy.
         </p>
       </div>
@@ -236,6 +237,10 @@ onUnmounted(() => clearInterval(timer))
             <el-button size="small" text type="success" :loading="busy === 'connectvpn' + row.id" @click="act(row, 'connectvpn')">Bật US</el-button>
           </template>
           <el-button v-else size="small" text type="primary" :loading="busy === 'installvpn' + row.id" @click="act(row, 'installvpn')">Cài VPN</el-button>
+          <div v-if="row.ip" class="hint" :class="row.ipShared ? 'font-semibold text-amber-600 dark:text-amber-400' : ''"
+               :title="row.ipShared ? 'Trùng IP với tài khoản khác – bấm Bật US lại ở một hồ sơ để Urban VPN cấp máy chủ khác' : 'IP lúc ' + until(row.ipAt)">
+            {{ row.ip }}<span v-if="row.ipWhere"> ({{ row.ipWhere }})</span><span v-if="row.ipShared"> · TRÙNG IP</span>
+          </div>
         </template>
       </el-table-column>
       <el-table-column label="Đã tạo tuần này" width="130" align="center">

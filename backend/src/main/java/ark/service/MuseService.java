@@ -28,7 +28,7 @@ import lombok.extern.slf4j.Slf4j;
  *
  * <p>Muse không có API: tin nhắn đi qua WebSocket mã hoá (Noise) tới hạ tầng Meta AI, nên app không gửi thẳng được. Mỗi tài
  * khoản Muse một Chrome hồ sơ riêng ({@link MuseAccounts#profileDir}: đăng nhập + extension VPN Mỹ riêng). Với mỗi clip app
- * chọn tài khoản còn lượt (mỗi tài khoản chỉ tạo được ~10 video), mở đoạn chat phụ mới (muse.ai/thread/new) → gắn ảnh tham
+ * chọn tài khoản còn lượt (mỗi tài khoản chỉ tạo được ~5 video/tuần), mở đoạn chat phụ mới (muse.ai/thread/new) → gắn ảnh tham
  * chiếu → dán prompt → chờ video .mp4 → đọc blob video → ghi file. Muse báo hết lượt → khoá tài khoản, gửi lại bằng tài khoản khác.
  */
 @Slf4j
@@ -274,7 +274,7 @@ public class MuseService {
             tab = openTab(acct, VPN_POPUP);
             try (ChromeCdp.Session s = page(acct, tab)) {
                 keepActive(s);
-                if (egressIs(s, want)) return true; // đã nối sẵn
+                if (egressIs(s, want)) { noteIp(acct, s); return true; } // đã nối sẵn
                 waitEval(s, "document.querySelector('.play-button')", 20_000);
                 for (int k = 0; k < 4; k++) {
                     String st = String.valueOf(s.eval("(document.querySelector('.connection-state__status-text') || {}).textContent"));
@@ -283,11 +283,13 @@ public class MuseService {
                     }
                     long end = System.currentTimeMillis() + 15_000L;
                     while (System.currentTimeMillis() < end) {
-                        if (egressIs(s, want)) return true;
+                        if (egressIs(s, want)) { noteIp(acct, s); return true; }
                         Thread.sleep(2500);
                     }
                 }
-                return egressIs(s, want);
+                boolean ok = egressIs(s, want);
+                if (ok) noteIp(acct, s);
+                return ok;
             }
         } finally {
             closeTarget(acct, tab);
@@ -605,6 +607,13 @@ public class MuseService {
             x.put("used", a.used);
             x.put("exhaustedUntil", MuseAccounts.exhausted(a) ? a.exhaustedUntil : null);
             x.put("note", a.note);
+            x.put("ip", a.ip);
+            x.put("ipWhere", a.ipCountry);
+            x.put("ipAt", a.ipAt > 0 ? a.ipAt : null);
+            boolean shared = false;
+            if (a.ip != null) for (MuseAccounts.Account o : accounts.all())
+                if (o != a && a.ip.equals(o.ip) && Math.abs(a.ipAt - o.ipAt) < 6 * 3_600_000L) shared = true;
+            x.put("ipShared", shared);
             synchronized (inFlight) {
                 x.put("running", inFlight.getOrDefault(a.id, 0));
             }
@@ -845,11 +854,31 @@ public class MuseService {
     private static final String REGION_BLOCKED_JS = "(() => { const t = (document.querySelector('[role=log]') || document.body).innerText.slice(-2500);"
             + " return " + REGION_BLOCKED_RE + ".test(t) })()";
 
-    /** Quốc gia của IP mà Chrome Muse đang đi ra (qua extension VPN); null nếu không đọc được. */
-    private static String exitCountry(ChromeCdp.Session s) {
+    /** Ghi IP hiện tại của hồ sơ (sau khi bấm "Bật US") để bảng tài khoản hiện IP và báo trùng. */
+    private void noteIp(String acct, ChromeCdp.Session s) {
+        MuseAccounts.Account a = accounts.get(acct);
+        exitCountry(acct, s, null, a != null && a.name != null ? a.name : acct);
+    }
+
+    /** Quốc gia của IP mà Chrome Muse đang đi ra (qua extension VPN); null nếu không đọc được. Ghi luôn IP vào tài khoản. */
+    private String exitCountry(String acct, ChromeCdp.Session s, Consumer<String> say, String label) {
         try {
-            Object c = s.evalStrict("fetch('https://ipinfo.io/json', {cache: 'no-store'}).then(r => r.json()).then(j => j.country || null).catch(() => null)", 20);
-            return c instanceof String str ? str : null;
+            Object c = s.evalStrict("fetch('https://ipinfo.io/json', {cache: 'no-store'}).then(r => r.json())"
+                    + ".then(j => (j.country || '') + '|' + (j.ip || '') + '|' + (j.city || '')).catch(() => null)", 20);
+            if (!(c instanceof String str) || str.isBlank()) return null;
+            String[] p = str.split("\\|", -1);
+            String country = p[0].isBlank() ? null : p[0];
+            String ip = p.length > 1 && !p[1].isBlank() ? p[1] : null;
+            if (ip != null && country != null) {
+                String where = p.length > 2 && !p[2].isBlank() ? country + " · " + p[2] : country;
+                List<String> same = accounts.setIp(acct, ip, where);
+                if (!same.isEmpty() && say != null) {
+                    say.accept("⚠ " + label + " đang ra cùng IP " + ip + " với " + String.join(", ", same)
+                            + " – Urban VPN cấp trùng máy chủ; nên bấm nối lại VPN ở một hồ sơ để đổi IP");
+                }
+                log.info("Muse {}: IP {} ({}){}", label, ip, where, same.isEmpty() ? "" : " – TRÙNG với " + same);
+            }
+            return country;
         } catch (Exception e) {
             return null;
         }
@@ -862,7 +891,7 @@ public class MuseService {
         boolean tried = false;
         long end = System.currentTimeMillis() + 5 * 60_000L;
         while (true) {
-            String c = exitCountry(s);
+            String c = exitCountry(acct, s, say, label);
             if (c == null || want.equalsIgnoreCase(c)) return; // không đọc được IP thì cứ gửi (Muse sẽ tự báo nếu bị chặn)
             if (!tried && hasVpnExtension(acct)) { // tự bật VPN một lần
                 tried = true;

@@ -142,7 +142,7 @@ public class Config {
     /** Số video mỗi tài khoản Muse tạo được mỗi tuần trước khi hết lượt (0 = không giới hạn). */
     public int museVideoLimit() {
         try {
-            return Math.max(0, Integer.parseInt(props.getProperty("muse_video_limit", "10").trim()));
+            return Math.max(0, Integer.parseInt(props.getProperty("muse_video_limit", "5").trim()));
         } catch (NumberFormatException e) {
             return 10;
         }

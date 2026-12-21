@@ -19,7 +19,7 @@ import lombok.extern.slf4j.Slf4j;
 /**
  * Danh sách tài khoản Muse + lượt đã dùng, lưu ở ~/.studio-tool/muse-accounts.json.
  *
- * <p>Mỗi tài khoản một hồ sơ Chrome riêng (đăng nhập + extension VPN riêng). Muse giới hạn video THEO TUẦN (10 video, báo
+ * <p>Mỗi tài khoản một hồ sơ Chrome riêng (đăng nhập + extension VPN riêng). Muse giới hạn video THEO TUẦN (5 video từ 21/12/2026, trước là 10; báo
  * "You've reached your weekly video generation limit") → app đếm video trong 7 ngày kể từ video đầu của đợt; Muse báo hết
  * lượt thì khoá tài khoản tới khi hết thời gian chờ (mặc định 7 ngày).
  * Tài khoản "1" dùng hồ sơ cũ ~/.studio-tool/muse-chrome (giữ đăng nhập của bản trước).
@@ -51,6 +51,10 @@ public class MuseAccounts {
         public String cookie;
         /** true khi đã chèn cookie vào hồ sơ Chrome và muse.ai nhận đăng nhập. */
         public boolean cookieApplied;
+        /** IP mà hồ sơ Chrome đi ra lần kiểm gần nhất (qua Urban VPN), nước của IP đó và lúc kiểm. */
+        public String ip;
+        public String ipCountry;
+        public long ipAt;
     }
 
     private final Path file;
@@ -203,6 +207,21 @@ public class MuseAccounts {
         a.exhaustedUntil = System.currentTimeMillis() + cooldownMs;
         a.note = note;
         save();
+    }
+
+    /** Ghi IP vừa đọc được của hồ sơ; trả về các tài khoản khác đang ra CÙNG IP (kiểm trong 6 giờ qua). */
+    public synchronized List<String> setIp(String id, String ip, String country) {
+        List<String> same = new ArrayList<>();
+        Account a = get(id);
+        if (a == null || ip == null || ip.isBlank()) return same;
+        a.ip = ip;
+        a.ipCountry = country;
+        a.ipAt = System.currentTimeMillis();
+        for (Account o : list) {
+            if (o != a && ip.equals(o.ip) && a.ipAt - o.ipAt < 6 * 3_600_000L) same.add(o.name != null ? o.name : o.id);
+        }
+        save();
+        return same;
     }
 
     public synchronized void setNote(String id, String note) {
