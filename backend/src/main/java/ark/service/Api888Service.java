@@ -144,7 +144,7 @@ public class Api888Service {
         for (Object o : Json.list(pricing, "data")) {
             String id = Json.str(o, "model_name");
             Object specs = Json.path(o, "specs");
-            if (id == null || id.isBlank() || !"image".equals(Json.str(specs, "type")) || Json.path(specs, "output_layout") != null
+            if (id == null || id.isBlank() || !"image".equals(typeOf(o)) || Json.path(specs, "output_layout") != null
                     || !seen.add(IMAGE_PREFIX + id)) continue;
             var k = known.get(IMAGE_PREFIX + id);
             if (k != null) {
@@ -347,12 +347,12 @@ public class Api888Service {
         for (Object o : Json.list(pricing, "data")) {
             String id = Json.str(o, "model_name");
             Object specs = Json.path(o, "specs");
-            if (id == null || id.isBlank() || !"video".equals(Json.str(specs, "type")) || !seen.add(id)) continue;
+            if (id == null || id.isBlank() || !"video".equals(typeOf(o)) || !seen.add(id)) continue;
             String desc = Json.str(o, "description");
             String search = ((Json.str(o, "tags") == null ? "" : Json.str(o, "tags")) + " " + (desc == null ? "" : desc)).trim();
             String note = liveNote(o, desc);
             Model k = known.get(id);
-            on.add(k != null ? k.withLive("LIVE", note, search) : fromSpecs(id, specs, note, search));
+            on.add(k != null ? k.withLive("LIVE", note, search) : fromSpecs(id, specs, note, search, desc));
         }
         if (on.isEmpty()) return List.of();
         List<Model> out = new ArrayList<>(on);
@@ -360,21 +360,61 @@ public class Api888Service {
         return out;
     }
 
-    /** Model mới (chưa có trong MODELS): giới hạn lấy từ specs. */
+    /**
+     * Loại model trong bảng giá: specs.type; 888API có lúc để trống (21/12/2026: kk-muse-10s/30s/60s có trên web nhưng app
+     * không thấy) → đoán theo endpoint model hỗ trợ: video-create = video, image-generation / image-create / image-edit = ảnh.
+     */
+    static String typeOf(Object o) {
+        String t = Json.str(Json.path(o, "specs"), "type");
+        if (t != null && !t.isBlank()) return t;
+        List<String> ep = new ArrayList<>();
+        for (Object e : Json.list(o, "supported_endpoint_types")) if (e != null) ep.add(e.toString());
+        if (ep.contains("video-create")) return "video";
+        if (ep.contains("image-generation") || ep.contains("image-create") || ep.contains("image-edit")) return "image";
+        return null;
+    }
+
+    /** Model mới (chưa có trong MODELS): giới hạn lấy từ specs (cũ, không mô tả). */
     static Model fromSpecs(String id, Object specs, String note, String search) {
+        return fromSpecs(id, specs, note, search, null);
+    }
+
+    /**
+     * Model mới (chưa có trong MODELS): giới hạn lấy từ specs; specs thiếu thì đọc mô tả của bảng giá
+     * ("时长固定 10 秒", "4~15 秒", "最多 4 张参考图", "支持 16:9 / 9:16", "720P").
+     */
+    static Model fromSpecs(String id, Object specs, String note, String search, String desc) {
+        String d = desc == null ? "" : desc;
         List<Integer> secs = new ArrayList<>();
-        for (Object d : Json.list(specs, "durations")) if (d instanceof Number n) secs.add(n.intValue());
+        for (Object x : Json.list(specs, "durations")) if (x instanceof Number n) secs.add(n.intValue());
+        if (secs.isEmpty()) {
+            java.util.regex.Matcher fix = java.util.regex.Pattern.compile("时长固定\\s*(\\d+)\\s*秒").matcher(d);
+            java.util.regex.Matcher rng = java.util.regex.Pattern.compile("(\\d+)\\s*[~\\-–至到]\\s*(\\d+)\\s*秒").matcher(d);
+            if (fix.find()) secs.add(Integer.parseInt(fix.group(1)));
+            else if (rng.find()) for (int x = Integer.parseInt(rng.group(1)); x <= Integer.parseInt(rng.group(2)) && x <= 120; x++) secs.add(x);
+        }
         java.util.Collections.sort(secs);
         int min = secs.isEmpty() ? 4 : secs.get(0), max = secs.isEmpty() ? 15 : secs.get(secs.size() - 1);
         boolean range = secs.isEmpty() || secs.size() == max - min + 1;
         List<String> res = new ArrayList<>();
         for (Object r : Json.list(specs, "resolutions")) if (r != null) res.add(r.toString().toLowerCase(java.util.Locale.ROOT));
+        if (res.isEmpty()) {
+            java.util.regex.Matcher m = java.util.regex.Pattern.compile("(\\d{3,4})[Pp]").matcher(d);
+            while (m.find()) res.add(m.group(1) + "p");
+        }
         String resolution = res.contains("720p") ? "720p" : res.isEmpty() ? "720p" : res.get(0);
         List<String> ratios = new ArrayList<>();
         for (Object r : Json.list(specs, "ratios")) if (r != null) ratios.add(r.toString());
+        if (ratios.isEmpty()) {
+            java.util.regex.Matcher m = java.util.regex.Pattern.compile("\\b(1|2|3|4|9|16|21):(1|3|4|9|16)\\b").matcher(d);
+            while (m.find()) if (!ratios.contains(m.group())) ratios.add(m.group());
+        }
         Object mi = Json.path(specs, "max_images"), mp = Json.path(specs, "max_prompt");
+        Integer descImages = null;
+        java.util.regex.Matcher im = java.util.regex.Pattern.compile("最多\\s*(\\d+)\\s*张参考图").matcher(d);
+        if (im.find()) descImages = Integer.parseInt(im.group(1));
         return new Model(id, id, min, max, range ? null : List.copyOf(secs), resolution, ratios.isEmpty() ? SIX : List.copyOf(ratios),
-                mi instanceof Number n ? n.intValue() : 9, mp instanceof Number n ? n.intValue() : 0, "images", note,
+                mi instanceof Number n ? n.intValue() : descImages != null ? descImages : 9, mp instanceof Number n ? n.intValue() : 0, "images", note,
                 familyOf(id), "LIVE", search);
     }
 

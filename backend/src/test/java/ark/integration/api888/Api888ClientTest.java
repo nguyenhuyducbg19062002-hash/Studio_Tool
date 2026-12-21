@@ -113,6 +113,28 @@ class Api888ClientTest {
     }
 
     @Test
+    void modelsWithoutTypeAreReadFromEndpointsAndDescription() {
+        // 21/12/2026: kk-muse có trên web 888API nhưng specs không có type → app bỏ qua
+        String json = "{\"data\":["
+                + "{\"model_name\":\"kk-muse-10s\",\"description\":\"kk-muse 视频模型，720P，时长固定 10 秒；最多 4 张参考图，不支持参考视频/参考音频；支持 16:9 / 9:16；支持真人写实（不卡脸）；0.8 元/条。\","
+                + "\"model_price\":0.8,\"specs\":{},\"supported_endpoint_types\":[\"openai\",\"models\",\"video-create\",\"task-query\",\"content\"]},"
+                + "{\"model_name\":\"chat-x\",\"specs\":{},\"supported_endpoint_types\":[\"openai\"]}"
+                + "]}";
+        @SuppressWarnings("unchecked")
+        java.util.Map<String, Object> pricing = (java.util.Map<String, Object>) ark.integration.byteplus.Json.parse(json);
+        Api888Service.Model m = Api888Service.mergeLive(pricing).get(0);
+        assertEquals("kk-muse-10s", m.id());
+        assertEquals("LIVE", m.status());
+        assertEquals(10, m.min());
+        assertEquals(10, m.max());
+        assertEquals(4, m.maxImages());
+        assertEquals(List.of("16:9", "9:16"), m.ratios());
+        assertEquals("720p", m.resolution());
+        assertTrue(m.note().contains("mặt người gốc"));
+        assertFalse(Api888Service.mergeLive(pricing).stream().anyMatch(x -> x.id().equals("chat-x")));
+    }
+
+    @Test
     void livePricingMergesWithKnownModels() {
         String json = "{\"data\":["
                 + "{\"model_name\":\"seedance2.5-720p-mix\",\"description\":\"720P，5–30 秒，0.24 元/秒。\",\"tags\":\"seedance2.5,video,720p\",\"model_price\":0.24,"
