@@ -63,6 +63,8 @@ public class ScriptImageRunner {
     static final int MAX_BUSY_RETRIES = 8;
     /** Dự án vừa bị Google chặn tạm: chỉ gửi tối đa chừng này ảnh cùng lúc cho tới khi có ảnh tạo được. */
     static final int THROTTLED_PARALLEL = 2;
+    /** Ảnh 888API: số ảnh gửi thêm mỗi nhịp dispatch (1,5s) – gửi giãn, không dồn cả loạt vào một giây (nginx 429). */
+    static final int API888_STARTS_PER_TICK = 2;
     /** Thư mục con (trong thư mục ảnh tham chiếu của dự án) chứa ảnh AI chờ duyệt / ảnh cũ đã thay. */
     public static final String REVIEW_DIR = "_cho-duyet";
     public static final String ARCHIVE_DIR = "_cu";
@@ -99,17 +101,6 @@ public class ScriptImageRunner {
      * Số ảnh của dự án được gửi cùng lúc: Chạy song song; dự án Veo (ảnh qua Google Flow) không quá "Ảnh cùng lúc mỗi tài khoản" × số tài
      * khoản; đang bị chặn → THROTTLED_PARALLEL; vừa hết bị chặn → tăng dần theo rampLimit (mỗi ảnh tạo được +1).
      */
-    /**
-     * Ảnh bằng 888API (21/12/2026): mỗi ảnh là một lệnh gọi đồng bộ vài phút, 888API không giới hạn luồng như Google Flow,
-     * nên không bị "Chạy song song" của dự án (mặc định 3, đặt cho video) kìm: tối thiểu chừng này ảnh cùng lúc.
-     * Đang nghỉ vì 888API báo 429 / quá tải thì dispatch đã dừng theo cooldown.
-     */
-    static final int API888_IMAGE_PARALLEL = 12;
-
-    static int api888Limit(int projectLimit) {
-        return Math.max(projectLimit, API888_IMAGE_PARALLEL);
-    }
-
     static int imageLimit(ScriptProject p, int busyStreak, Integer ramp, int flowAccounts, int flowPerAccount) {
         int limit = Math.max(1, p.getMaxParallel());
         if (flowAccounts > 0) limit = Math.min(limit, Math.min(ark.service.veo.VeoSettings.MAX_TOTAL_THREADS, flowPerAccount * flowAccounts));
@@ -163,12 +154,14 @@ public class ScriptImageRunner {
         int limit = imageLimit(p, projectBusy.getOrDefault(projectId, 0), rampLimit.get(projectId),
                 p.isVeo() ? veoImages.accountCount(p) : 0, veoImages.imagesPerAccount());
         if (rampLimit.containsKey(projectId) && limit >= p.getMaxParallel()) rampLimit.remove(projectId);
-        if (!p.isVeo() && Api888Service.isImageModel(model(p).id())) limit = api888Limit(limit);
         // Ảnh gốc trước, rồi theo loại / mã; mã có ảnh đầu vào (PAM Seedance) sau cùng
         List<ScriptReference> ordered = new ArrayList<>(queue);
         ordered.sort((a, b) -> Boolean.compare(a.getIdentityCode() != null || !a.inputList().isEmpty(), b.getIdentityCode() != null || !b.inputList().isEmpty()));
+        // 888API (21/12/2026): gửi dồn vài chục ảnh trong một giây → nginx 429 Too Many Requests / image_queue_busy cho cả loạt,
+        // nghỉ 60s rồi lại dồn → 429 tiếp (8 phút không ra ảnh nào). Mỗi nhịp 1,5s chỉ gửi thêm API888_STARTS_PER_TICK ảnh.
+        int starts = !p.isVeo() && Api888Service.isImageModel(model(p).id()) ? API888_STARTS_PER_TICK : Integer.MAX_VALUE;
         for (ScriptReference r : ordered) {
-            if (running >= limit) return;
+            if (running >= limit || starts <= 0) return;
             if (active.containsKey(r.getId())) continue;
             if (!r.inputList().isEmpty() || isBoard(r, all.keySet())) { // PAM Seedance: tạo theo đợt, chờ mọi ảnh đầu vào đã có và đã duyệt
                 String wait = waitingInput(r, all);
@@ -195,6 +188,7 @@ public class ScriptImageRunner {
             }
             lastLog.put(r.getId(), "Đang chuẩn bị…");
             running++;
+            starts--;
             Long id = r.getId();
             pool.submit(() -> run(id));
         }
@@ -838,7 +832,11 @@ public class ScriptImageRunner {
         if (e instanceof ark.integration.api888.Api888Exception ae) {
             if (ae.status() == 429) { // gửi quá nhanh: chưa tạo ảnh → chờ rồi tự tạo lại, không tính lần thử
                 long wait = ae.retryAfterSeconds() != null ? Math.max(10, ae.retryAfterSeconds()) : COOLDOWN_SECONDS;
-                if (project != null) cooldown.put(project.getId(), Instant.now().plusSeconds(wait));
+                if (project != null) {
+                    cooldown.put(project.getId(), Instant.now().plusSeconds(wait));
+                    // hết nghỉ thì không dồn lại đủ Chạy song song: từ THROTTLED_PARALLEL, mỗi ảnh tạo được +1 (như Google Flow)
+                    rampLimit.put(project.getId(), THROTTLED_PARALLEL);
+                }
                 update(refId, x -> {
                     x.setImageStatus(ImageStatus.PENDING);
                     x.setImageError("888API báo gửi quá nhanh (429) – chờ " + wait + "s rồi tạo lại");

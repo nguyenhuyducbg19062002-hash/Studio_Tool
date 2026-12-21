@@ -1473,6 +1473,7 @@ function downloadZip(what) {
                 <div>
                   <label class="field-label">Chạy song song</label>
                   <el-input-number v-model="settings.maxParallel" :min="1" :max="999" class="!w-full" />
+                  <p class="mt-1 text-xs text-gray-500">Số video và số ảnh tham chiếu tạo cùng lúc (ảnh Google Flow còn bị giới hạn theo tài khoản)</p>
                   <p v-if="settingsErrors.maxParallel" class="mt-1 text-xs text-rose-600">{{ settingsErrors.maxParallel }}</p>
                 </div>
                 <div>

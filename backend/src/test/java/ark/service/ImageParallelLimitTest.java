@@ -35,9 +35,9 @@ class ImageParallelLimitTest {
     }
 
     @Test
-    void api888ImagesAreNotHeldToTheVideoDefault() {
-        assertEquals(12, ScriptImageRunner.api888Limit(3), "Chạy song song mặc định 3 (video) → ảnh 888API 12");
-        assertEquals(20, ScriptImageRunner.api888Limit(20), "đặt cao hơn thì theo dự án");
+    void api888ImagesFollowTheProjectSetting() {
+        assertEquals(30, ScriptImageRunner.imageLimit(project(30), 0, null, 0, 30), "ảnh 888API: đúng Chạy song song của dự án");
+        assertEquals(3, ScriptImageRunner.imageLimit(project(3), 0, null, 0, 30));
     }
 
     @Test
