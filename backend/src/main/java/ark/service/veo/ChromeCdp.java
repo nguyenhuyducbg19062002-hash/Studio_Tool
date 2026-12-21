@@ -119,7 +119,7 @@ public final class ChromeCdp implements AutoCloseable {
         // Cửa sổ cho người dùng (đăng nhập / Mở Chrome) luôn ở màn hình chính: không đặt thì Chrome mở lại chỗ đã lưu – có thể
         // là -32000 (lần tự lấy cookie ngầm) hoặc màn hình phụ → chia sẻ màn hình không thấy ô đăng nhập (09/12/2026)
         args.add(offscreen ? "--window-position=-32000,-32000" : "--window-position=80,60");
-        if (proxy != null && !proxy.isBlank()) args.add("--proxy-server=http://" + proxy);
+        if (proxy != null && !proxy.isBlank()) args.add("--proxy-server=" + (proxy.contains("://") ? proxy : "http://" + proxy));
         args.add(url);
         Process p = new ProcessBuilder(args).redirectErrorStream(true).redirectOutput(ProcessBuilder.Redirect.DISCARD).start();
         if (!debug) return new ChromeCdp(p, 0);

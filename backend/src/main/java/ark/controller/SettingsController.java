@@ -80,9 +80,62 @@ public class SettingsController {
     public java.util.Map<String, Object> museImport(@RequestBody java.util.Map<String, String> body) {
         java.util.List<ark.service.MuseAccounts.Parsed> rows = ark.service.MuseAccounts.parse(body == null ? null : body.get("text"));
         if (rows.isEmpty()) throw new IllegalArgumentException("Không đọc được tài khoản nào – mỗi dòng cần có cookie (hatch_sess=…)");
-        for (ark.service.MuseAccounts.Parsed r : rows) museAccounts.addWithCookie(r.email(), r.otpUrl(), r.cookie());
+        for (ark.service.MuseAccounts.Parsed r : rows) museAccounts.addWithCookie(r.email(), r.otpUrl(), r.cookie(), r.proxy());
         java.util.Map<String, Object> m = muse.status(false);
         m.put("imported", rows.size());
+        return m;
+    }
+
+    /** Muse: tự làm hết cho 1 tài khoản – cài VPN (hoặc dùng proxy riêng) → bật US → đăng nhập (cookie / tự nhập mã OTP). */
+    @PostMapping("/muse/accounts/{id}/setup")
+    public java.util.Map<String, Object> museSetup(@org.springframework.web.bind.annotation.PathVariable String id) throws Exception {
+        java.util.Map<String, Object> res = muse.setup(id);
+        java.util.Map<String, Object> m = muse.status(false);
+        m.putAll(res);
+        return m;
+    }
+
+    /** Muse: đặt proxy riêng cho 1 tài khoản {proxy} (trống = bỏ). Đóng Chrome của tài khoản để lần mở sau nhận proxy mới. */
+    @PutMapping("/muse/accounts/{id}/proxy")
+    public java.util.Map<String, Object> museSetProxy(@org.springframework.web.bind.annotation.PathVariable String id,
+                                                      @RequestBody java.util.Map<String, String> body) {
+        String v = body == null ? null : body.get("proxy");
+        if (v != null && !v.isBlank() && !ark.service.MuseProxyRelay.looks(v))
+            throw new IllegalArgumentException("Proxy sai dạng: " + v + " – cần host:cổng, host:cổng:user:pass hoặc user:pass@host:cổng");
+        museAccounts.setProxy(id, v);
+        muse.closeBrowser(id);
+        return muse.status(false);
+    }
+
+    /**
+     * Muse: dán danh sách proxy (mỗi dòng 1) → chia lần lượt cho các tài khoản theo thứ tự trong bảng ({onlyEmpty}: chỉ tài
+     * khoản chưa có proxy). Ít proxy hơn tài khoản thì dừng ở proxy cuối (không dùng chung 1 proxy cho 2 tài khoản).
+     */
+    @PostMapping("/muse/accounts/proxies")
+    public java.util.Map<String, Object> museAssignProxies(@RequestBody java.util.Map<String, Object> body) {
+        String text = body == null || body.get("text") == null ? "" : String.valueOf(body.get("text"));
+        boolean onlyEmpty = body != null && Boolean.TRUE.equals(body.get("onlyEmpty"));
+        java.util.List<String> list = new java.util.ArrayList<>();
+        java.util.List<String> bad = new java.util.ArrayList<>();
+        for (String line : text.split("\\R")) {
+            String v = line.trim();
+            if (v.isEmpty()) continue;
+            if (ark.service.MuseProxyRelay.looks(v)) list.add(v);
+            else bad.add(v);
+        }
+        if (list.isEmpty()) throw new IllegalArgumentException("Không đọc được proxy nào – mỗi dòng: host:cổng hoặc host:cổng:user:pass");
+        int i = 0, assigned = 0;
+        for (ark.service.MuseAccounts.Account a : museAccounts.all()) {
+            if (i >= list.size()) break;
+            if (onlyEmpty && a.proxy != null && !a.proxy.isBlank()) continue;
+            museAccounts.setProxy(a.id, list.get(i++));
+            muse.closeBrowser(a.id);
+            assigned++;
+        }
+        java.util.Map<String, Object> m = muse.status(false);
+        m.put("assigned", assigned);
+        m.put("proxies", list.size());
+        m.put("bad", bad);
         return m;
     }
 

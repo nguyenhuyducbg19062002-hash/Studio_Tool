@@ -51,6 +51,8 @@ public class MuseAccounts {
         public String cookie;
         /** true khi đã chèn cookie vào hồ sơ Chrome và muse.ai nhận đăng nhập. */
         public boolean cookieApplied;
+        /** Proxy riêng của tài khoản (host:cổng[:user:pass]); có thì Chrome hồ sơ này đi qua proxy thay cho Urban VPN. */
+        public String proxy;
         /** IP mà hồ sơ Chrome đi ra lần kiểm gần nhất (qua Urban VPN), nước của IP đó và lúc kiểm. */
         public String ip;
         public String ipCountry;
@@ -113,7 +115,7 @@ public class MuseAccounts {
     }
 
     /** Một dòng dán vào: email, link OTP, cookie. */
-    public record Parsed(String email, String otpUrl, String cookie) {}
+    public record Parsed(String email, String otpUrl, String cookie, String proxy) {}
 
     /**
      * Tách mỗi dòng "email | link-otp | hatch_sess=…" (hoặc chỉ "email | cookie"). Trường cookie giữ nguyên chuỗi dán
@@ -126,10 +128,15 @@ public class MuseAccounts {
             String line = raw.trim();
             if (line.isEmpty()) continue;
             String[] parts = line.split("\\s*\\|\\s*");
-            String email = null, otp = null, cookie = null;
+            String email = null, otp = null, cookie = null, proxy = null;
             for (String p : parts) {
                 String v = p.trim();
                 if (v.isEmpty()) continue;
+                // proxy riêng: host:cổng, host:cổng:user:pass, user:pass@host:cổng (link OTP có "?" nên không nhầm)
+                if (proxy == null && !v.contains("hatch_sess=") && !v.contains("?") && MuseProxyRelay.looks(v)) {
+                    proxy = v;
+                    continue;
+                }
                 if (cookie == null && (v.contains("hatch_sess=") || (!v.contains("@") && !v.startsWith("http") && v.length() > 40))) {
                     cookie = v;
                 } else if (email == null && v.contains("@")) {
@@ -140,12 +147,29 @@ public class MuseAccounts {
             }
             // nhận nếu có cookie (đăng nhập bằng cookie) HOẶC có email (đăng nhập bằng OTP qua link hộp thư)
             if (cookie == null && (email == null || email.isBlank())) continue;
-            out.add(new Parsed(email, otp, cookie));
+            out.add(new Parsed(email, otp, cookie, proxy));
         }
         return out;
     }
 
     /** Thêm tài khoản từ email + cookie; trùng email thì cập nhật cookie của tài khoản cũ. */
+    public synchronized Account addWithCookie(String email, String otpUrl, String cookie, String proxy) {
+        Account a = addWithCookie(email, otpUrl, cookie);
+        if (proxy != null && !proxy.isBlank()) {
+            a.proxy = proxy.trim();
+            save();
+        }
+        return a;
+    }
+
+    /** Đặt / bỏ proxy riêng của tài khoản (null hoặc trống = bỏ, quay về Urban VPN / proxy chung). */
+    public synchronized void setProxy(String id, String proxy) {
+        Account a = get(id);
+        if (a == null) return;
+        a.proxy = proxy == null || proxy.isBlank() ? null : proxy.trim();
+        save();
+    }
+
     public synchronized Account addWithCookie(String email, String otpUrl, String cookie) {
         Account a = null;
         if (email != null) {

@@ -66,7 +66,7 @@ public class MuseService {
                 return attached;
             }
             try {
-                c = ChromeCdp.launch(dir, HOME, config.museProxy(), true, false);
+                c = ChromeCdp.launch(dir, HOME, proxyArg(acct), true, false);
                 chromes.put(acct, c);
                 return c;
             } catch (IllegalStateException e) {
@@ -83,6 +83,109 @@ public class MuseService {
                 throw e;
             }
         }
+    }
+
+    /** Proxy cho Chrome của tài khoản: proxy riêng (qua cổng chuyển tiếp nếu có mật khẩu), không có thì proxy chung. */
+    private String proxyArg(String acct) throws IOException {
+        MuseAccounts.Account a = accounts.get(acct);
+        if (a != null && a.proxy != null && !a.proxy.isBlank()) {
+            String arg = MuseProxyRelay.chromeArg(a.proxy);
+            if (arg == null) throw new IOException("Proxy của " + a.name + " sai dạng: " + a.proxy + " (cần host:cổng hoặc host:cổng:user:pass)");
+            return arg;
+        }
+        return config.museProxy();
+    }
+
+    /** Tài khoản có proxy riêng (thì không dùng Urban VPN). */
+    public boolean hasProxy(String acct) {
+        MuseAccounts.Account a = accounts.get(acct);
+        return a != null && a.proxy != null && !a.proxy.isBlank();
+    }
+
+    /**
+     * Tự làm hết cho một tài khoản, đúng thứ tự: (1) có proxy riêng thì mở Chrome qua proxy; không thì cài Urban VPN (chép từ hồ
+     * sơ mẫu) và bật nối US; (2) kiểm IP; (3) đăng nhập bằng cookie hoặc email + mã OTP (app tự đọc mã từ link hộp thư).
+     * Đã đăng nhập rồi thì bỏ qua bước 3. Trả từng bước để giao diện hiện.
+     */
+    public Map<String, Object> setup(String acct) throws Exception {
+        Map<String, Object> r = new LinkedHashMap<>();
+        MuseAccounts.Account a = accounts.get(acct);
+        if (a == null) throw new IllegalArgumentException("Không có tài khoản Muse " + acct);
+        String label = a.name != null ? a.name : acct;
+        List<String> steps = new ArrayList<>();
+        boolean netOk;
+        if (hasProxy(acct)) {
+            closeBrowser(acct); // Chrome đang mở không qua proxy → mở lại để nhận proxy
+            Thread.sleep(800);
+            browser(acct);
+            String c;
+            String tab = openTab(acct, "about:blank");
+            try (ChromeCdp.Session s = page(acct, tab)) {
+                c = exitCountry(acct, s, steps::add, label);
+            } finally {
+                closeTarget(acct, tab);
+            }
+            String want = config.museCountry();
+            netOk = c != null && (want.isEmpty() || want.equalsIgnoreCase(c));
+            steps.add(c == null ? "Proxy " + MuseProxyRelay.parse(a.proxy).display() + ": không ra được mạng (proxy chết / sai mật khẩu?)"
+                    : "Proxy " + MuseProxyRelay.parse(a.proxy).display() + ": IP " + (a.ip != null ? a.ip : "?") + " (" + c + ")"
+                    + (netOk ? "" : " – không phải " + want + ", Muse sẽ chặn"));
+        } else {
+            if (!hasVpnExtension(acct)) {
+                Map<String, Object> v = installVpn(acct);
+                if (!Boolean.TRUE.equals(v.get("vpnInstalled"))) {
+                    steps.add("Chưa cài được Urban VPN: " + v.getOrDefault("vpnHint", "không rõ lý do"));
+                    r.put("steps", steps);
+                    r.put("ok", false);
+                    return r;
+                }
+                steps.add("Đã cài Urban VPN");
+            }
+            netOk = connectVpn(acct);
+            MuseAccounts.Account now = accounts.get(acct);
+            steps.add(netOk ? "Đã bật VPN US" + (now != null && now.ip != null ? " – IP " + now.ip + (now.ipCountry != null ? " (" + now.ipCountry + ")" : "") : "")
+                    : "Chưa bật được VPN US – mở Chrome tài khoản này bấm nút Urban VPN một lần");
+        }
+        a = accounts.get(acct);
+        boolean logged = a.cookieApplied && Boolean.TRUE.equals(safeLoggedIn(acct));
+        if (!logged) {
+            boolean byCookie = a.cookie != null && !a.cookie.isBlank();
+            boolean byOtp = a.email != null && !a.email.isBlank() && a.otpUrl != null && !a.otpUrl.isBlank();
+            if (!byCookie && !byOtp) {
+                steps.add("Không có cookie / email + link OTP – đăng nhập tay trong Chrome");
+            } else {
+                try {
+                    logged = byCookie ? applyCookie(acct, a.cookie) : loginWithOtp(acct, a.email, a.otpUrl);
+                } catch (Exception e) {
+                    steps.add("Lỗi đăng nhập: " + ark.exception.GlobalExceptionHandler.describe(e));
+                }
+                accounts.setCookieApplied(acct, logged, logged ? null : "Đăng nhập chưa được – bấm Tự làm lại");
+                steps.add(logged ? "Đã đăng nhập" + (byCookie ? " (cookie)" : " (tự nhập mã OTP)") : "Đăng nhập chưa xong");
+            }
+        } else {
+            steps.add("Đã đăng nhập sẵn");
+        }
+        if (logged && hasSharedIp(acct)) steps.add("⚠ Trùng IP với tài khoản khác");
+        log.info("Muse tự làm {}: {}", label, steps);
+        r.put("steps", steps);
+        r.put("ok", logged && netOk);
+        return r;
+    }
+
+    private Boolean safeLoggedIn(String acct) {
+        try {
+            return running(acct) ? loggedIn(acct) : null;
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
+    private boolean hasSharedIp(String acct) {
+        MuseAccounts.Account a = accounts.get(acct);
+        if (a == null || a.ip == null) return false;
+        for (MuseAccounts.Account o : accounts.all())
+            if (!o.id.equals(a.id) && a.ip.equals(o.ip) && Math.abs(a.ipAt - o.ipAt) < 6 * 3_600_000L) return true;
+        return false;
     }
 
     private boolean running(String acct) {
@@ -607,6 +710,7 @@ public class MuseService {
             x.put("used", a.used);
             x.put("exhaustedUntil", MuseAccounts.exhausted(a) ? a.exhaustedUntil : null);
             x.put("note", a.note);
+            x.put("proxy", a.proxy == null ? null : MuseProxyRelay.parse(a.proxy) != null ? MuseProxyRelay.parse(a.proxy).display() : a.proxy);
             x.put("ip", a.ip);
             x.put("ipWhere", a.ipCountry);
             x.put("ipAt", a.ipAt > 0 ? a.ipAt : null);
@@ -667,6 +771,9 @@ public class MuseService {
             synchronized (inFlight) {
                 for (MuseAccounts.Account a : accounts.all()) {
                     if (!a.enabled || MuseAccounts.exhausted(a) || skip.contains(a.id)) continue;
+                    // tài khoản nhập hàng loạt (cookie / email+OTP) mà chưa đăng nhập xong thì chưa chia clip
+                    boolean hasCreds = (a.cookie != null && !a.cookie.isBlank()) || (a.email != null && a.otpUrl != null && !a.otpUrl.isBlank());
+                    if (hasCreds && !a.cookieApplied) continue;
                     int busy = inFlight.getOrDefault(a.id, 0);
                     int left = (limit > 0 ? limit - a.used : 1000) - busy; // giữ chỗ cho clip đang chạy
                     if (left <= 0) continue;
@@ -893,7 +1000,7 @@ public class MuseService {
         while (true) {
             String c = exitCountry(acct, s, say, label);
             if (c == null || want.equalsIgnoreCase(c)) return; // không đọc được IP thì cứ gửi (Muse sẽ tự báo nếu bị chặn)
-            if (!tried && hasVpnExtension(acct)) { // tự bật VPN một lần
+            if (!tried && hasVpnExtension(acct) && !hasProxy(acct)) { // tự bật VPN một lần (tài khoản dùng proxy riêng thì không)
                 tried = true;
                 say.accept("Đang tự bật Urban VPN (US) cho " + label + "…");
                 try {

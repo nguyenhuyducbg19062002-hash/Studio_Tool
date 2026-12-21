@@ -15,6 +15,11 @@ const loading = ref(false)
 const saving = ref(false)
 const busy = ref('')
 const importText = ref('')
+const proxyText = ref('')
+const proxyOnlyEmpty = ref(true)
+const autoSetup = ref(true)
+const setupLog = ref([]) // tiến độ "Tự làm hết": [{ name, steps, ok }]
+const setupRun = ref({ done: 0, total: 0, stop: false })
 const URBAN_VPN = 'https://chromewebstore.google.com/detail/eppiocemhmnlbhjplcgkofciiegomcon'
 let timer = null
 
@@ -76,7 +81,60 @@ async function importAccounts() {
     const r = await api.post('/settings/muse/accounts/import', { text: importText.value })
     status.value = r
     importText.value = ''
-    ElMessage.success(`Đã nhập ${r.imported} tài khoản – bấm "Đăng nhập tất cả" để vào bằng cookie`)
+    ElMessage.success(`Đã nhập ${r.imported} tài khoản`)
+  } finally {
+    busy.value = ''
+  }
+  if (autoSetup.value) await setupAll(true)
+}
+
+/** Proxy riêng: dán danh sách (mỗi dòng 1) → chia lần lượt cho các tài khoản. */
+async function assignProxies() {
+  if (!proxyText.value.trim()) {
+    ElMessage.warning('Dán danh sách proxy vào ô (mỗi dòng 1)')
+    return
+  }
+  busy.value = 'proxies'
+  try {
+    const r = await api.post('/settings/muse/accounts/proxies', { text: proxyText.value, onlyEmpty: proxyOnlyEmpty.value })
+    status.value = r
+    proxyText.value = ''
+    const bad = r.bad?.length ? ` · ${r.bad.length} dòng sai dạng bị bỏ` : ''
+    ElMessage.success(`Đã gán ${r.assigned} proxy (đọc được ${r.proxies})${bad}. Bấm "Tự làm hết" để mở Chrome qua proxy + đăng nhập.`)
+  } finally {
+    busy.value = ''
+  }
+}
+
+/** Tự làm hết, lần lượt từng tài khoản: cài VPN (hoặc dùng proxy riêng) → bật US → đăng nhập (cookie / tự nhập mã OTP). */
+async function setupAll(onlyNotReady = true) {
+  const rows = (status.value?.accounts || []).filter((a) => a.enabled && !a.exhaustedUntil && (!onlyNotReady || !a.cookieApplied || !a.ip))
+  if (!rows.length) {
+    ElMessage.info('Mọi tài khoản đã sẵn sàng')
+    return
+  }
+  busy.value = 'setupAll'
+  setupLog.value = []
+  setupRun.value = { done: 0, total: rows.length, stop: false }
+  let ok = 0
+  try {
+    for (const a of rows) {
+      if (setupRun.value.stop) break
+      const item = reactive({ name: a.email || a.name, steps: ['Đang làm…'], ok: null })
+      setupLog.value.unshift(item)
+      try {
+        const r = await api.post(`/settings/muse/accounts/${a.id}/setup`, {}, { timeout: 600000, silent: true })
+        status.value = r
+        item.steps = r.steps || []
+        item.ok = !!r.ok
+        if (r.ok) ok++
+      } catch (e) {
+        item.steps = ['Lỗi: ' + (e?.response?.data?.message || e?.message || 'không rõ')]
+        item.ok = false
+      }
+      setupRun.value.done++
+    }
+    ElMessage[ok === rows.length ? 'success' : 'warning'](`Tự làm xong: ${ok}/${rows.length} tài khoản sẵn sàng tạo video`)
   } finally {
     busy.value = ''
   }
@@ -151,6 +209,16 @@ async function act(a, what) {
       const r = await api.post(`/settings/muse/accounts/${a.id}/connect-vpn`, {}, { timeout: 120000 })
       status.value = r
       ElMessage[r.connected ? 'success' : 'warning'](r.connected ? `${a.name}: đã bật VPN (US)` : `${a.name}: chưa nối được US – thử lại hoặc đổi server Urban VPN`)
+    } else if (what === 'setup') {
+      const r = await api.post(`/settings/muse/accounts/${a.id}/setup`, {}, { timeout: 600000 })
+      status.value = r
+      setupLog.value.unshift({ name: a.email || a.name, steps: r.steps || [], ok: !!r.ok })
+      ElMessage[r.ok ? 'success' : 'warning'](`${a.name}: ${(r.steps || []).slice(-1)[0] || ''}`)
+    } else if (what === 'proxy') {
+      const r = await ElMessageBox.prompt('Proxy riêng cho tài khoản này (để trống = bỏ, dùng Urban VPN) – host:cổng · host:cổng:user:pass · user:pass@host:cổng',
+        'Proxy – ' + (a.email || a.name), { inputValue: '', inputPlaceholder: '1.2.3.4:8000:user:pass' })
+      status.value = await api.put(`/settings/muse/accounts/${a.id}/proxy`, { proxy: r.value || '' })
+      ElMessage.success(r.value ? `Đã đặt proxy cho ${a.name} – bấm "Tự làm" để mở Chrome qua proxy` : `Đã bỏ proxy của ${a.name}`)
     } else if (what === 'login') {
       const r = await api.post(`/settings/muse/accounts/${a.id}/login`)
       status.value = r
@@ -232,7 +300,8 @@ onUnmounted(() => clearInterval(timer))
       </el-table-column>
       <el-table-column label="VPN" width="170" align="center">
         <template #default="{ row }">
-          <template v-if="row.hasVpn">
+          <div v-if="row.proxy" class="hint" title="Tài khoản này đi qua proxy riêng, không dùng Urban VPN">Proxy {{ row.proxy }}</div>
+          <template v-else-if="row.hasVpn">
             <StatusBadge status="ok" label="Đã cài" />
             <el-button size="small" text type="success" :loading="busy === 'connectvpn' + row.id" @click="act(row, 'connectvpn')">Bật US</el-button>
           </template>
@@ -251,7 +320,9 @@ onUnmounted(() => clearInterval(timer))
           <el-button v-if="row.hasCookie || (row.email && row.otpUrl)" size="small" type="primary" :loading="busy === 'login' + row.id" @click="act(row, 'login')">
             {{ row.hasCookie ? 'Đăng nhập (cookie)' : 'Đăng nhập (OTP)' }}
           </el-button>
+          <el-button size="small" type="warning" plain :loading="busy === 'setup' + row.id" @click="act(row, 'setup')">Tự làm</el-button>
           <el-button size="small" plain :loading="busy === 'open' + row.id" @click="act(row, 'open')">Mở Chrome</el-button>
+          <el-button size="small" text @click="act(row, 'proxy')">Proxy</el-button>
           <el-button size="small" :loading="busy === 'reset' + row.id" @click="act(row, 'reset')">Đặt lại lượt</el-button>
           <el-button size="small" text @click="act(row, 'toggle')">{{ row.enabled ? 'Tắt' : 'Bật' }}</el-button>
           <el-button size="small" text @click="act(row, 'rename')">Đổi tên</el-button>
@@ -262,18 +333,56 @@ onUnmounted(() => clearInterval(timer))
 
     <!-- Các bước thêm & dùng tài khoản, theo đúng thứ tự: nhập → cài VPN → đăng nhập -->
     <div class="rounded-xl ring-1 ring-inset ring-slate-200 dark:ring-zinc-700">
-      <div class="border-b border-slate-200 px-4 py-2 text-sm font-semibold dark:border-zinc-700">Thêm tài khoản hàng loạt (3 bước)</div>
+      <div class="border-b border-slate-200 px-4 py-2 text-sm font-semibold dark:border-zinc-700">Thêm tài khoản hàng loạt – dán vào là app tự làm hết</div>
 
       <div class="space-y-3 p-4">
         <div>
           <div class="mb-1 text-sm font-medium">Bước 1 — Dán tài khoản bên bán gửi</div>
           <el-input v-model="importText" type="textarea" :autosize="{ minRows: 4, maxRows: 10 }"
-            placeholder="Kiểu 1 (có cookie): email | link đọc OTP | hatch_sess=...&#10;Kiểu 2 (email + OTP): email | https://...link đọc OTP...&#10;(mỗi dòng một tài khoản)" spellcheck="false" />
+            placeholder="email | https://...link đọc OTP...&#10;email | link OTP | hatch_sess=... (có cookie)&#10;email | link OTP | 1.2.3.4:8000:user:pass (kèm proxy riêng)&#10;(mỗi dòng một tài khoản)" spellcheck="false" />
           <p class="hint mt-1">
             Nhận cả 2 kiểu bên bán gửi: <b>có cookie</b> (<code>email | link OTP | hatch_sess=…</code>) đăng nhập ngay bằng cookie; hoặc
             <b>email + link OTP</b> (<code>email | https://…?email=…</code>) app tự nhập email, đọc mã từ link rồi đăng nhập. Chỉ lưu trên máy này.
           </p>
-          <el-button class="mt-2" type="primary" :loading="busy === 'import'" @click="importAccounts">Nhập tài khoản</el-button>
+          <div class="mt-2 flex flex-wrap items-center gap-3">
+            <el-button type="primary" :loading="busy === 'import'" :disabled="busy === 'setupAll'" @click="importAccounts">Nhập tài khoản</el-button>
+            <el-checkbox v-model="autoSetup">Nhập xong tự làm hết (cài VPN → bật US → đăng nhập, tự nhập mã OTP)</el-checkbox>
+          </div>
+        </div>
+
+        <el-divider class="!my-1" />
+
+        <div>
+          <div class="mb-1 text-sm font-medium">Proxy riêng từng tài khoản (tuỳ chọn – không có thì dùng Urban VPN)</div>
+          <el-input v-model="proxyText" type="textarea" :autosize="{ minRows: 2, maxRows: 8 }" spellcheck="false"
+            placeholder="Mỗi dòng 1 proxy Mỹ: host:cổng · host:cổng:user:pass · user:pass@host:cổng" />
+          <p class="hint mt-1">
+            App chia lần lượt: proxy 1 → tài khoản 1, proxy 2 → tài khoản 2… (theo thứ tự trong bảng). Tài khoản có proxy thì Chrome của nó
+            đi qua proxy đó – <b>mỗi tài khoản chắc chắn một IP riêng</b>, không cần Urban VPN. Proxy có mật khẩu app tự xử lý.
+          </p>
+          <div class="mt-2 flex flex-wrap items-center gap-3">
+            <el-button :loading="busy === 'proxies'" @click="assignProxies">Chia proxy cho các tài khoản</el-button>
+            <el-checkbox v-model="proxyOnlyEmpty">Chỉ tài khoản chưa có proxy</el-checkbox>
+          </div>
+        </div>
+
+        <el-divider class="!my-1" />
+
+        <div>
+          <div class="mb-1 text-sm font-medium">Tự làm hết cho mọi tài khoản chưa sẵn sàng</div>
+          <p class="hint">Lần lượt từng tài khoản: cài Urban VPN (hoặc mở Chrome qua proxy riêng) → bật IP Mỹ → đăng nhập (cookie, hoặc app tự nhập email
+            và tự đọc mã OTP từ link). Xong tài khoản nào là tài khoản đó vào hàng chia clip khi chạy dự án.</p>
+          <div class="mt-2 flex flex-wrap items-center gap-2">
+            <el-button type="warning" :loading="busy === 'setupAll'" @click="setupAll(true)">⚡ Tự làm hết</el-button>
+            <el-button v-if="busy === 'setupAll'" @click="setupRun.stop = true">Dừng sau tài khoản này</el-button>
+            <span v-if="setupRun.total" class="hint">{{ setupRun.done }}/{{ setupRun.total }} tài khoản</span>
+          </div>
+          <div v-if="setupLog.length" class="mt-2 max-h-56 space-y-1 overflow-auto rounded-lg bg-slate-50 p-2 text-xs dark:bg-zinc-800">
+            <div v-for="(l, i) in setupLog" :key="i">
+              <b :class="l.ok === true ? 'text-emerald-600' : l.ok === false ? 'text-red-600' : ''">{{ l.ok === true ? '✓' : l.ok === false ? '✗' : '…' }} {{ l.name }}</b>
+              <span class="hint"> — {{ l.steps.join(' · ') }}</span>
+            </div>
+          </div>
         </div>
 
         <el-divider class="!my-1" />
