@@ -35,6 +35,21 @@ class PamSeedanceInputsTest {
     }
 
     @Test
+    void cameraViewsAreKnownByCode() {
+        ScriptReference r = new ScriptReference();
+        r.setCode("LOC-NORTHWIND-STALL.view-f4c9b1");
+        assertTrue(r.isPamCameraView());
+        r.setCode("LOC-K.cam-1a2b3c");
+        assertTrue(r.isPamCameraView());
+        r.setCode("LOC-K.view-1a2b3c.plan");
+        assertFalse(r.isPamCameraView());
+        r.setCode("LOC-K.primary");
+        assertFalse(r.isPamCameraView());
+        r.setCode("LOC-K.space");
+        assertFalse(r.isPamCameraView());
+    }
+
+    @Test
     void cameraPlansAreDrawnByPamNeverByAi() {
         ScriptReference r = new ScriptReference();
         r.setCode("LOC-K.cam-1a2b3c.plan");

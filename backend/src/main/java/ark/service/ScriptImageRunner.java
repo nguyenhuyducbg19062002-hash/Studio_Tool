@@ -210,6 +210,11 @@ public class ScriptImageRunner {
                         + ".png trong Ảnh tham chiếu, rồi đồng bộ thư mục");
                 return;
             }
+            if (r.isPamCameraView() && r.inputList().isEmpty()) { // 21/12/2026 tEST2: view-f4c9b1 không có dòng prompt → prompt chung theo tên mã → phố núi
+                fail(refId, "Ảnh góc quay " + r.getCode() + " không có dòng prompt trong reference-prompts.xlsx của PAM (thiếu mô hình 3D + sơ đồ máy): "
+                        + "không tạo bằng prompt chung vì sẽ ra sai bối cảnh. Chạy lại PAM bản mới rồi nhập lại bộ file");
+                return;
+            }
             if (r.getImagePrompt() == null || r.getImagePrompt().isBlank()) {
                 throw new IllegalArgumentException("Chưa có prompt ảnh cho mã " + r.getCode());
             }

@@ -124,6 +124,11 @@ public class ScriptReference {
         return code != null && code.toLowerCase(java.util.Locale.ROOT).endsWith(".plan");
     }
 
+    /** Ảnh góc quay PAM (LOC-X.view-…, LOC-X.cam-…; không phải sơ đồ .plan): luôn làm từ mô hình 3D + sơ đồ máy + góc chính/phụ. */
+    public boolean isPamCameraView() {
+        return code != null && !isPamPlan() && code.matches("(?i).+\\.(view|cam)-[0-9a-f]{6}");
+    }
+
     public ImageStatus getImageStatus() {
         return imageStatus == null ? ImageStatus.NONE : imageStatus;
     }
