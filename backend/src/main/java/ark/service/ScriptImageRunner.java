@@ -99,6 +99,17 @@ public class ScriptImageRunner {
      * Số ảnh của dự án được gửi cùng lúc: Chạy song song; dự án Veo (ảnh qua Google Flow) không quá "Ảnh cùng lúc mỗi tài khoản" × số tài
      * khoản; đang bị chặn → THROTTLED_PARALLEL; vừa hết bị chặn → tăng dần theo rampLimit (mỗi ảnh tạo được +1).
      */
+    /**
+     * Ảnh bằng 888API (21/12/2026): mỗi ảnh là một lệnh gọi đồng bộ vài phút, 888API không giới hạn luồng như Google Flow,
+     * nên không bị "Chạy song song" của dự án (mặc định 3, đặt cho video) kìm: tối thiểu chừng này ảnh cùng lúc.
+     * Đang nghỉ vì 888API báo 429 / quá tải thì dispatch đã dừng theo cooldown.
+     */
+    static final int API888_IMAGE_PARALLEL = 12;
+
+    static int api888Limit(int projectLimit) {
+        return Math.max(projectLimit, API888_IMAGE_PARALLEL);
+    }
+
     static int imageLimit(ScriptProject p, int busyStreak, Integer ramp, int flowAccounts, int flowPerAccount) {
         int limit = Math.max(1, p.getMaxParallel());
         if (flowAccounts > 0) limit = Math.min(limit, Math.min(ark.service.veo.VeoSettings.MAX_TOTAL_THREADS, flowPerAccount * flowAccounts));
@@ -152,6 +163,7 @@ public class ScriptImageRunner {
         int limit = imageLimit(p, projectBusy.getOrDefault(projectId, 0), rampLimit.get(projectId),
                 p.isVeo() ? veoImages.accountCount(p) : 0, veoImages.imagesPerAccount());
         if (rampLimit.containsKey(projectId) && limit >= p.getMaxParallel()) rampLimit.remove(projectId);
+        if (!p.isVeo() && Api888Service.isImageModel(model(p).id())) limit = api888Limit(limit);
         // Ảnh gốc trước, rồi theo loại / mã; mã có ảnh đầu vào (PAM Seedance) sau cùng
         List<ScriptReference> ordered = new ArrayList<>(queue);
         ordered.sort((a, b) -> Boolean.compare(a.getIdentityCode() != null || !a.inputList().isEmpty(), b.getIdentityCode() != null || !b.inputList().isEmpty()));

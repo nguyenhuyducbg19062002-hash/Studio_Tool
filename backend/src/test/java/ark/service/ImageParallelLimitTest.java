@@ -33,4 +33,29 @@ class ImageParallelLimitTest {
         assertEquals(5, ScriptImageRunner.imageLimit(project(20), 0, 5, 0, 30), "mỗi ảnh tạo được +1");
         assertEquals(4, ScriptImageRunner.imageLimit(project(20), 0, 9, 1, 4), "không vượt trần theo tài khoản");
     }
+
+    @Test
+    void api888ImagesAreNotHeldToTheVideoDefault() {
+        assertEquals(12, ScriptImageRunner.api888Limit(3), "Chạy song song mặc định 3 (video) → ảnh 888API 12");
+        assertEquals(20, ScriptImageRunner.api888Limit(20), "đặt cao hơn thì theo dự án");
+    }
+
+    @Test
+    void bigReferencesAreSentAsSmallJpeg() throws Exception {
+        java.nio.file.Path dir = java.nio.file.Files.createTempDirectory("ark888test");
+        java.nio.file.Path big = dir.resolve("LOC-X.primary.png");
+        java.awt.image.BufferedImage img = new java.awt.image.BufferedImage(3000, 1688, java.awt.image.BufferedImage.TYPE_INT_RGB);
+        java.util.Random rnd = new java.util.Random(1);
+        for (int y = 0; y < img.getHeight(); y++) for (int x = 0; x < img.getWidth(); x++) img.setRGB(x, y, rnd.nextInt(0xFFFFFF));
+        javax.imageio.ImageIO.write(img, "png", big.toFile());
+        java.nio.file.Path out = Api888Service.uploadCopy(big);
+        org.junit.jupiter.api.Assertions.assertNotEquals(big, out);
+        java.awt.image.BufferedImage r = javax.imageio.ImageIO.read(out.toFile());
+        assertEquals(2048, r.getWidth());
+        org.junit.jupiter.api.Assertions.assertTrue(java.nio.file.Files.size(out) < java.nio.file.Files.size(big));
+        java.nio.file.Path small = dir.resolve("plan.png");
+        javax.imageio.ImageIO.write(new java.awt.image.BufferedImage(200, 100, java.awt.image.BufferedImage.TYPE_INT_RGB), "png", small.toFile());
+        assertEquals(small, Api888Service.uploadCopy(small), "ảnh nhỏ gửi nguyên");
+        java.nio.file.Files.deleteIfExists(out);
+    }
 }

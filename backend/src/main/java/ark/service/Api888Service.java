@@ -229,6 +229,49 @@ public class Api888Service {
      * Tạo một ảnh bằng model ảnh 888API, lưu vào target. Có ảnh tham chiếu → /v1/images/edits (gửi file trên máy),
      * không có → /v1/images/generations. Gọi đồng bộ, không tự gửi lại khi lỗi (tạo ảnh tính tiền).
      */
+    /** Ảnh tham chiếu lớn hơn chừng này byte được gửi bản JPEG thu nhỏ (cạnh dài tối đa UPLOAD_MAX_SIDE). */
+    static final long UPLOAD_MAX_BYTES = 1_000_000;
+    static final int UPLOAD_MAX_SIDE = 2048;
+
+    /**
+     * Bản gửi lên 888API của một ảnh tham chiếu (21/12/2026): ảnh góc quay PAM gửi kèm 4 ảnh, góc chính / phụ PNG 2–3 MB
+     * mỗi ảnh → mỗi lệnh gọi tải lên ~10 MB, nhân với số ảnh chạy song song. Ảnh nhỏ (sơ đồ máy) gửi nguyên; ảnh lớn
+     * gửi JPEG chất lượng 0.92, cạnh dài ≤ 2048 px (file tạm, xoá sau khi gọi). Đọc không được thì gửi nguyên.
+     */
+    static Path uploadCopy(Path p) {
+        try {
+            if (Files.size(p) <= UPLOAD_MAX_BYTES) return p;
+            java.awt.image.BufferedImage src = javax.imageio.ImageIO.read(p.toFile());
+            if (src == null) return p;
+            double k = Math.min(1.0, (double) UPLOAD_MAX_SIDE / Math.max(src.getWidth(), src.getHeight()));
+            int w = Math.max(1, (int) Math.round(src.getWidth() * k)), h = Math.max(1, (int) Math.round(src.getHeight() * k));
+            java.awt.image.BufferedImage rgb = new java.awt.image.BufferedImage(w, h, java.awt.image.BufferedImage.TYPE_INT_RGB);
+            java.awt.Graphics2D g = rgb.createGraphics();
+            g.setRenderingHint(java.awt.RenderingHints.KEY_INTERPOLATION, java.awt.RenderingHints.VALUE_INTERPOLATION_BICUBIC);
+            g.setColor(java.awt.Color.WHITE);
+            g.fillRect(0, 0, w, h);
+            g.drawImage(src, 0, 0, w, h, null);
+            g.dispose();
+            String base = p.getFileName().toString().replaceAll("\\.[^.]+$", "");
+            Path out = Files.createTempFile("ark888-" + base.replaceAll("[^A-Za-z0-9._@-]", "_") + "-", ".jpg");
+            javax.imageio.ImageWriter wr = javax.imageio.ImageIO.getImageWritersByFormatName("jpg").next();
+            javax.imageio.ImageWriteParam prm = wr.getDefaultWriteParam();
+            prm.setCompressionMode(javax.imageio.ImageWriteParam.MODE_EXPLICIT);
+            prm.setCompressionQuality(0.92f);
+            try (javax.imageio.stream.ImageOutputStream ios = javax.imageio.ImageIO.createImageOutputStream(out.toFile())) {
+                wr.setOutput(ios);
+                wr.write(null, new javax.imageio.IIOImage(rgb, null, null), prm);
+            } finally {
+                wr.dispose();
+            }
+            if (Files.size(out) >= Files.size(p)) { Files.deleteIfExists(out); return p; }
+            return out;
+        } catch (Exception | Error e) {
+            log.warn("888API: không thu nhỏ được {} – gửi nguyên ({})", p.getFileName(), e.getMessage());
+            return p;
+        }
+    }
+
     public void makeImage(String modelId, String prompt, String ratio, String level, List<Path> refs, Path target,
                           Consumer<String> say) throws IOException, InterruptedException {
         String id = modelId.startsWith(IMAGE_PREFIX) ? modelId.substring(IMAGE_PREFIX.length()) : modelId;
@@ -246,7 +289,18 @@ public class Api888Service {
             body.put("response_format", "url");
             res = c.generateImage(body);
         } else {
-            res = c.editImage(id, prompt, size, refs);
+            List<Path> temps = new ArrayList<>();
+            List<Path> send = new ArrayList<>();
+            for (Path p : refs) {
+                Path small = uploadCopy(p);
+                send.add(small);
+                if (!small.equals(p)) temps.add(small);
+            }
+            try {
+                res = c.editImage(id, prompt, size, send);
+            } finally {
+                for (Path t : temps) Files.deleteIfExists(t);
+            }
         }
         say.accept("888API đã tạo xong – đang tải ảnh về…");
         c.saveImage(res, target);
