@@ -602,6 +602,11 @@ public class MuseService {
                     java.net.http.HttpResponse.BodyHandlers.ofString());
             return Json.parse(r.body());
         } catch (Exception direct) {
+            try {
+                return Json.parse(getViaPublicDns(inbox));
+            } catch (Exception doh) {
+                log.debug("Đọc hộp thư qua DNS công cộng lỗi: {}", doh.toString());
+            }
             if (acct == null) throw direct;
             String tab = openTab(acct, inbox);
             try (ChromeCdp.Session s = page(acct, tab)) {
@@ -617,6 +622,85 @@ public class MuseService {
                 closeTarget(acct, tab);
             }
         }
+    }
+
+    /**
+     * GET https khi DNS của máy không phân giải được tên miền: hỏi IP qua DNS-over-HTTPS của Cloudflare (1.1.1.1, gọi bằng IP
+     * nên không cần DNS), nối thẳng tới IP đó nhưng vẫn bắt tay TLS + kiểm chứng chỉ theo đúng tên miền.
+     */
+    static String getViaPublicDns(String url) throws Exception {
+        java.net.URI u = java.net.URI.create(url);
+        String host = u.getHost();
+        int port = u.getPort() > 0 ? u.getPort() : 443;
+        java.net.http.HttpResponse<String> dns = HTTP.send(java.net.http.HttpRequest.newBuilder(java.net.URI.create(
+                        "https://1.1.1.1/dns-query?type=A&name=" + java.net.URLEncoder.encode(host, java.nio.charset.StandardCharsets.UTF_8)))
+                .timeout(java.time.Duration.ofSeconds(10)).header("accept", "application/dns-json").GET().build(),
+                java.net.http.HttpResponse.BodyHandlers.ofString());
+        String ip = null;
+        for (Object a : Json.list(Json.parse(dns.body()), "Answer")) {
+            String d = Json.str(a, "data");
+            if (d != null && d.matches("\\d+\\.\\d+\\.\\d+\\.\\d+")) {
+                ip = d;
+                break;
+            }
+        }
+        if (ip == null) throw new IOException("DNS công cộng không có IP cho " + host);
+        java.net.Socket raw = new java.net.Socket();
+        raw.connect(new java.net.InetSocketAddress(ip, port), 15_000);
+        raw.setSoTimeout(20_000);
+        javax.net.ssl.SSLSocket tls = (javax.net.ssl.SSLSocket) ((javax.net.ssl.SSLSocketFactory) javax.net.ssl.SSLSocketFactory.getDefault())
+                .createSocket(raw, host, port, true);
+        javax.net.ssl.SSLParameters sp = tls.getSSLParameters();
+        sp.setEndpointIdentificationAlgorithm("HTTPS"); // kiểm chứng chỉ theo tên miền
+        sp.setServerNames(List.of(new javax.net.ssl.SNIHostName(host)));
+        tls.setSSLParameters(sp);
+        try (tls) {
+            tls.startHandshake();
+            String path = u.getRawPath() + (u.getRawQuery() != null ? "?" + u.getRawQuery() : "");
+            String req = "GET " + path + " HTTP/1.1" + CRLF + "Host: " + host + CRLF + "User-Agent: Mozilla/5.0" + CRLF
+                    + "Accept: application/json" + CRLF + "Accept-Encoding: identity" + CRLF + "Connection: close" + CRLF + CRLF;
+            tls.getOutputStream().write(req.getBytes(java.nio.charset.StandardCharsets.ISO_8859_1));
+            tls.getOutputStream().flush();
+            return httpBody(tls.getInputStream().readAllBytes());
+        }
+    }
+
+    private static final String CRLF = "\r\n";
+
+    /** Thân của một trả lời HTTP/1.1 thô (gỡ chunked nếu có), đọc theo byte rồi mới giải mã UTF-8. */
+    static String httpBody(byte[] all) throws IOException {
+        int sep = -1;
+        for (int i = 0; i + 3 < all.length; i++) {
+            if (all[i] == '\r' && all[i + 1] == '\n' && all[i + 2] == '\r' && all[i + 3] == '\n') {
+                sep = i;
+                break;
+            }
+        }
+        if (sep < 0) throw new IOException("Hộp thư trả lời không đúng HTTP");
+        String head = new String(all, 0, sep, java.nio.charset.StandardCharsets.ISO_8859_1).toLowerCase(java.util.Locale.ROOT);
+        int pos = sep + 4;
+        if (!head.contains("transfer-encoding: chunked")) return new String(all, pos, all.length - pos, java.nio.charset.StandardCharsets.UTF_8);
+        java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();
+        while (pos < all.length) {
+            int eol = pos;
+            while (eol + 1 < all.length && !(all[eol] == '\r' && all[eol + 1] == '\n')) eol++;
+            if (eol + 1 >= all.length) break;
+            String sz = new String(all, pos, eol - pos, java.nio.charset.StandardCharsets.ISO_8859_1).trim();
+            int semi = sz.indexOf(';');
+            if (semi >= 0) sz = sz.substring(0, semi);
+            int n;
+            try {
+                n = Integer.parseInt(sz, 16);
+            } catch (NumberFormatException e) {
+                break;
+            }
+            if (n == 0) break;
+            int start = eol + 2;
+            int take = Math.min(n, all.length - start);
+            out.write(all, start, take);
+            pos = start + take + 2;
+        }
+        return out.toString(java.nio.charset.StandardCharsets.UTF_8);
     }
 
     /** Id các mail hiện có (để bỏ qua mã cũ). */
