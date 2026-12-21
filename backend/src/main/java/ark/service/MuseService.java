@@ -513,6 +513,9 @@ public class MuseService {
         if (waitEval(s, "!!document.querySelector('textarea')", 8_000)) return true; // đã đăng nhập sẵn
         if (Boolean.TRUE.equals(s.eval(EXPIRED_JS))) throw new SessionExpired();
         if (!waitEval(s, "!!document.querySelector('input')", 40_000)) throw new IOException("Trang đăng nhập Muse không hiện ô email");
+        // mail đã có TRƯỚC khi gửi email (mã cũ) – chụp trước khi bấm Continue: mail mã mới tới rất nhanh, chụp sau thì mã mới
+        // bị coi là cũ và chờ hết 150s (21/12/2026: 2/10 tài khoản)
+        java.util.Set<String> before = inboxIds(acct, inbox);
         // 1) nhập email rồi Continue
         s.eval("(() => { const i = document.querySelector('input[aria-label=\"Mobile number or email\"]') || document.querySelector('input[type=text]'); if (i) i.focus(); })()");
         type(s, email);
@@ -527,7 +530,6 @@ public class MuseService {
             Thread.sleep(800);
         }
         // 3) đọc mã OTP mới từ hộp thư
-        java.util.Set<String> before = inboxIds(acct, inbox);
         String code = null;
         long end = System.currentTimeMillis() + 150_000L;
         while (System.currentTimeMillis() < end) {
