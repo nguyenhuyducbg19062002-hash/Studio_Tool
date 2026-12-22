@@ -170,6 +170,7 @@ public class ScriptImageRunner {
             if (!r.inputList().isEmpty() || isBoard(r, all.keySet())) { // PAM Seedance: tạo theo đợt, chờ mọi ảnh đầu vào đã có và đã duyệt
                 String wait = waitingInput(r, all);
                 if (wait != null) {
+                    queueMissingInputs(r, all);
                     if (!wait.equals(r.getImageError())) update(r.getId(), x -> x.setImageError(wait));
                     continue;
                 }
@@ -523,9 +524,29 @@ public class ScriptImageRunner {
         for (String code : inputsOf(r, all.keySet())) {
             ScriptReference in = all.get(code);
             if (in == null) return "Không có ảnh đầu vào " + code + " trong dự án — nhập reference-prompts.xlsx của PAM hoặc thêm ảnh " + code;
+            if (in.getImageStatus() == ImageStatus.FAILED && !baseReady(in)) {
+                return "Ảnh đầu vào " + code + " tạo lỗi — bấm Tạo lại ở mã " + code;
+            }
             if (!baseReady(in)) return "Chờ ảnh đầu vào " + code + " (đợt trước) được tạo và duyệt";
         }
         return null;
+    }
+
+    /**
+     * Ảnh đầu vào chưa từng xếp hàng (NONE, chưa có ảnh dùng được) → tự xếp hàng tạo. 22/12/2026 dự án 277: bước trung gian PAM
+     * (LOC-X.space / .primary / .secondary) không clip nào dùng nên "Tạo ảnh còn thiếu" bỏ qua → 218 ảnh góc quay chờ mãi.
+     * Ảnh đầu vào tạo lỗi (FAILED) không tự gửi lại: báo để người dùng xem lỗi rồi bấm Tạo lại.
+     */
+    private void queueMissingInputs(ScriptReference r, Map<String, ScriptReference> all) {
+        for (String code : inputsOf(r, all.keySet())) {
+            ScriptReference in = all.get(code);
+            if (in == null || in.getImageStatus() != ImageStatus.NONE || baseReady(in) || active.containsKey(in.getId())) continue;
+            boolean board = isBoard(in, all.keySet());
+            if (!board && !in.isPamPlan() && (in.getImagePrompt() == null || in.getImagePrompt().isBlank())) continue;
+            if (references.moveImageIf(in.getId(), ImageStatus.NONE, ImageStatus.PENDING) > 0) {
+                log.info("Tự xếp hàng ảnh đầu vào {} (cần cho {})", code, r.getCode());
+            }
+        }
     }
 
     /** File ảnh đầu vào theo đúng thứ tự (ảnh 1, ảnh 2…). */
