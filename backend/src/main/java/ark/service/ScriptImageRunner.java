@@ -876,6 +876,22 @@ public class ScriptImageRunner {
                 });
                 return;
             }
+            if (guardrail(ae)) { // 22/12/2026: GPT Image chặn nhầm prompt bình thường (LOC-LINDEN-LIVING-ROOM.space) – lần sau thường qua
+                String m = "GPT Image chặn nhầm prompt (bộ lọc an toàn của OpenAI, tự ghi “please retry”)";
+                update(refId, x -> {
+                    int n = x.getImageAttempt() + 1;
+                    x.setImageAttempt(n);
+                    if (n < max) {
+                        x.setImageStatus(ImageStatus.PENDING);
+                        x.setImageError(m + " – tự thử lại (lần " + n + "/" + max + ")");
+                    } else {
+                        x.setImageStatus(ImageStatus.FAILED);
+                        x.setImageError(m + " – đã thử " + max + " lần: sửa bớt chữ dễ bị hiểu nhầm trong prompt (khoá, chốt, ẩn, máu, vũ khí…) "
+                                + "hoặc đổi model ảnh (Gemini / Seedream) rồi bấm Tạo lại");
+                    }
+                });
+                return;
+            }
             // Tạo ảnh 888API tính tiền và có thể đã tạo dù báo lỗi (5xx / hết giờ) → không tự gửi lại, để người dùng bấm Tạo lại
             fail(refId, "888API: " + ae.getMessage() + (ae.status() == 401 || ae.status() == 402 || ae.status() == 403
                     ? " – kiểm tra key / số dư ở Cài đặt › 888API" : ae.status() >= 500 ? " – có thể đã tạo, kiểm tra lịch sử 888API rồi bấm Tạo lại" : ""));
@@ -919,6 +935,13 @@ public class ScriptImageRunner {
                 return Network.MAYBE_SENT;
         }
         return Network.NONE;
+    }
+
+    /** Bộ lọc an toàn của model chặn prompt (OpenAI "may violate our guardrails" / "safety system"): không ổn định, thử lại thường qua. */
+    static boolean guardrail(ark.integration.api888.Api888Exception e) {
+        if (e.status() != 400 && e.status() != 422) return false;
+        String m = String.valueOf(e.getMessage()).toLowerCase(java.util.Locale.ROOT);
+        return m.contains("guardrail") || m.contains("safety system") || m.contains("content policy") || m.contains("moderation");
     }
 
     private void retryOrFail(Long refId, int max, String msg) {
