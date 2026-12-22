@@ -76,6 +76,19 @@ public final class Api888Client {
      */
     public Map<String, Object> editImage(String model, String prompt, String size, java.util.List<Path> images)
             throws IOException, InterruptedException {
+        Multipart m = multipart(model, prompt, size, images);
+        HttpRequest req = auth(HttpRequest.newBuilder(URI.create(baseUrl + "/v1/images/edits")))
+                .timeout(Duration.ofMinutes(40))
+                .header("Content-Type", m.contentType())
+                .POST(HttpRequest.BodyPublishers.ofByteArray(m.body()))
+                .build();
+        return handle(http.send(req, HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8)));
+    }
+
+    /** Thân multipart của /v1/images/edits và /v1/images/tasks/edits. */
+    record Multipart(String contentType, byte[] body) {}
+
+    static Multipart multipart(String model, String prompt, String size, java.util.List<Path> images) throws IOException {
         String boundary = "----ark888" + java.util.UUID.randomUUID().toString().replace("-", "");
         java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();
         java.util.function.BiConsumer<String, String> field = (k, v) -> out.writeBytes(("--" + boundary
@@ -96,10 +109,58 @@ public final class Api888Client {
             out.writeBytes("\r\n".getBytes(StandardCharsets.UTF_8));
         }
         out.writeBytes(("--" + boundary + "--\r\n").getBytes(StandardCharsets.UTF_8));
-        HttpRequest req = auth(HttpRequest.newBuilder(URI.create(baseUrl + "/v1/images/edits")))
-                .timeout(Duration.ofMinutes(40))
-                .header("Content-Type", "multipart/form-data; boundary=" + boundary)
-                .POST(HttpRequest.BodyPublishers.ofByteArray(out.toByteArray()))
+        return new Multipart("multipart/form-data; boundary=" + boundary, out.toByteArray());
+    }
+
+    // ---------- ảnh bất đồng bộ (888api.xin/docs › 图片异步任务) ----------
+    // POST /v1/images/tasks/generations (JSON) | /v1/images/tasks/edits (multipart), header Idempotency-Key → 202 {id, status}
+    // GET  /v1/images/tasks/{id} → {status: queued|running|success|failed|expired|interrupted|unknown}; mỗi 5–10s
+    // GET  /v1/images/tasks/{id}/result → JSON gốc (thành công: data[].url) hoặc mã lỗi + nội dung lỗi gốc; gọi sớm → 409
+    // GET  /v1/images/tasks/by-key (header Idempotency-Key) → tìm lại task khi gửi xong mà mất phản hồi
+    // Mỗi tài khoản: chạy cùng lúc 2 task, tính cả hàng chờ tối đa 24; chờ quá 15 phút chưa chạy → expired.
+
+    /** Gửi task tạo ảnh từ chữ. Không tự gửi lại: mất phản hồi thì tìm bằng {@link #imageTaskByKey}. */
+    public Map<String, Object> submitImageTask(String idempotencyKey, Map<String, Object> body) throws IOException, InterruptedException {
+        HttpRequest req = auth(HttpRequest.newBuilder(URI.create(baseUrl + "/v1/images/tasks/generations")))
+                .timeout(Duration.ofMinutes(3))
+                .header("Content-Type", "application/json; charset=utf-8")
+                .header("Idempotency-Key", idempotencyKey)
+                .POST(HttpRequest.BodyPublishers.ofString(Json.write(body), StandardCharsets.UTF_8))
+                .build();
+        return handle(http.send(req, HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8)));
+    }
+
+    /** Gửi task tạo ảnh theo ảnh tham chiếu (multipart, file trên máy). Thân tối đa 32 MiB. */
+    public Map<String, Object> submitImageEditTask(String idempotencyKey, String model, String prompt, String size, java.util.List<Path> images)
+            throws IOException, InterruptedException {
+        Multipart m = multipart(model, prompt, size, images);
+        if (m.body().length > 32L * 1024 * 1024) {
+            throw new Api888Exception(413, null, "Ảnh tham chiếu quá lớn: " + (m.body().length / 1024 / 1024) + " MiB (888API nhận tối đa 32 MiB mỗi ảnh tạo)", null);
+        }
+        HttpRequest req = auth(HttpRequest.newBuilder(URI.create(baseUrl + "/v1/images/tasks/edits")))
+                .timeout(Duration.ofMinutes(5))
+                .header("Content-Type", m.contentType())
+                .header("Idempotency-Key", idempotencyKey)
+                .POST(HttpRequest.BodyPublishers.ofByteArray(m.body()))
+                .build();
+        return handle(http.send(req, HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8)));
+    }
+
+    public Map<String, Object> imageTask(String id) throws IOException, InterruptedException {
+        return get("/v1/images/tasks/" + enc(id), Duration.ofSeconds(60));
+    }
+
+    /** Kết quả task đã xong: thành công → JSON tạo ảnh gốc ({data:[{url}]}); thất bại → ném Api888Exception với mã lỗi gốc. */
+    public Map<String, Object> imageTaskResult(String id) throws IOException, InterruptedException {
+        return get("/v1/images/tasks/" + enc(id) + "/result", Duration.ofMinutes(2));
+    }
+
+    /** Tìm task theo Idempotency-Key đã gửi (404 = 888API chưa nhận task này). */
+    public Map<String, Object> imageTaskByKey(String idempotencyKey) throws IOException, InterruptedException {
+        HttpRequest req = auth(HttpRequest.newBuilder(URI.create(baseUrl + "/v1/images/tasks/by-key")))
+                .timeout(Duration.ofSeconds(30))
+                .header("Idempotency-Key", idempotencyKey)
+                .GET()
                 .build();
         return handle(http.send(req, HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8)));
     }
@@ -247,6 +308,11 @@ public final class Api888Client {
     static Api888Exception error(int status, String body, Integer retryAfter) {
         String msg = null;
         String code = null;
+        if (body != null && body.stripLeading().startsWith("<")) { // trang lỗi HTML của nginx (vd "429 Too Many Requests")
+            java.util.regex.Matcher t = java.util.regex.Pattern.compile("(?is)<title>(.*?)</title>").matcher(body);
+            String title = t.find() ? t.group(1).strip() : "";
+            return new Api888Exception(status, null, defaultMessage(status) + (title.isEmpty() ? "" : " (" + title + ")"), retryAfter);
+        }
         try {
             Object v = Json.parse(body == null || body.isBlank() ? "{}" : body);
             Object err = Json.path(v, "error");

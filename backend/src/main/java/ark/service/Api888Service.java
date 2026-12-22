@@ -225,10 +225,6 @@ public class Api888Service {
         };
     }
 
-    /**
-     * Tạo một ảnh bằng model ảnh 888API, lưu vào target. Có ảnh tham chiếu → /v1/images/edits (gửi file trên máy),
-     * không có → /v1/images/generations. Gọi đồng bộ, không tự gửi lại khi lỗi (tạo ảnh tính tiền).
-     */
     /** Ảnh tham chiếu lớn hơn chừng này byte được gửi bản JPEG thu nhỏ (cạnh dài tối đa UPLOAD_MAX_SIDE). */
     static final long UPLOAD_MAX_BYTES = 1_000_000;
     static final int UPLOAD_MAX_SIDE = 2048;
@@ -272,38 +268,202 @@ public class Api888Service {
         }
     }
 
+    /**
+     * Số ảnh 888API được gửi / đang chờ kết quả cùng lúc trong cả app (22/12/2026). Tài liệu 888API: mỗi tài khoản chỉ CHẠY 2 ảnh một
+     * lúc, hàng chờ tối đa 24, chờ quá 15 phút chưa chạy thì bị huỷ. Trước đây gửi 11–12 lệnh đồng bộ cùng lúc → nginx 429 / image_queue_busy
+     * liên tục (log 22/12 09:50–10:01: 120 lần 429, không ra ảnh nào). Gửi nhiều hơn không nhanh hơn, chỉ làm đầy hàng chờ.
+     */
+    static final int IMAGE_INFLIGHT = 6;
+    /** Khoảng cách tối thiểu giữa hai lần gửi ảnh mới (cả app). */
+    static final long SUBMIT_GAP_MS = 2500;
+    /** Bị 429 liên tục quá thời gian này thì trả lỗi 429 cho hàng đợi (dự án tự nghỉ rồi tạo lại). */
+    static final long BUSY_GIVE_UP_MINUTES = 30;
+    /** Chờ một task tối đa chừng này (tính cả xếp hàng). */
+    static final long TASK_MAX_MINUTES = 90;
+    /** Mã lỗi khi task hết hạn trong hàng chờ 888API: chưa tạo ảnh, hàng đợi tự gửi lại (không tính lần thử). */
+    public static final String TASK_EXPIRED = "task_expired";
+
+    private static final java.util.concurrent.Semaphore imageSlots = new java.util.concurrent.Semaphore(IMAGE_INFLIGHT, true);
+    private static final Object submitLock = new Object();
+    private static long lastSubmitAt;
+    /** 888API vừa báo 429: mọi lần gửi ảnh mới chờ tới lúc này (không để mỗi ảnh tự gửi lại một kiểu). */
+    private static volatile Instant busyUntil = Instant.EPOCH;
+    private static final java.util.concurrent.atomic.AtomicInteger busyStreak = new java.util.concurrent.atomic.AtomicInteger();
+
+    /**
+     * Tạo một ảnh bằng model ảnh 888API, lưu vào target. Dùng task bất đồng bộ của 888API (888api.xin/docs › 图片异步任务):
+     * /v1/images/tasks/edits khi có ảnh tham chiếu (gửi file trên máy), /v1/images/tasks/generations khi không có; hỏi tiến độ
+     * mỗi ~10s rồi tải ảnh. Không tự gửi lại khi có thể đã tạo (tính tiền): mất phản hồi lúc gửi thì tìm lại task theo Idempotency-Key.
+     * Máy chủ chưa có API bất đồng bộ (404/405) → gọi đồng bộ như cũ.
+     */
     public void makeImage(String modelId, String prompt, String ratio, String level, List<Path> refs, Path target,
                           Consumer<String> say) throws IOException, InterruptedException {
         String id = modelId.startsWith(IMAGE_PREFIX) ? modelId.substring(IMAGE_PREFIX.length()) : modelId;
         String size = imageSize(modelId, ratio, level);
         Api888Client c = client();
-        say.accept("888API " + id + (size == null ? "" : " " + size) + (refs.isEmpty() ? "" : " · " + refs.size() + " ảnh tham chiếu")
-                + " – đang tạo ảnh (có thể mất vài phút)…");
-        Map<String, Object> res;
-        if (refs.isEmpty()) {
-            Map<String, Object> body = new LinkedHashMap<>();
-            body.put("model", id);
-            body.put("prompt", prompt);
-            body.put("n", 1);
-            if (size != null) body.put("size", size);
-            body.put("response_format", "url");
-            res = c.generateImage(body);
-        } else {
-            List<Path> temps = new ArrayList<>();
+        String what = "888API " + id + (size == null ? "" : " " + size) + (refs.isEmpty() ? "" : " · " + refs.size() + " ảnh tham chiếu");
+        if (!imageSlots.tryAcquire()) {
+            say.accept(what + " – chờ lượt: đang có " + IMAGE_INFLIGHT + " ảnh gửi 888API (mỗi tài khoản 888API chỉ tạo 2 ảnh một lúc)…");
+            imageSlots.acquire();
+        }
+        List<Path> temps = new ArrayList<>();
+        try {
             List<Path> send = new ArrayList<>();
             for (Path p : refs) {
                 Path small = uploadCopy(p);
                 send.add(small);
                 if (!small.equals(p)) temps.add(small);
             }
+            Map<String, Object> body = new LinkedHashMap<>();
+            body.put("model", id);
+            body.put("prompt", prompt);
+            body.put("n", 1);
+            if (size != null) body.put("size", size);
+            body.put("response_format", "url");
+            Map<String, Object> receipt = submitTask(c, id, prompt, size, send, body, what, say);
+            Map<String, Object> res;
+            if (receipt == null) { // máy chủ không có API bất đồng bộ → đồng bộ như cũ
+                say.accept(what + " – đang tạo ảnh (có thể mất vài phút)…");
+                res = send.isEmpty() ? c.generateImage(body) : c.editImage(id, prompt, size, send);
+            } else {
+                String task = Api888Client.taskId(receipt);
+                if (task == null) throw new IOException("888API nhận ảnh nhưng không trả mã task: " + Json.write(receipt));
+                log.info("888API ảnh: task {} ({})", task, what);
+                res = waitTask(c, task, what, say);
+            }
+            busyStreak.set(0);
+            say.accept("888API đã tạo xong – đang tải ảnh về…");
+            c.saveImage(res, target);
+        } finally {
+            imageSlots.release();
+            for (Path t : temps) Files.deleteIfExists(t);
+        }
+    }
+
+    /** Gửi task (giãn cách cả app, chờ chung khi bị 429). null = máy chủ chưa có /v1/images/tasks. */
+    private Map<String, Object> submitTask(Api888Client c, String id, String prompt, String size, List<Path> send, Map<String, Object> body,
+                                           String what, Consumer<String> say) throws IOException, InterruptedException {
+        Instant giveUp = Instant.now().plus(Duration.ofMinutes(BUSY_GIVE_UP_MINUTES));
+        for (int attempt = 0; ; attempt++) {
+            long wait;
+            while ((wait = Duration.between(Instant.now(), busyUntil).toMillis()) > 0) {
+                say.accept(what + " – 888API đang bận (429), chờ " + (wait + 999) / 1000 + "s rồi gửi…");
+                Thread.sleep(Math.min(wait, 5000));
+            }
+            synchronized (submitLock) {
+                long gap = lastSubmitAt + SUBMIT_GAP_MS - System.currentTimeMillis();
+                if (gap > 0) Thread.sleep(gap);
+                lastSubmitAt = System.currentTimeMillis();
+            }
+            say.accept(what + " – đang gửi…");
+            String key = UUID.randomUUID().toString().replace("-", ""); // mỗi lần gửi một khoá mới (429 = máy chủ chưa nhận)
             try {
-                res = c.editImage(id, prompt, size, send);
-            } finally {
-                for (Path t : temps) Files.deleteIfExists(t);
+                return send.isEmpty() ? c.submitImageTask(key, body) : c.submitImageEditTask(key, id, prompt, size, send);
+            } catch (ark.integration.api888.Api888Exception e) {
+                if (e.status() == 429) {
+                    int n = busyStreak.incrementAndGet();
+                    long secs = e.retryAfterSeconds() != null ? Math.max(5, e.retryAfterSeconds()) : Math.min(300, 15L << Math.min(n - 1, 4));
+                    Instant until = Instant.now().plusSeconds(secs + (long) (Math.random() * 5));
+                    if (until.isAfter(busyUntil)) busyUntil = until;
+                    log.info("888API ảnh: 429 ({}) – mọi ảnh chờ {}s", e.getMessage(), secs);
+                    if (Instant.now().isAfter(giveUp)) throw e;
+                    continue;
+                }
+                if ((e.status() == 404 || e.status() == 405) && attempt == 0) return null;
+                if (e.status() >= 500) {
+                    Map<String, Object> found = findByKey(c, key, say);
+                    if (found != null) return found;
+                }
+                throw e;
+            } catch (IOException e) { // đứt / hết giờ lúc gửi: có thể 888API đã nhận → tìm theo khoá, không gửi lại
+                Map<String, Object> found = findByKey(c, key, say);
+                if (found != null) return found;
+                throw e;
             }
         }
-        say.accept("888API đã tạo xong – đang tải ảnh về…");
-        c.saveImage(res, target);
+    }
+
+    private static Map<String, Object> findByKey(Api888Client c, String key, Consumer<String> say) throws InterruptedException {
+        say.accept("888API: mất phản hồi lúc gửi – đang kiểm tra 888API đã nhận ảnh chưa…");
+        for (long w : new long[] {5000, 15000, 30000}) {
+            Thread.sleep(w);
+            try {
+                Map<String, Object> r = c.imageTaskByKey(key);
+                if (Api888Client.taskId(r) != null) return r;
+            } catch (IOException e) {
+                // 404 = chưa nhận; lỗi mạng: thử lại
+            }
+        }
+        return null;
+    }
+
+    /** Hỏi tiến độ task tới khi xong; trả JSON kết quả ({data:[{url}]}). */
+    static Map<String, Object> waitTask(Api888Client c, String task, String what, Consumer<String> say)
+            throws IOException, InterruptedException {
+        return waitTask(c, task, what, say, 8000, 4000);
+    }
+
+    static Map<String, Object> waitTask(Api888Client c, String task, String what, Consumer<String> say, long pollMs, long jitterMs)
+            throws IOException, InterruptedException {
+        Instant start = Instant.now();
+        Instant deadline = start.plus(Duration.ofMinutes(TASK_MAX_MINUTES));
+        int errors = 0;
+        String shortId = task.length() > 8 ? task.substring(0, 8) : task;
+        while (true) {
+            Thread.sleep(pollMs + (long) (Math.random() * jitterMs));
+            long sec = Duration.between(start, Instant.now()).toSeconds();
+            String clock = sec / 60 + ":" + String.format("%02d", sec % 60);
+            Map<String, Object> st;
+            try {
+                st = c.imageTask(task);
+                errors = 0;
+            } catch (ark.integration.api888.Api888Exception e) {
+                if (e.status() == 429) {
+                    Thread.sleep(1000L * (e.retryAfterSeconds() != null ? Math.max(5, e.retryAfterSeconds()) : 20));
+                    continue;
+                }
+                if ((e.status() == 404 || e.status() >= 500) && ++errors <= 20) continue;
+                throw e;
+            } catch (IOException e) {
+                if (++errors <= 20) continue;
+                throw e;
+            }
+            String status = String.valueOf(Json.str(st, "status")).toLowerCase(java.util.Locale.ROOT);
+            switch (status) {
+                case "success", "succeeded", "completed" -> {
+                    return taskResult(c, task, pollMs);
+                }
+                case "failed" -> {
+                    Map<String, Object> r = taskResult(c, task, pollMs); // thất bại: /result trả mã lỗi gốc → ném Api888Exception
+                    if (!Json.list(r, "data").isEmpty()) return r;
+                    throw new ark.integration.api888.Api888Exception(422, "task_failed", "888API tạo ảnh thất bại: " + Json.write(r), null);
+                }
+                case "expired", "interrupted" -> throw new ark.integration.api888.Api888Exception(503, TASK_EXPIRED,
+                        "888API xếp hàng quá lâu, task bị huỷ trước khi chạy (chưa tạo ảnh)", null);
+                case "unknown" -> throw new ark.integration.api888.Api888Exception(502, "task_unknown",
+                        "888API chưa xác nhận kết quả task " + task + " – kiểm tra lịch sử 888API trước khi tạo lại", null);
+                default -> say.accept(what + " – " + ("running".equals(status) ? "đang tạo ảnh" : "đang xếp hàng ở 888API")
+                        + " · " + clock + " · task " + shortId);
+            }
+            if (Instant.now().isAfter(deadline)) {
+                throw new IOException("888API quá " + TASK_MAX_MINUTES + " phút chưa xong task " + task + " (trạng thái " + status + ")");
+            }
+        }
+    }
+
+    private static Map<String, Object> taskResult(Api888Client c, String task, long pollMs) throws IOException, InterruptedException {
+        for (int i = 0; ; i++) {
+            try {
+                return c.imageTaskResult(task);
+            } catch (ark.integration.api888.Api888Exception e) {
+                // 409 = gọi sớm; task "failed" thì /result trả đúng mã lỗi gốc (có thể 5xx) → sau vài lần ném nguyên lỗi
+                boolean again = e.status() == 409 || e.status() == 429 || e.status() >= 500;
+                if (!again || i >= 4) throw e;
+            } catch (IOException e) {
+                if (i >= 4) throw e;
+            }
+            Thread.sleep(Math.min(5000, pollMs));
+        }
     }
 
     // ---------- danh sách model trực tiếp từ bảng giá 888API ----------

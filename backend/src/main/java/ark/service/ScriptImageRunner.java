@@ -843,6 +843,14 @@ public class ScriptImageRunner {
                 });
                 return;
             }
+            if (Api888Service.TASK_EXPIRED.equals(ae.code())) { // task hết hạn trong hàng chờ 888API: chưa tạo ảnh → tự gửi lại
+                if (project != null) cooldown.merge(project.getId(), Instant.now().plusSeconds(30), (a, b) -> a.isAfter(b) ? a : b);
+                update(refId, x -> {
+                    x.setImageStatus(ImageStatus.PENDING);
+                    x.setImageError("888API xếp hàng quá 15 phút, huỷ trước khi chạy (chưa tạo ảnh) – tự gửi lại");
+                });
+                return;
+            }
             // Tạo ảnh 888API tính tiền và có thể đã tạo dù báo lỗi (5xx / hết giờ) → không tự gửi lại, để người dùng bấm Tạo lại
             fail(refId, "888API: " + ae.getMessage() + (ae.status() == 401 || ae.status() == 402 || ae.status() == 403
                     ? " – kiểm tra key / số dư ở Cài đặt › 888API" : ae.status() >= 500 ? " – có thể đã tạo, kiểm tra lịch sử 888API rồi bấm Tạo lại" : ""));
