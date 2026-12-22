@@ -459,7 +459,8 @@ const missingRefs = computed(() => refs.data.value.filter((r) => !r.file && r.us
 /** Trạng thái ảnh của một mã: thiếu / chờ duyệt / đang tạo / bị chặn / có. */
 function refState(r) {
   if (r.imageStatus === 'REVIEW') return 'review'
-  if (r.imageStatus === 'PENDING' || r.imageStatus === 'GENERATING') return 'generating'
+  if (r.imageStatus === 'GENERATING') return 'generating'
+  if (r.imageStatus === 'PENDING') return 'queued'
   if (!r.file) return 'missing'
   if (r.blockedReason) return 'blocked'
   return 'ok'
@@ -468,14 +469,15 @@ const REF_STATE = {
   missing: { label: 'thiếu', chip: 'bg-rose-50 text-rose-700 ring-rose-300 dark:bg-rose-500/10 dark:text-rose-300 dark:ring-rose-500/40' },
   blocked: { label: 'bị chặn', chip: 'bg-rose-50 text-rose-700 ring-rose-300 dark:bg-rose-500/10 dark:text-rose-300 dark:ring-rose-500/40' },
   review: { label: 'chờ duyệt', chip: 'bg-indigo-50 text-indigo-700 ring-indigo-300 dark:bg-indigo-500/10 dark:text-indigo-300 dark:ring-indigo-500/40' },
+  queued: { label: 'chờ lượt', chip: 'bg-slate-100 text-slate-600 ring-slate-300 dark:bg-zinc-800 dark:text-zinc-300 dark:ring-zinc-600' },
   generating: { label: 'đang tạo', chip: 'bg-amber-50 text-amber-700 ring-amber-300 dark:bg-amber-500/10 dark:text-amber-300 dark:ring-amber-500/40' },
   ok: { label: 'có ảnh', chip: 'bg-emerald-50 text-emerald-700 ring-emerald-200 dark:bg-emerald-500/10 dark:text-emerald-300 dark:ring-emerald-500/30' }
 }
-const STATE_ORDER = { missing: 0, blocked: 1, review: 2, generating: 3, ok: 4 }
+const STATE_ORDER = { missing: 0, blocked: 1, review: 2, generating: 3, queued: 4, ok: 5 }
 /** Lọc lưới ảnh: '' tất cả · missing (thiếu / bị chặn) · review (chờ duyệt). */
 const refFilter = ref('')
 const refSummary = computed(() => {
-  const r = { total: 0, ok: 0, missing: 0, review: 0, generating: 0, blocked: 0 }
+  const r = { total: 0, ok: 0, missing: 0, review: 0, generating: 0, queued: 0, blocked: 0 }
   for (const x of refs.data.value || []) {
     r.total++
     r[refState(x)]++
@@ -1847,6 +1849,7 @@ function downloadZip(what) {
                 <span v-if="refSummary.blocked" class="text-rose-600 dark:text-rose-400">· {{ refSummary.blocked }} bị chặn</span>
                 <span v-if="refSummary.review" class="text-indigo-600 dark:text-indigo-400">· {{ refSummary.review }} chờ duyệt</span>
                 <span v-if="refSummary.generating" class="text-amber-600 dark:text-amber-400">· {{ refSummary.generating }} đang tạo</span>
+                <span v-if="refSummary.queued" class="text-slate-500 dark:text-zinc-400" title="Đã bấm tạo, đang xếp hàng chờ tới lượt (số ảnh tạo cùng lúc có giới hạn)">· {{ refSummary.queued }} chờ lượt</span>
                 <el-radio-group v-model="refFilter" size="small" class="ml-auto">
                   <el-radio-button value="">Tất cả ({{ refSummary.total }})</el-radio-button>
                   <el-radio-button value="missing">Thiếu ({{ refSummary.missing + refSummary.blocked }})</el-radio-button>
