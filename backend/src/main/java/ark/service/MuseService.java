@@ -47,6 +47,7 @@ public class MuseService {
 
     private final Config config;
     private final MuseAccounts accounts;
+    private final ark.service.muse.MuseMailboxes mailboxes;
     /** Chrome của từng tài khoản (id → Chrome). */
     private final Map<String, ChromeCdp> chromes = new ConcurrentHashMap<>();
     /** Số clip đang chạy trên từng tài khoản. */
@@ -150,17 +151,18 @@ public class MuseService {
         boolean logged = a.cookieApplied && Boolean.TRUE.equals(safeLoggedIn(acct));
         if (!logged) {
             boolean byCookie = a.cookie != null && !a.cookie.isBlank();
-            boolean byOtp = a.email != null && !a.email.isBlank() && a.otpUrl != null && !a.otpUrl.isBlank();
+            boolean byOtp = ark.service.muse.MuseMailboxes.canLogin(a);
             if (!byCookie && !byOtp) {
-                steps.add("Không có cookie / email + link OTP – đăng nhập tay trong Chrome");
+                steps.add("Không có cookie / email + hộp thư (link OTP hoặc Hotmail) – đăng nhập tay trong Chrome");
             } else {
                 try {
-                    logged = byCookie ? applyCookie(acct, a.cookie) : loginWithOtp(acct, a.email, a.otpUrl);
+                    logged = byCookie ? applyCookie(acct, a.cookie) : loginWithMail(acct);
                 } catch (Exception e) {
                     steps.add("Lỗi đăng nhập: " + ark.exception.GlobalExceptionHandler.describe(e));
                 }
                 accounts.setCookieApplied(acct, logged, logged ? null : "Đăng nhập chưa được – bấm Tự làm lại");
-                steps.add(logged ? "Đã đăng nhập" + (byCookie ? " (cookie)" : " (tự nhập mã OTP)") : "Đăng nhập chưa xong");
+                steps.add(logged ? "Đã đăng nhập" + (byCookie ? " (cookie)" : a.hasHotmail() ? " (mã qua likemmo)" : " (tự nhập mã OTP)")
+                        : "Đăng nhập chưa xong");
             }
         } else {
             steps.add("Đã đăng nhập sẵn");
@@ -290,7 +292,7 @@ public class MuseService {
         MuseAccounts.Account a = accounts.get(acct);
         Path dir = MuseAccounts.profileDir(acct);
         boolean used = Files.isDirectory(dir.resolve("Default"));
-        boolean canRelogin = a != null && ((a.cookie != null && !a.cookie.isBlank()) || (a.email != null && a.otpUrl != null && !a.otpUrl.isBlank()));
+        boolean canRelogin = a != null && ((a.cookie != null && !a.cookie.isBlank()) || ark.service.muse.MuseMailboxes.canLogin(a));
         if (used && !canRelogin) {
             r.put("vpnInstalled", false);
             r.put("vpnHint", "Hồ sơ đã đăng nhập nhưng không có cookie / email+OTP để đăng nhập lại – mở Chrome tài khoản này cài Urban VPN bằng tay.");
@@ -306,7 +308,7 @@ public class MuseService {
         if (cloned && used) {
             boolean ok;
             if (a.cookie != null && !a.cookie.isBlank()) ok = applyCookie(acct, a.cookie);
-            else ok = loginWithOtp(acct, a.email, a.otpUrl);
+            else ok = loginWithMail(acct);
             accounts.setCookieApplied(acct, ok, ok ? null : "Cài VPN xong nhưng đăng nhập lại chưa được – bấm Đăng nhập lại");
             r.put("loggedIn", ok);
         }
@@ -454,18 +456,17 @@ public class MuseService {
         }
     }
 
-    /** HTTP để đọc hộp thư tạm (link OTP bên bán cấp). */
-    private static final java.net.http.HttpClient HTTP = java.net.http.HttpClient.newBuilder()
-            .connectTimeout(java.time.Duration.ofSeconds(15)).build();
-
     /**
-     * Đăng nhập tài khoản bằng email + mã OTP (loại tài khoản chỉ có email và link hộp thư tạm). Mở muse.ai → nhập email →
-     * Muse gửi mã về hộp thư → app đọc mã từ link bên bán → nhập mã. Không mật khẩu, mã dùng một lần.
+     * Đăng nhập tài khoản bằng email + mã gửi về hộp thư. Mở muse.ai → nhập email → Muse gửi mã → app đọc mã (Hotmail qua
+     * likemmo, hoặc link hộp thư tạm bên bán – {@link ark.service.muse.MuseMailboxes}) → nhập mã. Không mật khẩu Muse.
      */
-    public boolean loginWithOtp(String acct, String email, String otpUrl) throws Exception {
-        if (email == null || email.isBlank()) throw new IllegalArgumentException("Thiếu email để đăng nhập OTP");
-        String inbox = inboxApi(otpUrl, email);
-        if (inbox == null) throw new IllegalArgumentException("Link đọc OTP không hợp lệ (cần link hộp thư tạm bên bán gửi)");
+    public boolean loginWithMail(String acct) throws Exception {
+        MuseAccounts.Account a = accounts.get(acct);
+        if (a == null) throw new IllegalArgumentException("Không có tài khoản Muse " + acct);
+        String email = a.email;
+        if (email == null || email.isBlank()) throw new IllegalArgumentException("Thiếu email để đăng nhập bằng mã");
+        ark.service.muse.OtpMailbox inbox = mailboxes.forAccount(a, url -> readJsonInChrome(acct, url));
+        if (inbox == null) throw new IllegalArgumentException("Tài khoản chưa có hộp thư đọc mã (link hộp thư tạm, hoặc Hotmail email|pass|refresh_token|client_id)");
         cloneVpn(acct); // hồ sơ mới: tự cài Urban VPN trước khi mở
         ChromeCdp c = browser(acct);
         String tab = null;
@@ -509,13 +510,13 @@ public class MuseService {
             + "|phiên (đăng nhập )?(đã )?hết hạn|tải lại trang/i.test(document.body.innerText)";
 
     /** Một lượt đăng nhập OTP; ném {@link SessionExpired} nếu Muse đòi tải lại. */
-    private boolean otpAttempt(String acct, ChromeCdp.Session s, String email, String inbox) throws Exception {
+    private boolean otpAttempt(String acct, ChromeCdp.Session s, String email, ark.service.muse.OtpMailbox inbox) throws Exception {
         if (waitEval(s, "!!document.querySelector('textarea')", 8_000)) return true; // đã đăng nhập sẵn
         if (Boolean.TRUE.equals(s.eval(EXPIRED_JS))) throw new SessionExpired();
         if (!waitEval(s, "!!document.querySelector('input')", 40_000)) throw new IOException("Trang đăng nhập Muse không hiện ô email");
         // mail đã có TRƯỚC khi gửi email (mã cũ) – chụp trước khi bấm Continue: mail mã mới tới rất nhanh, chụp sau thì mã mới
         // bị coi là cũ và chờ hết 150s (21/12/2026: 2/10 tài khoản)
-        java.util.Set<String> before = inboxIds(acct, inbox);
+        java.util.Set<String> before = inbox.snapshot();
         // 1) nhập email rồi Continue
         s.eval("(() => { const i = document.querySelector('input[aria-label=\"Mobile number or email\"]') || document.querySelector('input[type=text]'); if (i) i.focus(); })()");
         type(s, email);
@@ -533,12 +534,15 @@ public class MuseService {
         String code = null;
         long end = System.currentTimeMillis() + 150_000L;
         while (System.currentTimeMillis() < end) {
-            code = newOtp(acct, inbox, before);
+            code = inbox.newCode(before);
             if (code != null) break;
             if (Boolean.TRUE.equals(s.eval(EXPIRED_JS))) throw new SessionExpired();
             Thread.sleep(3000);
         }
-        if (code == null) throw new IOException("Không nhận được mã OTP sau 150s (xem hộp thư " + inbox + ")");
+        if (code == null) {
+            String why = inbox.lastError();
+            throw new IOException("Không nhận được mã sau 150s (" + inbox.describe() + ")" + (why != null ? ": " + why : ""));
+        }
         // 4) nhập mã + nhớ thiết bị + Next (tab đăng nhập lên trước: có thể vừa mở tab đọc hộp thư)
         try {
             s.send("Page.bringToFront", Map.of());
@@ -579,158 +583,21 @@ public class MuseService {
         return false;
     }
 
-    /** Từ link hộp thư tạm (vd https://tuan89.site/?email=…) suy ra API đọc hộp thư cho {@code email}. */
-    static String inboxApi(String otpUrl, String email) {
-        if (otpUrl == null || otpUrl.isBlank()) return null;
-        try {
-            java.net.URI u = java.net.URI.create(otpUrl.trim());
-            String origin = u.getScheme() + "://" + u.getAuthority();
-            return origin + "/api/temp-mail/inbox?email=" + java.net.URLEncoder.encode(email, java.nio.charset.StandardCharsets.UTF_8);
-        } catch (Exception e) {
-            return null;
-        }
-    }
-
-    /**
-     * Đọc hộp thư tạm. Thử trực tiếp từ app trước; không được (21/12/2026: DNS của máy – VPN bật toàn máy – không phân giải được
-     * tuan89.site, DNS công cộng thì được) thì đọc qua chính Chrome của tài khoản (mở tab tới API, lấy chữ trên trang): Chrome
-     * đi qua Urban VPN / proxy riêng nên phân giải tên miền ở phía máy chủ VPN.
-     */
-    private Object fetchInbox(String acct, String inbox) throws Exception {
-        try {
-            java.net.http.HttpResponse<String> r = HTTP.send(
-                    java.net.http.HttpRequest.newBuilder(java.net.URI.create(inbox)).timeout(java.time.Duration.ofSeconds(20))
-                            .header("User-Agent", "Mozilla/5.0").GET().build(),
-                    java.net.http.HttpResponse.BodyHandlers.ofString());
-            return Json.parse(r.body());
-        } catch (Exception direct) {
-            try {
-                return Json.parse(getViaPublicDns(inbox));
-            } catch (Exception doh) {
-                log.debug("Đọc hộp thư qua DNS công cộng lỗi: {}", doh.toString());
-            }
-            if (acct == null) throw direct;
-            String tab = openTab(acct, inbox);
-            try (ChromeCdp.Session s = page(acct, tab)) {
-                for (int i = 0; i < 20; i++) {
-                    Object t = s.eval("document.readyState === 'complete' && document.body ? document.body.innerText : null");
-                    if (t instanceof String str && str.indexOf('{') >= 0 && str.lastIndexOf('}') > str.indexOf('{')) {
-                        return Json.parse(str.substring(str.indexOf('{'), str.lastIndexOf('}') + 1));
-                    }
-                    Thread.sleep(500);
+    /** Đọc một trang JSON bằng Chrome của tài khoản (Chrome đi qua VPN / proxy, phân giải tên miền phía máy chủ VPN). */
+    private Object readJsonInChrome(String acct, String url) throws Exception {
+        String tab = openTab(acct, url);
+        try (ChromeCdp.Session s = page(acct, tab)) {
+            for (int i = 0; i < 20; i++) {
+                Object t = s.eval("document.readyState === 'complete' && document.body ? document.body.innerText : null");
+                if (t instanceof String str && str.indexOf('{') >= 0 && str.lastIndexOf('}') > str.indexOf('{')) {
+                    return Json.parse(str.substring(str.indexOf('{'), str.lastIndexOf('}') + 1));
                 }
-                throw new IOException("Không đọc được hộp thư qua Chrome (" + direct.getClass().getSimpleName() + ")");
-            } finally {
-                closeTarget(acct, tab);
+                Thread.sleep(500);
             }
+            throw new IOException("Không đọc được hộp thư qua Chrome");
+        } finally {
+            closeTarget(acct, tab);
         }
-    }
-
-    /**
-     * GET https khi DNS của máy không phân giải được tên miền: hỏi IP qua DNS-over-HTTPS của Cloudflare (1.1.1.1, gọi bằng IP
-     * nên không cần DNS), nối thẳng tới IP đó nhưng vẫn bắt tay TLS + kiểm chứng chỉ theo đúng tên miền.
-     */
-    static String getViaPublicDns(String url) throws Exception {
-        java.net.URI u = java.net.URI.create(url);
-        String host = u.getHost();
-        int port = u.getPort() > 0 ? u.getPort() : 443;
-        java.net.http.HttpResponse<String> dns = HTTP.send(java.net.http.HttpRequest.newBuilder(java.net.URI.create(
-                        "https://1.1.1.1/dns-query?type=A&name=" + java.net.URLEncoder.encode(host, java.nio.charset.StandardCharsets.UTF_8)))
-                .timeout(java.time.Duration.ofSeconds(10)).header("accept", "application/dns-json").GET().build(),
-                java.net.http.HttpResponse.BodyHandlers.ofString());
-        String ip = null;
-        for (Object a : Json.list(Json.parse(dns.body()), "Answer")) {
-            String d = Json.str(a, "data");
-            if (d != null && d.matches("\\d+\\.\\d+\\.\\d+\\.\\d+")) {
-                ip = d;
-                break;
-            }
-        }
-        if (ip == null) throw new IOException("DNS công cộng không có IP cho " + host);
-        java.net.Socket raw = new java.net.Socket();
-        raw.connect(new java.net.InetSocketAddress(ip, port), 15_000);
-        raw.setSoTimeout(20_000);
-        javax.net.ssl.SSLSocket tls = (javax.net.ssl.SSLSocket) ((javax.net.ssl.SSLSocketFactory) javax.net.ssl.SSLSocketFactory.getDefault())
-                .createSocket(raw, host, port, true);
-        javax.net.ssl.SSLParameters sp = tls.getSSLParameters();
-        sp.setEndpointIdentificationAlgorithm("HTTPS"); // kiểm chứng chỉ theo tên miền
-        sp.setServerNames(List.of(new javax.net.ssl.SNIHostName(host)));
-        tls.setSSLParameters(sp);
-        try (tls) {
-            tls.startHandshake();
-            String path = u.getRawPath() + (u.getRawQuery() != null ? "?" + u.getRawQuery() : "");
-            String req = "GET " + path + " HTTP/1.1" + CRLF + "Host: " + host + CRLF + "User-Agent: Mozilla/5.0" + CRLF
-                    + "Accept: application/json" + CRLF + "Accept-Encoding: identity" + CRLF + "Connection: close" + CRLF + CRLF;
-            tls.getOutputStream().write(req.getBytes(java.nio.charset.StandardCharsets.ISO_8859_1));
-            tls.getOutputStream().flush();
-            return httpBody(tls.getInputStream().readAllBytes());
-        }
-    }
-
-    private static final String CRLF = "\r\n";
-
-    /** Thân của một trả lời HTTP/1.1 thô (gỡ chunked nếu có), đọc theo byte rồi mới giải mã UTF-8. */
-    static String httpBody(byte[] all) throws IOException {
-        int sep = -1;
-        for (int i = 0; i + 3 < all.length; i++) {
-            if (all[i] == '\r' && all[i + 1] == '\n' && all[i + 2] == '\r' && all[i + 3] == '\n') {
-                sep = i;
-                break;
-            }
-        }
-        if (sep < 0) throw new IOException("Hộp thư trả lời không đúng HTTP");
-        String head = new String(all, 0, sep, java.nio.charset.StandardCharsets.ISO_8859_1).toLowerCase(java.util.Locale.ROOT);
-        int pos = sep + 4;
-        if (!head.contains("transfer-encoding: chunked")) return new String(all, pos, all.length - pos, java.nio.charset.StandardCharsets.UTF_8);
-        java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();
-        while (pos < all.length) {
-            int eol = pos;
-            while (eol + 1 < all.length && !(all[eol] == '\r' && all[eol + 1] == '\n')) eol++;
-            if (eol + 1 >= all.length) break;
-            String sz = new String(all, pos, eol - pos, java.nio.charset.StandardCharsets.ISO_8859_1).trim();
-            int semi = sz.indexOf(';');
-            if (semi >= 0) sz = sz.substring(0, semi);
-            int n;
-            try {
-                n = Integer.parseInt(sz, 16);
-            } catch (NumberFormatException e) {
-                break;
-            }
-            if (n == 0) break;
-            int start = eol + 2;
-            int take = Math.min(n, all.length - start);
-            out.write(all, start, take);
-            pos = start + take + 2;
-        }
-        return out.toString(java.nio.charset.StandardCharsets.UTF_8);
-    }
-
-    /** Id các mail hiện có (để bỏ qua mã cũ). */
-    private java.util.Set<String> inboxIds(String acct, String inbox) {
-        java.util.Set<String> ids = new java.util.HashSet<>();
-        try {
-            for (Object m : Json.list(fetchInbox(acct, inbox), "messages")) {
-                String id = Json.str(m, "id");
-                if (id != null) ids.add(id);
-            }
-        } catch (Exception ignored) {
-            // hộp thư chưa đọc được, coi như rỗng
-        }
-        return ids;
-    }
-
-    /** Mã OTP của mail MỚI (không nằm trong {@code before}); null nếu chưa có. */
-    private String newOtp(String acct, String inbox, java.util.Set<String> before) {
-        try {
-            for (Object m : Json.list(fetchInbox(acct, inbox), "messages")) {
-                String id = Json.str(m, "id");
-                String code = Json.str(m, "otp_code");
-                if (code != null && !code.isBlank() && (id == null || !before.contains(id))) return code.trim();
-            }
-        } catch (Exception ignored) {
-            // thử lại vòng sau
-        }
-        return null;
     }
 
     /** Tải lại các tab muse.ai khác của hồ sơ (trừ tab {@code except}) để chúng nhận cookie vừa chèn. */
@@ -817,6 +684,7 @@ public class MuseService {
             x.put("email", a.email);
             x.put("otpUrl", a.otpUrl);
             x.put("hasCookie", a.cookie != null && !a.cookie.isBlank());
+            x.put("hasHotmail", a.hasHotmail());
             x.put("cookieApplied", a.cookieApplied);
             x.put("hasVpn", hasVpnExtension(a.id));
             x.put("enabled", a.enabled);

@@ -167,7 +167,7 @@ async function openAll() {
   }
 }
 
-const canLogin = (a) => a.hasCookie || (a.email && a.otpUrl)
+const canLogin = (a) => a.hasCookie || (a.email && (a.otpUrl || a.hasHotmail))
 
 async function loginAll() {
   const rows = (status.value?.accounts || []).filter((a) => canLogin(a) && a.enabled && !a.exhaustedUntil)
@@ -258,6 +258,7 @@ function badge(a) {
   if (a.loggedIn === true || a.cookieApplied) return { status: 'ok', label: 'Sẵn sàng' }
   if (a.loggedIn === false || a.note === 'Chưa đăng nhập') return { status: 'failed', label: 'Chưa đăng nhập' }
   if (a.hasCookie) return { status: 'queued', label: 'Có cookie – cần đăng nhập' }
+  if (a.email && a.hasHotmail) return { status: 'queued', label: 'Hotmail – cần đăng nhập' }
   if (a.email && a.otpUrl) return { status: 'queued', label: 'Email+OTP – cần đăng nhập' }
   return { status: 'queued', label: a.chromeOpen ? 'Chrome đang mở' : 'Chrome chưa mở' }
 }
@@ -317,7 +318,7 @@ onUnmounted(() => clearInterval(timer))
       </el-table-column>
       <el-table-column label="" min-width="320">
         <template #default="{ row }">
-          <el-button v-if="row.hasCookie || (row.email && row.otpUrl)" size="small" type="primary" :loading="busy === 'login' + row.id" @click="act(row, 'login')">
+          <el-button v-if="canLogin(row)" size="small" type="primary" :loading="busy === 'login' + row.id" @click="act(row, 'login')">
             {{ row.hasCookie ? 'Đăng nhập (cookie)' : 'Đăng nhập (OTP)' }}
           </el-button>
           <el-button size="small" type="warning" plain :loading="busy === 'setup' + row.id" @click="act(row, 'setup')">Tự làm</el-button>
@@ -339,10 +340,12 @@ onUnmounted(() => clearInterval(timer))
         <div>
           <div class="mb-1 text-sm font-medium">Bước 1 — Dán tài khoản bên bán gửi</div>
           <el-input v-model="importText" type="textarea" :autosize="{ minRows: 4, maxRows: 10 }"
-            placeholder="email | https://...link đọc OTP...&#10;email | link OTP | hatch_sess=... (có cookie)&#10;email | link OTP | 1.2.3.4:8000:user:pass (kèm proxy riêng)&#10;(mỗi dòng một tài khoản)" spellcheck="false" />
+            placeholder="email | https://...link đọc OTP...&#10;email | link OTP | hatch_sess=... (có cookie)&#10;email | link OTP | 1.2.3.4:8000:user:pass (kèm proxy riêng)&#10;email@hotmail.com|mật khẩu|refresh_token|client_id (Hotmail – đọc mã qua likemmo)&#10;(mỗi dòng một tài khoản)" spellcheck="false" />
           <p class="hint mt-1">
             Nhận cả 2 kiểu bên bán gửi: <b>có cookie</b> (<code>email | link OTP | hatch_sess=…</code>) đăng nhập ngay bằng cookie; hoặc
-            <b>email + link OTP</b> (<code>email | https://…?email=…</code>) app tự nhập email, đọc mã từ link rồi đăng nhập. Chỉ lưu trên máy này.
+            <b>email + link OTP</b> (<code>email | https://…?email=…</code>) app tự nhập email, đọc mã từ link rồi đăng nhập; hoặc
+            <b>Hotmail/Outlook</b> (<code>email|pass|refresh_token|client_id</code>) app đọc mã qua API likemmo, không mở web
+            (mật khẩu + refresh token hộp thư được gửi sang likemmo.tech để đọc thư). Chỉ lưu trên máy này.
           </p>
           <div class="mt-2 flex flex-wrap items-center gap-3">
             <el-button type="primary" :loading="busy === 'import'" :disabled="busy === 'setupAll'" @click="importAccounts">Nhập tài khoản</el-button>

@@ -42,7 +42,7 @@ class MuseServiceTest {
     @Test
     @EnabledIfSystemProperty(named = "muse.manual", matches = "true")
     void manualGenerate() throws Exception {
-        MuseService muse = new MuseService(new Config(), new MuseAccounts());
+        MuseService muse = new MuseService(new Config(), new MuseAccounts(), new ark.service.muse.MuseMailboxes(new ark.integration.likemmo.LikemmoClient()));
         String prompt = Files.readString(Path.of(System.getProperty("muse.prompt")));
         List<Path> images = new ArrayList<>();
         for (String l : Files.readAllLines(Path.of(System.getProperty("muse.images")))) if (!l.isBlank()) images.add(Path.of(l.trim()));

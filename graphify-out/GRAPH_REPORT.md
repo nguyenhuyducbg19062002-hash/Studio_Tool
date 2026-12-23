@@ -1,17 +1,17 @@
 # Graph Report - Studio_tool  (2026-12-23)
 
 ## Corpus Check
-- 253 files · ~194,878 words
+- 275 files · ~232,966 words
 - Verdict: corpus is large enough that graph structure adds value.
-- Unclassified: 13 file(s) not represented in the graph (top: (none) 4, .properties 3, .bat 3)
+- Unclassified: 15 file(s) not represented in the graph (top: (none) 6, .properties 3, .bat 3)
 
 ## Summary
-- 3261 nodes · 10401 edges · 153 communities (94 shown, 59 thin omitted)
-- Extraction: 87% EXTRACTED · 13% INFERRED · 0% AMBIGUOUS · INFERRED: 1363 edges (avg confidence: 0.85)
+- 3706 nodes · 11302 edges · 155 communities (106 shown, 49 thin omitted)
+- Extraction: 88% EXTRACTED · 12% INFERRED · 0% AMBIGUOUS · INFERRED: 1396 edges (avg confidence: 0.85)
 - Token cost: 0 input · 0 output
 
 ## Graph Freshness
-- Built from commit: `e2ed9e9c`
+- Built from commit: `4433bf47`
 - Run `git rev-parse HEAD` and compare to check if the graph is stale.
 - Run `graphify update .` after code changes (no API cost).
 
@@ -20,7 +20,7 @@
 - ScriptService
 - ArkClient
 - Api888Client
-- Config
+- .save
 - ScriptImportService
 - ProjectFolderService
 - GeneratedFile
@@ -34,6 +34,7 @@
 - org.springframework.web.bind.annotation.GetMapping
 - org.springframework.transaction.annotation.Transactional
 - list
+- lombok.extern.slf4j.Slf4j
 - MuseService
 - org.springframework.web.bind.annotation.PostMapping
 - VeoAccountPool
@@ -42,20 +43,19 @@
 - VeoRunConfig.vue
 - MuseAccounts
 - assertequals
-- BoyesirService
+- design_system.py
 - .str
 - ScriptProject
 - VeoException
+- map
 - .pathOf
 - VeoAccountsPanel.vue
-- lombok.extern.slf4j.Slf4j
+- core.py
 - lombok.Data
-- ScriptService.java
 - org.junit.jupiter.api.Test
 - act
 - Api888Service
-- VeoFallbackTest.java
-- AssetLibraryService
+- Status
 - vue
 - StatusBadge.vue
 - RefFolderImport.vue
@@ -69,7 +69,7 @@
 - ScriptReference
 - Api888Exception
 - api.js
-- FlowCaptchaService
+- VeoSettings
 - RefPicker.vue
 - with
 - TosClient
@@ -80,29 +80,32 @@
 - FlowException
 - ChromeCdp
 - ScriptImageRunner
-- .dispatch
-- VeoAccountDto
+- validate_data.py
+- FlowSessionService
 - .parse
 - FlowVideoService
 - FlowImageRequests
-- ScriptClipDto
+- .generate
+- ScriptService
 - ScriptSelectedRunTest
-- ScriptClip
+- Status
 - VeoLoginService
 - ScriptFileMatcher
-- .generate
+- Config
+- MuseService
 - Các bước (làm lần lượt)
 - BoyesirVideoForm.vue
 - UpdateService
-- .check
+- preview.py
 - VeoFallbackTest
 - ArchitectureMapTest
-- DesktopShell.java
-- BotsdService
+- ArkStudioApplication.java
+- No Slop UI
+- MailAccount
 - ScriptBlockAnalyzer
-- VeoSettings
+- UI/UX Pro Max - Design Intelligence
 - NoCacheIndexFilter.java
-- VeoAccountKeeper
+- format_ascii_box
 - Worker
 - FileGrid.vue
 - VeoCaptchaPanel.vue
@@ -111,47 +114,47 @@
 - ProjectFolderDialog.vue
 - draftSpec
 - SchemaFixes.java
-- .from
-- BotsdClientTest
+- ArkClient
+- .call
 - Kind
 - shots.js
 - 3. Các bước (mỗi bước một bản, bạn thử xong mới sang bước sau)
 - BotsdCard.vue
 - Parser
-- Api888RelinkDemoteTest.java
-- FlowGenerationService
-- UpdateServiceTest.java
-- .run
-- ImageStatus
+- Common Rules for Professional UI + Pre-Delivery Checklist
+- FileLibraryService
+- Quick Reference
+- TempMailInbox
+- BM25
+- org.springframework.web.bind.annotation.ResponseStatus
 - .imageLimit
 - ModelCatalogService
-- ProjectArkDir
+- Api888ClientTest
 - Kế hoạch nâng cấp 2.2 – tài khoản 888API, Muse, likemmo, Cấu hình chạy (23/12/2026)
 - ChristmasSnow.vue
 - refresh
 - WebConfig.java
-- .openWindow
-- FlowImages
+- ArkException
+- lombok.Builder
 - Api888ImageTest
 - Totp
-- 3. Thiết kế
+- reasoning_contract.py
 - api888Filtered
 - SystemController
 - .shortBody
 - .read
 - State
-- .connect
-- HeroNameFolderImportTest
+- Stack Recipes
+- Kiến trúc Studio Tool
 - ClipEngineTag.vue
 - push
 - free-port.cjs
 - Status
-- Status
-- .getPasswordAuthentication
+- UpdateController
 - ProjectFolderNamesTest
 - Network
 - VeoGaveUp
-- VeoModels
+- VeoPromptBuilder
 - runPicked
 - refState
 - PamLocationBoardTest
@@ -161,6 +164,7 @@
 - checkImageHost
 - clipSummary
 - ark:studio-tool-backend
+- Colour Palettes
 
 ## God Nodes (most connected - your core abstractions)
 1. `ScriptProject` - 136 edges
@@ -168,8 +172,8 @@
 3. `ScriptRunner` - 100 edges
 4. `ScriptService` - 86 edges
 5. `GeneratedFile` - 82 edges
-6. `MuseService` - 81 edges
-7. `ScriptReference` - 76 edges
+6. `ScriptReference` - 76 edges
+7. `MuseService` - 76 edges
 8. `Api888Service` - 68 edges
 9. `ScriptImageRunner` - 67 edges
 10. `ScriptClip` - 66 edges
@@ -179,101 +183,93 @@
   docs/KE-HOACH-1.05-thu-vien-theo-du-an.md → backend/src/main/java/ark/config/SchemaFixes.java
 - `Bước 2 – Trang tài khoản Muse` --references--> `SettingsController`  [INFERRED]
   docs/KE-HOACH-2.2-nang-cap-tai-khoan-va-cau-hinh.md → backend/src/main/java/ark/controller/SettingsController.java
-- `3. Bản đồ code (Codebase Map)` --references--> `ApiError`  [INFERRED]
-  ARCHITECTURE.md → backend/src/main/java/ark/dto/ApiError.java
 - `Bước 3 – Nhiều tài khoản 888API chạy song song` --references--> `Api888Service`  [INFERRED]
   docs/KE-HOACH-2.2-nang-cap-tai-khoan-va-cau-hinh.md → backend/src/main/java/ark/service/Api888Service.java
 - `Kịch bản hàng loạt (Excel → video tự động)` --references--> `ScriptRunner`  [INFERRED]
   README.md → backend/src/main/java/ark/service/ScriptRunner.java
+- `4. Các bước làm` --references--> `FileController`  [INFERRED]
+  docs/KE-HOACH-1.05-thu-vien-theo-du-an.md → backend/src/main/java/ark/controller/FileController.java
 
 ## Import Cycles
 - None detected.
 
-## Communities (153 total, 59 thin omitted)
+## Communities (155 total, 49 thin omitted)
 
 ### Community 0 - "ScriptView.vue"
 Cohesion: 0.02
 Nodes (95): aiProgress, aiTargets, ALL_RATIOS, API888_FAMILIES, API888_RES, api888Family, api888HostNote, api888LiveCount (+87 more)
 
 ### Community 1 - "ScriptService"
-Cohesion: 0.07
-Nodes (4): ScriptProjectController, ScriptProjectDto, ScriptReferenceDto, ScriptService
+Cohesion: 0.08
+Nodes (4): ScriptProjectController, ScriptClipDto, ScriptProjectDto, ScriptReferenceDto
 
 ### Community 2 - "ArkClient"
-Cohesion: 0.06
-Nodes (13): ArkClient, ImageGenerator, Params, Media, ImageModel, VideoMode, FIRST_FRAME, FIRST_LAST (+5 more)
+Cohesion: 0.10
+Nodes (10): Media, VideoMode, FIRST_FRAME, FIRST_LAST, OMNI, TEXT, VideoModel, VideoGenerator (+2 more)
 
 ### Community 3 - "Api888Client"
-Cohesion: 0.08
-Nodes (5): Api888Client, Multipart, Api888SubmitRejected, Api888Uncertain, Api888ImageTaskTest
-
-### Community 4 - "Config"
-Cohesion: 0.06
-Nodes (3): Config, Call, SettingsService
+Cohesion: 0.12
+Nodes (3): Api888Client, Multipart, Api888ImageTaskTest
 
 ### Community 5 - "ScriptImportService"
 Cohesion: 0.12
 Nodes (10): ScriptImportResult, ScriptImportService, FileKind, REFERENCES, SCENES, VOICE, ParsedClip, ParsedRef (+2 more)
 
 ### Community 6 - "ProjectFolderService"
-Cohesion: 0.09
-Nodes (9): ProjectFolderService, Disk, ExcelFile, OpenResult, ScanReport, Selection, SubFolder, SyncResult (+1 more)
+Cohesion: 0.10
+Nodes (10): ProjectArkDir, ProjectFolderService, Disk, ExcelFile, OpenResult, ScanReport, Selection, SubFolder (+2 more)
 
 ### Community 7 - "GeneratedFile"
-Cohesion: 0.10
-Nodes (9): GeneratedFileDto, GeneratedFile, MediaKind, AUDIO, IMAGE, VIDEO, GeneratedFileRepository, FileLibraryService (+1 more)
+Cohesion: 0.13
+Nodes (7): GeneratedFileDto, GeneratedFile, MediaKind, AUDIO, IMAGE, VIDEO, GeneratedFileRepository
 
 ### Community 8 - "TasksView.vue"
 Cohesion: 0.05
 Nodes (23): formatTime(), confirm(), emit, files, props, selected, showAll, useAsync() (+15 more)
 
-### Community 9 - "org.springframework.http.ResponseEntity"
-Cohesion: 0.09
-Nodes (4): UpdateController, ApiError, GlobalExceptionHandler, ArkException
-
 ### Community 10 - "JobDto"
-Cohesion: 0.10
-Nodes (12): JobController, ImageGenerationRequest, JobDto, PushFilesRequest, PushUrlRequest, VideoGenerationRequest, GenerationService, JobContext (+4 more)
+Cohesion: 0.16
+Nodes (3): JobDto, JobContext, Work
 
 ### Community 11 - "AssetApi"
-Cohesion: 0.09
-Nodes (4): ConnectionTestDto, CreateAssetGroupRequest, AssetApi, OpenApiClient
+Cohesion: 0.12
+Nodes (3): AssetApi, AssetLibraryService, ProjectLibraryScopeTest
 
 ### Community 12 - "ioexception"
-Cohesion: 0.13
-Nodes (3): name, permissions, contents
+Cohesion: 0.08
+Nodes (4): LikemmoClient, name, permissions, contents
 
 ### Community 13 - "BoyesirClient"
-Cohesion: 0.09
-Nodes (4): BoyesirClient, BoyesirException, BoyesirUncertain, BoyesirClientTest
+Cohesion: 0.06
+Nodes (10): BoyesirClient, BoyesirException, BoyesirService, BoyesirTaskFailed, Model, Outcome, Uploaded, VideoRequest (+2 more)
 
 ### Community 14 - "ScriptRunner"
-Cohesion: 0.13
-Nodes (4): SavedOutput, ScriptRunner, ark.service.veo.VeoClipRunner.Hooks, TaskFailed
+Cohesion: 0.06
+Nodes (12): ScriptClip, SavedOutput, BotsdService, BotsdModel, ScriptRunner, Api888RefUnreadable, Api888SubmitRejected, Api888Uncertain (+4 more)
 
 ### Community 15 - "org.springframework.web.bind.annotation.GetMapping"
 Cohesion: 0.15
-Nodes (5): AssetController, BoyesirController, FileController, GenerationController, PageResponse
+Nodes (11): BoyesirController, GenerationController, JobController, VeoController, VideoTaskController, ConnectionTestDto, PageResponse, GenerationService (+3 more)
 
 ### Community 16 - "org.springframework.transaction.annotation.Transactional"
-Cohesion: 0.14
-Nodes (4): JobRecordRepository, ScriptClipRepository, ScriptReferenceRepository, VeoUploadRepository
+Cohesion: 0.11
+Nodes (5): JobRecordRepository, ScriptClipRepository, ScriptProjectRepository, VeoUploadRepository, How this project applies the rules
+
+### Community 18 - "lombok.extern.slf4j.Slf4j"
+Cohesion: 0.10
+Nodes (4): VeoAccount, GlobalExceptionHandler, FlowErrors, AppChromeCleaner
 
 ### Community 19 - "MuseService"
-Cohesion: 0.14
-Nodes (6): MuseService, QuotaReached, RegionBlocked, Result, SessionExpired, Session
-
-### Community 20 - "org.springframework.web.bind.annotation.PostMapping"
-Cohesion: 0.11
-Nodes (3): AppController, SettingsController, SettingsDto
+Cohesion: 0.10
+Nodes (6): OtpMailbox, QuotaReached, RegionBlocked, SessionExpired, Session, WebSocket.Listener
 
 ### Community 21 - "VeoAccountPool"
-Cohesion: 0.12
-Nodes (7): VeoController, VeoAccountPool, Kind, IMAGE, VIDEO, VeoModel, FlowBusySwitchTest
+Cohesion: 0.11
+Nodes (9): AccountTask, VeoAccountKeeper, VeoAccountPool, Bench, Kind, IMAGE, VIDEO, VeoImageMaker (+1 more)
 
 ### Community 22 - "VeoAccountService"
-Cohesion: 0.15
-Nodes (5): VeoAccountRequest, FlowSessionService, VeoAccountService, VeoCookieStore, VeoAccountServiceTest
+Cohesion: 0.17
+Nodes (3): VeoAccountService, VeoCookieStore, VeoAccountServiceTest
 
 ### Community 23 - "VideoView.vue"
 Cohesion: 0.07
@@ -284,56 +280,52 @@ Cohesion: 0.07
 Nodes (30): emit, error, form, { list: MODELS, defaultModel }, submit(), submitting, veo, accountOptions (+22 more)
 
 ### Community 25 - "MuseAccounts"
-Cohesion: 0.14
-Nodes (4): MuseAccounts, Account, Parsed, MuseAccountsTest
+Cohesion: 0.10
+Nodes (6): MuseMailboxes, MuseAccounts, Account, Parsed, MuseHotmailTest, MuseAccountsTest
 
 ### Community 26 - "assertequals"
-Cohesion: 0.15
-Nodes (7): ScriptProjectRepository, FolderDeletedFilesTest, FakeConfig, MoveOverStaleRowTest, FakeConfig, VariantWaitsForBaseTest, FakeConfig
+Cohesion: 0.20
+Nodes (6): FakeConfig, FakeConfig, MoveOverStaleRowTest, FakeConfig, FakeConfig, FakeConfig
 
-### Community 27 - "BoyesirService"
-Cohesion: 0.11
-Nodes (6): BoyesirService, BoyesirTaskFailed, Model, Outcome, Uploaded, VideoRequest
+### Community 27 - "design_system.py"
+Cohesion: 0.05
+Nodes (27): build_design_tokens(), _css_font_family(), _detect_page_type(), _flatten_tokens(), format_markdown(), format_master_md(), format_page_override_md(), format_tokens_css() (+19 more)
 
-### Community 28 - ".str"
-Cohesion: 0.12
-Nodes (3): Model, Api888ClientTest, Api888ImageSizeTest
+### Community 29 - "ScriptProject"
+Cohesion: 0.10
+Nodes (3): ScriptProject, RefCheck, ProjectVideoFolderTest
 
 ### Community 30 - "VeoException"
-Cohesion: 0.11
-Nodes (10): VeoException, VeoErrorPolicy, Action, FAIL, FALLBACK, PAUSE, RETRY, Decision (+2 more)
+Cohesion: 0.12
+Nodes (9): VeoException, VeoErrorPolicy, Action, FAIL, FALLBACK, PAUSE, RETRY, Decision (+1 more)
 
 ### Community 33 - "VeoAccountsPanel.vue"
 Cohesion: 0.08
 Nodes (25): autoMinutes, busy, check(), checking, dialog, doImport(), editing, error (+17 more)
 
-### Community 34 - "lombok.extern.slf4j.Slf4j"
-Cohesion: 0.14
-Nodes (3): FlowErrors, AppChromeCleaner, VeoImageMaker
+### Community 34 - "core.py"
+Cohesion: 0.06
+Nodes (32): _contains_phrase(), detect_domain(), _domain_keywords(), _exact_match_diagnostic(), _exact_row_identity(), _exact_stack_identifier(), _file_signature(), _get_bm25() (+24 more)
 
 ### Community 35 - "lombok.Data"
-Cohesion: 0.15
-Nodes (9): ScriptClipUpdateRequest, ScriptFileMatchRequest, FileItem, ScriptGenerateRefsRequest, ScriptProjectUpdateRequest, ScriptRedoRequest, ScriptReferencePromptRequest, ScriptReferenceUpdateRequest (+1 more)
+Cohesion: 0.12
+Nodes (13): PushFilesRequest, PushUrlRequest, ScriptClipUpdateRequest, ScriptFileMatchDto, ScriptFileMatchRequest, FileItem, ScriptGenerateRefsRequest, ScriptProjectUpdateRequest (+5 more)
 
 ### Community 37 - "org.junit.jupiter.api.Test"
-Cohesion: 0.10
-Nodes (5): FlowErrorsFriendlyTest, Api888PromptLimitTest, ImageNetworkErrorTest, MuseServiceTest, ScriptHelpersTest
+Cohesion: 0.08
+Nodes (7): FlowErrorsFriendlyTest, Api888PromptLimitTest, Api888RelinkRotationTest, ImageNetworkErrorTest, MuseProxyRelayTest, MuseServiceTest, ScriptHelpersTest
 
 ### Community 38 - "act"
 Cohesion: 0.07
 Nodes (30): act(), analyzeBlock(), approveAll(), approveRef(), autoMatch(), cancelClip(), clearFace(), generateRefs() (+22 more)
 
 ### Community 39 - "Api888Service"
-Cohesion: 0.14
-Nodes (6): Api888Service, Fallback, HostedUrl, Multipart, Unreadable, Upload
+Cohesion: 0.11
+Nodes (7): Api888Service, Fallback, HostedUrl, Multipart, Unreadable, Upload, Api888RelinkDemoteTest
 
-### Community 40 - "VeoFallbackTest.java"
-Cohesion: 0.10
-Nodes (6): VeoAccount, Status, ACTIVE, EXPIRED, UNKNOWN, VeoAccountRepository
-
-### Community 41 - "AssetLibraryService"
-Cohesion: 0.13
-Nodes (8): AssetLibraryService, ProjectLibraryScopeTest, 1. Mục tiêu, 2. Hiện trạng (đã kiểm tra trong code 1.04), 4. Các bước làm, 5. Kiểm thử, 6. Rủi ro / lưu ý, Kế hoạch nâng cấp 1.05 – Thư viện ảnh tham chiếu riêng cho từng dự án
+### Community 40 - "Status"
+Cohesion: 0.50
+Nodes (4): Status, ACTIVE, EXPIRED, UNKNOWN
 
 ### Community 42 - "vue"
 Cohesion: 0.10
@@ -347,9 +339,13 @@ Nodes (23): checking, clear(), emit, form, props, save(), saving, status (+15 mo
 Cohesion: 0.09
 Nodes (25): addFiles(), close(), dragging, dupCodes, emit, filesInput, folderInput, importing (+17 more)
 
+### Community 45 - "GeneratedFile.java"
+Cohesion: 0.20
+Nodes (7): JobRecord, Status, CANCELLED, FAILED, RUNNING, SUCCEEDED, VeoUpload
+
 ### Community 46 - "MuseProxyRelayTest.java"
-Cohesion: 0.13
-Nodes (4): MuseProxyRelay, Relay, Spec, MuseProxyRelayTest
+Cohesion: 0.23
+Nodes (3): MuseProxyRelay, Relay, Spec
 
 ### Community 47 - "FlowRpcGate"
 Cohesion: 0.14
@@ -364,12 +360,16 @@ Cohesion: 0.08
 Nodes (15): autoSetup, busy, canLogin(), form, importAccounts(), importText, loading, loginAll() (+7 more)
 
 ### Community 50 - "qc-clips.py"
-Cohesion: 0.14
+Cohesion: 0.21
 Nodes (13): check_dialogue(), cuts(), frames(), letterbox(), main(), need_seconds(), parse_prompts(), parse_range() (+5 more)
 
 ### Community 51 - "DesktopLauncher"
-Cohesion: 0.14
-Nodes (3): DesktopLauncher, DesktopLauncherRedirectTest, InstalledCopyRedirectTest
+Cohesion: 0.11
+Nodes (4): AppVersion, DesktopLauncher, DesktopLauncherRedirectTest, InstalledCopyRedirectTest
+
+### Community 52 - "ScriptReference"
+Cohesion: 0.09
+Nodes (12): PAM Seedance: ảnh tạo theo đợt (18/12/2026), ScriptReference, ImageStatus, FAILED, GENERATING, NONE, PENDING, REVIEW (+4 more)
 
 ### Community 53 - "Api888Exception"
 Cohesion: 0.15
@@ -378,6 +378,10 @@ Nodes (4): Api888Exception, Api888FetchFailTest, Api888GuardrailTest, Api888RefU
 ### Community 54 - "api.js"
 Cohesion: 0.11
 Nodes (21): formatSize(), checkError, checking, clear(), emit, form, props, save() (+13 more)
+
+### Community 55 - "VeoSettings"
+Cohesion: 0.09
+Nodes (4): VeoFlowController, FlowCaptchaService, VeoSettings, FlowBusySwitchTest
 
 ### Community 56 - "RefPicker.vue"
 Cohesion: 0.11
@@ -392,40 +396,56 @@ Cohesion: 0.10
 Nodes (15): refFromAsset(), activeSelection(), assets, createGroup(), groups, jobId, loadAll(), query (+7 more)
 
 ### Community 62 - "FlowClient"
-Cohesion: 0.17
-Nodes (4): FlowClient, Credits, RpcFrame, FlowSession
+Cohesion: 0.11
+Nodes (5): FlowClient, Credits, java.net.Authenticator, RpcFrame, FlowSession
 
 ### Community 63 - "FlowException"
-Cohesion: 0.21
-Nodes (4): Explanation, Friendly, FlowException, FlowClientTest
+Cohesion: 0.15
+Nodes (6): Explanation, Friendly, VeoClipRunner, Hooks, Result, FlowClientTest
 
-### Community 67 - "VeoAccountDto"
+### Community 66 - "validate_data.py"
+Cohesion: 0.09
+Nodes (38): _catalog_date(), _check_app_interface_contract(), _check_catalog_contract(), _check_catalog_summary(), _check_chart_contract(), _check_color_contract(), _check_core_data_contract(), _check_file() (+30 more)
+
+### Community 67 - "FlowSessionService"
+Cohesion: 0.11
+Nodes (8): VeoAccountController, VeoAccountDto, Type, FREE, PRO, ULTRA, FlowSessionService, FlowSessionServiceTest
+
+### Community 68 - ".parse"
 Cohesion: 0.13
-Nodes (6): VeoAccountController, VeoAccountDto, Type, FREE, PRO, ULTRA
+Nodes (3): BotsdClient, BotsdException, BotsdClientTest
 
 ### Community 69 - "FlowVideoService"
-Cohesion: 0.21
-Nodes (3): FlowVideoService, Request, Result
+Cohesion: 0.14
+Nodes (5): FlowException, FlowImages, FlowGenerationService, FlowVideoService, Result
 
 ### Community 70 - "FlowImageRequests"
 Cohesion: 0.19
 Nodes (3): FlowImageRequests, ImageModel, ModelCatalogTest
 
-### Community 73 - "ScriptSelectedRunTest"
-Cohesion: 0.23
-Nodes (3): ScriptRunClipsRequest, ScriptSelectedRunTest, FakeConfig
+### Community 71 - ".generate"
+Cohesion: 0.07
+Nodes (11): _chinese_script(), _collect_dial_conflicts(), DesignSystemGenerator, _filter_anti_patterns_for_mode(), _light_mode_search_query(), _matches_phrase(), _pattern_is_landing(), _query_wants_app_shell() (+3 more)
 
-### Community 74 - "ScriptClip"
-Cohesion: 0.12
-Nodes (8): ScriptClip, Status, CANCELLED, FAILED, GENERATING, PENDING, SUCCEEDED, ScriptClipWarningsTest
+### Community 72 - "ScriptService"
+Cohesion: 0.10
+Nodes (4): ScriptService, Limits, HeroNameFolderImportTest, 4. Các bước làm
+
+### Community 74 - "Status"
+Cohesion: 0.33
+Nodes (6): Status, CANCELLED, FAILED, GENERATING, PENDING, SUCCEEDED
 
 ### Community 75 - "VeoLoginService"
-Cohesion: 0.21
+Cohesion: 0.14
 Nodes (3): VeoLoginService, AutoFill, Job
 
 ### Community 76 - "ScriptFileMatcher"
-Cohesion: 0.18
-Nodes (9): ScriptFileMatchDto, Kind, CHARACTER, LOCATION, OTHER, PROP, ScriptFileMatcher, FileIn (+1 more)
+Cohesion: 0.23
+Nodes (8): Kind, CHARACTER, LOCATION, OTHER, PROP, ScriptFileMatcher, FileIn, Ref
+
+### Community 78 - "MuseService"
+Cohesion: 0.16
+Nodes (4): MuseService, Exhausted, NotLoggedIn, Result
 
 ### Community 79 - "Các bước (làm lần lượt)"
 Cohesion: 0.12
@@ -436,24 +456,40 @@ Cohesion: 0.12
 Nodes (15): emit, error, families, family, form, keySet, loadingModels, model (+7 more)
 
 ### Community 81 - "UpdateService"
-Cohesion: 0.34
-Nodes (3): UpdateService, Release, Status
+Cohesion: 0.19
+Nodes (4): UpdateService, Release, Status, UpdateServiceTest
+
+### Community 82 - "preview.py"
+Cohesion: 0.08
+Nodes (21): _button_outline_text_color(), _contrast_ratio(), _derive_dark_palette(), _derive_light_palette(), _infer_chinese_lang(), _palette_is_dark(), _relative_luminance(), resolve_preview_locale() (+13 more)
 
 ### Community 84 - "ArchitectureMapTest"
+Cohesion: 0.32
+Nodes (4): ArchitectureMapTest, Backend (Spring Boot 3 + Java 17), Frontend (Vue 3 + Tailwind CSS / Element Plus), Project Architecture Guidelines (Spring Boot + Vue 3)
+
+### Community 86 - "No Slop UI"
+Cohesion: 0.05
+Nodes (32): no-slop-ui Examples, DoubleMint mining dashboard, Recent Work, Reuse rule, WrenLore product proof, WrenLore website, Components, Copy (+24 more)
+
+### Community 87 - "MailAccount"
 Cohesion: 0.15
-Nodes (10): 1. Kiến trúc, 2. Luồng dữ liệu (kịch bản hàng loạt), 3. Bản đồ code (Codebase Map), Kiến trúc Studio Tool, PAM Seedance: ảnh tạo theo đợt (18/12/2026), ArchitectureMapTest, Backend (Spring Boot 3 + Java 17), Frontend (Vue 3 + Tailwind CSS / Element Plus) (+2 more)
+Nodes (5): Mail, MailAccount, Pending, Result, LikemmoInbox
 
 ### Community 88 - "ScriptBlockAnalyzer"
-Cohesion: 0.24
+Cohesion: 0.22
 Nodes (3): TextModel, ScriptBlockAnalyzer, ScriptPromptWriter
+
+### Community 89 - "UI/UX Pro Max - Design Intelligence"
+Cohesion: 0.11
+Nodes (18): Before Delivering App UI, Example Workflow, If a search returns 0 results, Output Formats, Query Contract, Rule Categories by Priority, Running the search tool, Step 1: Analyze User Requirements (+10 more)
 
 ### Community 90 - "NoCacheIndexFilter.java"
 Cohesion: 0.21
 Nodes (3): NoCacheIndexFilter, ZipExport, Item
 
-### Community 91 - "VeoAccountKeeper"
-Cohesion: 0.26
-Nodes (3): VeoAccountKeeper, Bench, VeoAccountKeeperCreditsTest
+### Community 91 - "format_ascii_box"
+Cohesion: 0.15
+Nodes (9): ansi_ljust(), _char_display_width(), display_width(), format_ascii_box(), add_wrapped(), wrap_text(), hex_to_ansi(), section_header() (+1 more)
 
 ### Community 93 - "FileGrid.vue"
 Cohesion: 0.22
@@ -464,12 +500,12 @@ Cohesion: 0.22
 Nodes (12): browsers, busy, close(), fieldError, form, hide(), loadStatus(), restart() (+4 more)
 
 ### Community 95 - "Studio Tool 2.0"
-Cohesion: 0.14
-Nodes (13): App desktop (dùng hằng ngày), Chạy bản dev, Code Veo nằm ở đâu, Các trang, Ghi chú API BytePlus (chi tiết ở `docs/api/`), Gửi app cho người khác, Kịch bản hàng loạt (Excel → video tự động), Kịch bản hàng loạt: Veo hoặc Seedance (+5 more)
+Cohesion: 0.13
+Nodes (14): App desktop (dùng hằng ngày), Chạy bản dev, Code Veo nằm ở đâu, Các trang, Ghi chú API BytePlus (chi tiết ở `docs/api/`), Gửi app cho người khác, Kịch bản hàng loạt (Excel → video tự động), Kịch bản hàng loạt: Veo hoặc Seedance (+6 more)
 
 ### Community 96 - "B. Tính năng theo từng nguồn video"
-Cohesion: 0.15
-Nodes (11): A. Thư viện ảnh riêng cho từng dự án, B0. Bảng so sánh (theo tài liệu từng API), B1. Cấu hình chạy: hiện / ẩn theo nguồn, B2. Tab Ảnh tham chiếu: hiện / ẩn theo nguồn, B3. Danh sách clip / chạy clip, B4. Video / âm thanh tham chiếu, B5. Trang Cài đặt, B. Tính năng theo từng nguồn video (+3 more)
+Cohesion: 0.08
+Nodes (23): 1. Mục tiêu, 2. Hiện trạng (đã kiểm tra trong code 1.04), 3.1 Dữ liệu, 3.2 Chuyển dữ liệu cũ (tự chạy 1 lần khi khởi động – `SchemaFixes`), 3.3 Quy tắc chọn ảnh (chung cho cả 3 nguồn), 3.4 Theo từng nguồn video, 3.5 Giao diện, 3.6 Xoá dự án (+15 more)
 
 ### Community 97 - "ProjectFolderDialog.vue"
 Cohesion: 0.18
@@ -478,6 +514,10 @@ Nodes (12): blocked, busy, emit, KIND, openProject(), path, pick(), props (+4 mo
 ### Community 98 - "draftSpec"
 Cohesion: 0.17
 Nodes (13): botsdModelName(), draftFit, draftSpec, durationRule, fitLabel(), fitOf(), modelIdOf(), rowWarnings() (+5 more)
+
+### Community 100 - "ArkClient"
+Cohesion: 0.11
+Nodes (5): ImageGenerationRequest, ArkClient, ImageGenerator, Params, ImageModel
 
 ### Community 102 - "Kind"
 Cohesion: 0.17
@@ -495,13 +535,13 @@ Nodes (11): 1. Mình hiểu yêu cầu như sau, 2. App đọc / ghi gì trong t
 Cohesion: 0.20
 Nodes (9): checking, emit, form, loading, login(), logout(), MODELS, props (+1 more)
 
-### Community 111 - ".run"
-Cohesion: 0.47
-Nodes (3): VeoClipRunner, Hooks, Result
+### Community 108 - "Common Rules for Professional UI + Pre-Delivery Checklist"
+Cohesion: 0.14
+Nodes (13): Accessibility, Common Rules for Professional UI + Pre-Delivery Checklist, Contents, Icons & Visual Elements, Interaction, Interaction (App), Layout, Layout & Spacing (+5 more)
 
-### Community 113 - "ImageStatus"
-Cohesion: 0.20
-Nodes (7): ImageStatus, FAILED, GENERATING, NONE, PENDING, REVIEW, SUCCEEDED
+### Community 110 - "Quick Reference"
+Cohesion: 0.14
+Nodes (13): 10. Charts & Data (LOW), 1. Accessibility (CRITICAL), 2. Touch & Interaction (CRITICAL), 3. Performance (HIGH), 4. Style Selection (HIGH), 5. Layout & Responsive (HIGH), 6. Typography & Color (MEDIUM), 7. Animation (MEDIUM) (+5 more)
 
 ### Community 118 - "Kế hoạch nâng cấp 2.2 – tài khoản 888API, Muse, likemmo, Cấu hình chạy (23/12/2026)"
 Cohesion: 0.25
@@ -515,9 +555,9 @@ Nodes (7): canvas, draw(), flake(), flakes, onVisibility(), resize(), step()
 Cohesion: 0.25
 Nodes (8): importExcel(), onExcelPicked(), onFolderOpened(), onResultFolderPicked(), refresh(), rescan(), runAll(), tick()
 
-### Community 126 - "3. Thiết kế"
-Cohesion: 0.29
-Nodes (7): 3.1 Dữ liệu, 3.2 Chuyển dữ liệu cũ (tự chạy 1 lần khi khởi động – `SchemaFixes`), 3.3 Quy tắc chọn ảnh (chung cho cả 3 nguồn), 3.4 Theo từng nguồn video, 3.5 Giao diện, 3.6 Xoá dự án, 3. Thiết kế
+### Community 126 - "reasoning_contract.py"
+Cohesion: 0.32
+Nodes (4): apply_decision_rules(), _object_without_duplicates(), parse_decision_rules(), _validate_action()
 
 ### Community 127 - "api888Filtered"
 Cohesion: 0.33
@@ -526,6 +566,14 @@ Nodes (7): api888FamilyButtons, api888Filtered, api888InFamily(), api888InRes(),
 ### Community 131 - "State"
 Cohesion: 0.33
 Nodes (6): State, DOWNLOADING, ERROR, IDLE, INSTALLING, READY
+
+### Community 132 - "Stack Recipes"
+Cohesion: 0.29
+Nodes (6): Acceptance checks, Astro operational dashboard, Astro product site, Component choice order, Stack Recipes, Visual composition
+
+### Community 133 - "Kiến trúc Studio Tool"
+Cohesion: 0.33
+Nodes (5): 1. Kiến trúc, 2. Luồng dữ liệu (kịch bản hàng loạt), 3. Bản đồ code (Codebase Map), Kiến trúc Studio Tool, Muse: đăng nhập bằng mã email (23/12/2026)
 
 ### Community 134 - "ClipEngineTag.vue"
 Cohesion: 0.33
@@ -539,10 +587,6 @@ Nodes (6): on, push, workflow_dispatch, branches, paths, tags
 Cohesion: 0.33
 Nodes (4): allowed, { execSync }, lines, pids
 
-### Community 137 - "Status"
-Cohesion: 0.40
-Nodes (5): Status, CANCELLED, FAILED, RUNNING, SUCCEEDED
-
 ### Community 138 - "Status"
 Cohesion: 0.40
 Nodes (5): Status, DONE, DRAFT, PAUSED, RUNNING
@@ -550,6 +594,10 @@ Nodes (5): Status, DONE, DRAFT, PAUSED, RUNNING
 ### Community 141 - "Network"
 Cohesion: 0.50
 Nodes (4): Network, MAYBE_SENT, NONE, NOT_SENT
+
+### Community 143 - "VeoPromptBuilder"
+Cohesion: 0.26
+Nodes (4): Request, VeoModels, VeoModel, VeoPromptBuilder
 
 ### Community 144 - "runPicked"
 Cohesion: 0.50
@@ -567,25 +615,29 @@ Nodes (3): autoRefFolder, autoVideoFolder, folderName()
 Cohesion: 0.67
 Nodes (3): clips, limitParams(), maxSeconds()
 
+### Community 153 - "Colour Palettes"
+Cohesion: 0.40
+Nodes (4): Colour Palettes, Dark Palettes, Light Palettes, Usage
+
 ## Knowledge Gaps
 - **67 isolated node(s):** `ark:studio-tool-backend`, `RUNNING`, `SUCCEEDED`, `FAILED`, `CANCELLED` (+62 more)
-  These have ≤1 connection - possible missing edges or undocumented components. (Counts symbols only; 726 node(s) total have ≤1 connection when file, concept and rationale nodes are included.)
-- **59 thin communities (<3 nodes) omitted from report** — run `graphify query` to explore isolated nodes.
+  These have ≤1 connection - possible missing edges or undocumented components. (Counts symbols only; 911 node(s) total have ≤1 connection when file, concept and rationale nodes are included.)
+- **49 thin communities (<3 nodes) omitted from report** — run `graphify query` to explore isolated nodes.
 
 ## Suggested Questions
 _Questions this graph is uniquely positioned to answer:_
 
-- **Why does `Api888Service` connect `Api888Service` to `.shortBody`, `ScriptService`, `Api888Client`, `Config`, `GeneratedFile`, `ScriptRunner`, `org.springframework.web.bind.annotation.GetMapping`, `list`, `lombok.RequiredArgsConstructor`, `org.springframework.web.bind.annotation.PostMapping`, `.str`, `.pathOf`, `lombok.extern.slf4j.Slf4j`, `AssetLibraryService`, `ScriptImageRunner`, `Api888RelinkDemoteTest.java`, `.imageLimit`, `ModelCatalogService`, `Kế hoạch nâng cấp 2.2 – tài khoản 888API, Muse, likemmo, Cấu hình chạy (23/12/2026)`, `Api888ImageTest`?**
-  _High betweenness centrality (0.043) - this node is a cross-community bridge._
+- **Why does `Config` connect `Config` to `.save`, `.status`, `AssetApi`, `ioexception`, `BoyesirClient`, `ScriptRunner`, `org.springframework.web.bind.annotation.GetMapping`, `list`, `lombok.extern.slf4j.Slf4j`, `org.springframework.web.bind.annotation.PostMapping`, `assertequals`, `.str`, `map`, `Api888Service`, `.tosUrl`, `MuseProxyRelayTest.java`, `VeoSettings`, `DesktopShell`, `ScriptImageRunner`, `FlowVideoService`, `ScriptService`, `MuseService`, `ScriptBlockAnalyzer`, `ArkClient`, `.call`, `FileLibraryService`?**
+  _High betweenness centrality (0.060) - this node is a cross-community bridge._
 - **Are the 2 inferred relationships involving `ScriptProject` (e.g. with `.benchedAccountIsUsedAgainWhenCreditsComeBack()` and `4. Các bước làm`) actually correct?**
   _`ScriptProject` has 2 INFERRED edges - model-reasoned connections that need verification._
 - **What connects `ark:studio-tool-backend`, `RUNNING`, `SUCCEEDED` to the rest of the system?**
   _67 weakly-connected nodes found - possible documentation gaps or missing edges._
 - **Should `ScriptView.vue` be split into smaller, more focused modules?**
   _Cohesion score 0.017094017094017096 - nodes in this community are weakly interconnected._
-- **Why does `Config` connect `Config` to `ScriptService`, `GeneratedFile`, `JobDto`, `AssetApi`, `ioexception`, `ScriptRunner`, `list`, `lombok.RequiredArgsConstructor`, `MuseService`, `org.springframework.web.bind.annotation.PostMapping`, `assertequals`, `BoyesirService`, `map`, `lombok.extern.slf4j.Slf4j`, `ScriptService.java`, `Api888Service`, `AssetLibraryService`, `TosClient`, `DesktopShell`, `ScriptImageRunner`, `.setup`, `.get`, `.generate`, `DesktopShell.java`, `BotsdService`, `ScriptBlockAnalyzer`, `VeoSettings`, `.from`, `FlowGenerationService`?**
-  _High betweenness centrality (0.043) - this node is a cross-community bridge._
+- **Why does `ScriptService` connect `ScriptService` to `ScriptService`, `ScriptImportService`, `ProjectFolderService`, `GeneratedFile`, `AssetApi`, `BoyesirClient`, `ScriptRunner`, `org.springframework.web.bind.annotation.GetMapping`, `org.springframework.transaction.annotation.Transactional`, `lombok.extern.slf4j.Slf4j`, `VeoAccountPool`, `ScriptProject`, `map`, `lombok.Data`, `ProjectFolderService.java`, `Api888Service`, `ScriptReference`, `ScriptImageRunner`, `ScriptSelectedRunTest`, `Config`, `VeoFallbackTest`, `ScriptBlockAnalyzer`, `FileLibraryService`?**
+  _High betweenness centrality (0.030) - this node is a cross-community bridge._
 - **Are the 5 inferred relationships involving `ScriptRunner` (e.g. with `How this project applies the rules` and `3.1 Dữ liệu`) actually correct?**
   _`ScriptRunner` has 5 INFERRED edges - model-reasoned connections that need verification._
 - **Should `ScriptService` be split into smaller, more focused modules?**
-  _Cohesion score 0.07433489827856025 - nodes in this community are weakly interconnected._
+  _Cohesion score 0.07726075504828797 - nodes in this community are weakly interconnected._

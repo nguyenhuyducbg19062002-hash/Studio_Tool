@@ -45,6 +45,12 @@ flowchart TD
   DL --> F["FileLibraryService: thư viện file, xem / tải zip"]
 ```
 
+### Muse: đăng nhập bằng mã email (23/12/2026)
+
+Tài khoản Muse đăng nhập bằng cookie `hatch_sess`, hoặc email + mã. Mã đọc từ `OtpMailbox` do `MuseMailboxes` chọn:
+Hotmail/Outlook (`email|pass|refresh_token|client_id`) → `LikemmoInbox` qua API likemmo (không mở web); link hộp thư tạm bên bán
+→ `TempMailInbox` (đọc thẳng → DNS công cộng → nhờ Chrome của tài khoản). Chụp thư đang có trước khi bấm gửi mã để không nhập mã cũ.
+
 ### PAM Seedance: ảnh tạo theo đợt (18/12/2026)
 
 `reference-prompts.xlsx` của PAM có cột **ID reference** = ảnh đầu vào của prompt theo thứ tự (ảnh 1 trước).
@@ -90,6 +96,10 @@ Thứ tự đợt: nhân vật, đạo cụ → ảnh 3D không gian `LOC-X.spac
 | `backend/src/main/java/ark/service/FileLibraryService.java` | Thư viện file đầu ra |
 | `backend/src/main/java/ark/service/UpdateService.java` | Tự cập nhật qua GitHub Releases |
 | `backend/src/main/java/ark/service/Api888Service.java` | 888API: key, tải ảnh lên link công khai, video |
+| `backend/src/main/java/ark/service/MuseService.java` | Muse (muse.ai): Chrome theo tài khoản, VPN / proxy, đăng nhập, tạo video |
+| `backend/src/main/java/ark/service/MuseAccounts.java` | Danh sách tài khoản Muse (`~/.studio-tool/muse-accounts.json`), nhập dòng tài khoản |
+| `backend/src/main/java/ark/service/muse/` | Muse tách nhỏ: hộp thư nhận mã (`OtpMailbox`, `TempMailInbox`, `LikemmoInbox`, `MuseMailboxes`) |
+| `backend/src/main/java/ark/integration/likemmo/LikemmoClient.java` | API likemmo đọc mã Hotmail/Outlook (gom lô, giữ dưới 60 lần/phút, graph → oauth) |
 | `backend/src/main/java/ark/service/veo/VeoClipRunner.java` | Chạy một clip Veo, đổi tài khoản khi lỗi |
 | `backend/src/main/java/ark/service/veo/VeoAccountPool.java` | Chia clip cho tài khoản, giới hạn luồng Flow |
 | `backend/src/main/java/ark/service/veo/VeoPromptBuilder.java` | Prompt / ảnh / thời lượng gửi Veo |
@@ -128,4 +138,5 @@ Thứ tự đợt: nhân vật, đạo cụ → ảnh 3D không gian `LOC-X.spac
 | `scripts/` | Script phụ (giải phóng cổng, QC clip) |
 | `docs/` | Kế hoạch, tài liệu API, hướng dẫn |
 | `docs/api/google-flow-2026-12-16.md` | Ghi chép API Google Flow |
+| `graphify-out/GRAPH_REPORT.md` | Sơ đồ graphify của code (đọc trước khi nâng cấp, `graphify update .` sau khi sửa) |
 | `desktop-legacy/` | Bản desktop cũ byteplus-ark (tách riêng, không build cùng) |

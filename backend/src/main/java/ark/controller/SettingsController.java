@@ -79,8 +79,9 @@ public class SettingsController {
     @PostMapping("/muse/accounts/import")
     public java.util.Map<String, Object> museImport(@RequestBody java.util.Map<String, String> body) {
         java.util.List<ark.service.MuseAccounts.Parsed> rows = ark.service.MuseAccounts.parse(body == null ? null : body.get("text"));
-        if (rows.isEmpty()) throw new IllegalArgumentException("Không đọc được tài khoản nào – mỗi dòng cần có cookie (hatch_sess=…)");
-        for (ark.service.MuseAccounts.Parsed r : rows) museAccounts.addWithCookie(r.email(), r.otpUrl(), r.cookie(), r.proxy());
+        if (rows.isEmpty()) throw new IllegalArgumentException("Không đọc được tài khoản nào – mỗi dòng: email | link-otp, email | hatch_sess=…, "
+                + "hoặc Hotmail email|pass|refresh_token|client_id");
+        for (ark.service.MuseAccounts.Parsed r : rows) museAccounts.addParsed(r);
         java.util.Map<String, Object> m = muse.status(false);
         m.put("imported", rows.size());
         return m;
@@ -154,11 +155,11 @@ public class SettingsController {
         ark.service.MuseAccounts.Account a = museAccounts.get(id);
         if (a == null) throw new IllegalArgumentException("Không có tài khoản Muse " + id);
         boolean byCookie = a.cookie != null && !a.cookie.isBlank();
-        boolean byOtp = a.email != null && !a.email.isBlank() && a.otpUrl != null && !a.otpUrl.isBlank();
-        if (!byCookie && !byOtp) throw new IllegalArgumentException(a.name + " chưa có cookie hoặc email+link OTP – dán lại ở ô nhập tài khoản");
+        boolean byOtp = ark.service.muse.MuseMailboxes.canLogin(a);
+        if (!byCookie && !byOtp) throw new IllegalArgumentException(a.name + " chưa có cookie, link OTP hoặc Hotmail – dán lại ở ô nhập tài khoản");
         boolean ok;
         try {
-            ok = byCookie ? muse.applyCookie(id, a.cookie) : muse.loginWithOtp(id, a.email, a.otpUrl);
+            ok = byCookie ? muse.applyCookie(id, a.cookie) : muse.loginWithMail(id);
         } catch (Exception e) {
             museAccounts.setCookieApplied(id, false, "Lỗi đăng nhập: " + ark.exception.GlobalExceptionHandler.describe(e));
             throw e;

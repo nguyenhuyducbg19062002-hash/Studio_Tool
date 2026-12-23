@@ -57,6 +57,15 @@ public class MuseAccounts {
         public String ip;
         public String ipCountry;
         public long ipAt;
+        /** Hộp thư Hotmail/Outlook của email (để app đọc mã qua likemmo): mật khẩu, refresh_token, client_id. */
+        public String mailPassword;
+        public String mailRefreshToken;
+        public String mailClientId;
+
+        /** Có đủ refresh_token + client_id để đọc mã qua likemmo. */
+        public boolean hasHotmail() {
+            return mailRefreshToken != null && !mailRefreshToken.isBlank() && mailClientId != null && !mailClientId.isBlank();
+        }
     }
 
     private final Path file;
@@ -66,7 +75,7 @@ public class MuseAccounts {
         this(Path.of(System.getProperty("user.home"), ".studio-tool", "muse-accounts.json"));
     }
 
-    MuseAccounts(Path file) {
+    public MuseAccounts(Path file) {
         this.file = file;
         load();
     }
@@ -114,8 +123,31 @@ public class MuseAccounts {
         save();
     }
 
-    /** Một dòng dán vào: email, link OTP, cookie. */
-    public record Parsed(String email, String otpUrl, String cookie, String proxy) {}
+    /** Một dòng dán vào: email, link OTP, cookie, proxy; Hotmail thì thêm mật khẩu + refresh_token + client_id. */
+    public record Parsed(String email, String otpUrl, String cookie, String proxy, String mailPassword, String mailRefreshToken,
+            String mailClientId) {
+        public Parsed(String email, String otpUrl, String cookie, String proxy) {
+            this(email, otpUrl, cookie, proxy, null, null, null);
+        }
+    }
+
+    private static final java.util.regex.Pattern GUID =
+            java.util.regex.Pattern.compile("(?i)^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$");
+
+    /**
+     * Dòng Hotmail kiểu likemmo: "email|mật khẩu|refresh_token|client_id[|proxy]" (client_id là GUID; chấp nhận cả thứ tự
+     * client_id trước refresh_token). Không phải dạng này → null.
+     */
+    static Parsed parseHotmail(String[] parts) {
+        if (parts.length < 4 || !parts[0].contains("@")) return null;
+        int g = GUID.matcher(parts[2].trim()).matches() ? 2 : GUID.matcher(parts[3].trim()).matches() ? 3 : -1;
+        if (g < 0) return null;
+        String refresh = parts[g == 2 ? 3 : 2].trim();
+        if (refresh.isEmpty()) return null;
+        String proxy = null;
+        for (int i = 4; i < parts.length; i++) if (proxy == null && MuseProxyRelay.looks(parts[i].trim())) proxy = parts[i].trim();
+        return new Parsed(parts[0].trim(), null, null, proxy, parts[1].trim(), refresh, parts[g].trim());
+    }
 
     /**
      * Tách mỗi dòng "email | link-otp | hatch_sess=…" (hoặc chỉ "email | cookie"). Trường cookie giữ nguyên chuỗi dán
@@ -128,6 +160,11 @@ public class MuseAccounts {
             String line = raw.trim();
             if (line.isEmpty()) continue;
             String[] parts = line.split("\\s*\\|\\s*");
+            Parsed hot = parseHotmail(parts);
+            if (hot != null) {
+                out.add(hot);
+                continue;
+            }
             String email = null, otp = null, cookie = null, proxy = null;
             for (String p : parts) {
                 String v = p.trim();
@@ -157,6 +194,18 @@ public class MuseAccounts {
         Account a = addWithCookie(email, otpUrl, cookie);
         if (proxy != null && !proxy.isBlank()) {
             a.proxy = proxy.trim();
+            save();
+        }
+        return a;
+    }
+
+    /** Thêm / cập nhật tài khoản từ một dòng đã tách (trùng email thì cập nhật tài khoản cũ). */
+    public synchronized Account addParsed(Parsed p) {
+        Account a = addWithCookie(p.email(), p.otpUrl(), p.cookie(), p.proxy());
+        if (p.mailRefreshToken() != null) {
+            a.mailPassword = p.mailPassword();
+            a.mailRefreshToken = p.mailRefreshToken();
+            a.mailClientId = p.mailClientId();
             save();
         }
         return a;
@@ -310,6 +359,13 @@ public class MuseAccounts {
                         a.otpUrl = Json.str(x, "otpUrl");
                         a.cookie = Json.str(x, "cookie");
                         a.cookieApplied = Boolean.TRUE.equals(Json.path(x, "cookieApplied"));
+                        a.proxy = Json.str(x, "proxy");
+                        a.ip = Json.str(x, "ip");
+                        a.ipCountry = Json.str(x, "ipCountry");
+                        a.ipAt = Json.path(x, "ipAt") instanceof Number n ? n.longValue() : 0;
+                        a.mailPassword = Json.str(x, "mailPassword");
+                        a.mailRefreshToken = Json.str(x, "mailRefreshToken");
+                        a.mailClientId = Json.str(x, "mailClientId");
                         list.add(a);
                     }
                 }
@@ -344,6 +400,13 @@ public class MuseAccounts {
                 m.put("otpUrl", a.otpUrl);
                 m.put("cookie", a.cookie);
                 m.put("cookieApplied", a.cookieApplied);
+                m.put("proxy", a.proxy);
+                m.put("ip", a.ip);
+                m.put("ipCountry", a.ipCountry);
+                m.put("ipAt", a.ipAt);
+                m.put("mailPassword", a.mailPassword);
+                m.put("mailRefreshToken", a.mailRefreshToken);
+                m.put("mailClientId", a.mailClientId);
                 out.add(m);
             }
             Files.createDirectories(file.getParent());

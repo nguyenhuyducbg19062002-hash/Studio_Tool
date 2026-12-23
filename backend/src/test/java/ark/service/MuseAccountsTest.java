@@ -85,8 +85,8 @@ class MuseAccountsTest {
     @Test
     void inboxApiDerivedFromOtpLink() {
         assertEquals("https://tuan89.site/api/temp-mail/inbox?email=a%40b.site",
-                MuseService.inboxApi("https://tuan89.site/?email=a%40b.site", "a@b.site"));
-        assertEquals(null, MuseService.inboxApi(null, "a@b.site"));
+                ark.service.muse.TempMailInbox.inboxApi("https://tuan89.site/?email=a%40b.site", "a@b.site"));
+        assertEquals(null, ark.service.muse.TempMailInbox.inboxApi(null, "a@b.site"));
     }
 
     @Test
