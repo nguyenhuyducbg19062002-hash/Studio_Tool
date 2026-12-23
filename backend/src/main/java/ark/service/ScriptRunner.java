@@ -470,7 +470,7 @@ public class ScriptRunner {
             String url = Json.str(task, "content", "video_url");
             if (url == null) throw new IOException("Task thành công nhưng không có video_url");
             String fmt = Json.str(task, "output_format");
-            Path target = freeTarget(project, clip.getCode(), fmt == null ? "mp4" : fmt);
+            Path target = freeTarget(project, clip, fmt == null ? "mp4" : fmt);
             say.accept("Đang tải video…");
             client.download(url, target);
             GeneratedFile f = fileLibrary.recordFor(project.getId(), new SavedOutput(target, url), model.id(), clip.getPrompt(), taskId);
@@ -524,7 +524,7 @@ public class ScriptRunner {
             }
 
             public Path target() throws IOException {
-                return freeTarget(project, clip.getCode(), "mp4");
+                return freeTarget(project, clip, "mp4");
             }
         });
         if (!r.done()) {
@@ -655,7 +655,7 @@ public class ScriptRunner {
             Thread.sleep(1000);
         }
 
-        Path target = freeTarget(project, clip.getCode(), "mp4");
+        Path target = freeTarget(project, clip, "mp4");
         say.accept("Đang tải video từ BOTSD…");
         botsd.download(jobId, target);
         GeneratedFile f = fileLibrary.recordFor(project.getId(), new SavedOutput(target, null), "botsd-" + m.id(), clip.getPrompt(),
@@ -678,7 +678,7 @@ public class ScriptRunner {
         List<Path> images = thread == null ? refImages(clip, project, 30, "Muse") : List.of();
         int seconds = Math.max(4, Math.min(30, clip.getDuration()));
         if (thread == null) markSent(clipId, "Muse · muse.ai");
-        Path target = freeTarget(project, clip.getCode(), "mp4");
+        Path target = freeTarget(project, clip, "mp4");
         MuseService.Result r;
         try {
             r = muse.generate(clip.getPrompt(), images, seconds, project.getRatio(), thread, target, say,
@@ -910,7 +910,7 @@ public class ScriptRunner {
             finish(clipId, ScriptClip.Status.CANCELLED, "Đã dừng theo dõi – 1Route không có lệnh huỷ nên task " + taskId + " vẫn chạy trên 1Route", true);
             return;
         }
-        Path target = freeTarget(project, clip.getCode(), "mp4");
+        Path target = freeTarget(project, clip, "mp4");
         say.accept("Đang tải video từ 1Route…");
         oneroute.download(client, taskId, done.url(), target);
         GeneratedFile f = fileLibrary.recordFor(project.getId(), new SavedOutput(target, null), "1r-" + m.id(), clip.getPrompt(),
@@ -966,7 +966,7 @@ public class ScriptRunner {
                     "Đã dừng theo dõi – boyesir không có lệnh huỷ nên task " + taskId + " vẫn chạy trên boyesir", true);
             return;
         }
-        Path target = freeTarget(project, clip.getCode(), "mp4");
+        Path target = freeTarget(project, clip, "mp4");
         say.accept("Đang tải video từ boyesir…");
         client.download(o.url(), target);
         GeneratedFile f = fileLibrary.recordFor(project.getId(), new SavedOutput(target, null), "boyesir-" + m.id(), clip.getPrompt(),
@@ -1204,7 +1204,7 @@ public class ScriptRunner {
             Thread.sleep(1000);
         }
 
-        Path target = freeTarget(project, clip.getCode(), "mp4");
+        Path target = freeTarget(project, clip, "mp4");
         say.accept("Đang tải video từ 888API…");
         try {
             client.download(taskId, url, target);
@@ -1501,13 +1501,14 @@ public class ScriptRunner {
     }
 
     /** output/videos/&lt;folder&gt;/&lt;mã&gt;.mp4; nếu đã có (làm lại) thì &lt;mã&gt;_v2.mp4, _v3… để không mất bản cũ. */
-    private Path freeTarget(ScriptProject project, String code, String ext) throws IOException {
+    private Path freeTarget(ScriptProject project, ScriptClip clip, String ext) throws IOException {
         // Dự án theo thư mục: lưu thẳng vào <dự án>/Videos (tạo nếu chưa có)
         Path dir = project.isFolderProject() ? ProjectFolderService.videoDirOf(project)
                 : fileLibrary.root().resolve("videos").resolve(project.getFolder());
         Files.createDirectories(dir);
-        Path t = dir.resolve(code + "." + ext);
-        for (int v = 2; Files.exists(t); v++) t = dir.resolve(code + "_v" + v + "." + ext);
+        String base = ProjectFolderService.videoBaseName(clip);
+        Path t = dir.resolve(base + "." + ext);
+        for (int v = 2; Files.exists(t); v++) t = dir.resolve(base + "_v" + v + "." + ext);
         return t;
     }
 

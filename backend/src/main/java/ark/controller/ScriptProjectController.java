@@ -62,6 +62,13 @@ public class ScriptProjectController {
         return folders.recent();
     }
 
+    /** Đổi tên video đã có của dự án sang "<số thứ tự>_<mã>" (vd 012_EP03-S1-A.mp4); trả {renamed, skipped}. */
+    @PostMapping("/script-projects/{id}/renumber-videos")
+    public java.util.Map<String, Object> renumberVideos(@PathVariable Long id) throws IOException {
+        int[] r = folders.renumberVideos(service.project(id));
+        return java.util.Map.of("renamed", r[0], "skipped", r[1]);
+    }
+
     /** Quét lại thư mục của dự án: đọc lại Excel, đếm lại ảnh / video. */
     @PostMapping("/script-projects/{id}/rescan")
     public ark.service.ProjectFolderService.OpenResult rescan(@PathVariable Long id) throws IOException {

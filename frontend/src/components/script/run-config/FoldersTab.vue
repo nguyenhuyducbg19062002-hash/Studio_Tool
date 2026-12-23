@@ -1,9 +1,23 @@
 <script setup>
-import { inject } from 'vue'
+import { inject, ref } from 'vue'
+import { ElMessage } from 'element-plus'
+import api from '../../../api'
 
 /** Thư mục & lưu: thư mục ảnh tham chiếu / lưu video (dự án theo thư mục), nơi lưu ảnh đã duyệt, thư mục riêng. */
 const ctx = inject('runConfig')
 const s = ctx.settings
+const renaming = ref(false)
+
+/** Đổi tên video đã tải trước đây sang "<số thứ tự>_<mã>" như video mới. */
+async function renumber() {
+  renaming.value = true
+  try {
+    const r = await api.post(`/script-projects/${ctx.project.id}/renumber-videos`, {}, { timeout: 120000 })
+    ElMessage.success(`Đã đổi tên ${r.renamed} video` + (r.skipped ? ` · bỏ qua ${r.skipped} (tên do bạn tự đặt / trùng)` : ''))
+  } finally {
+    renaming.value = false
+  }
+}
 </script>
 
 <template>
@@ -24,6 +38,8 @@ const s = ctx.settings
           <el-option v-for="f in ctx.subFolders" :key="f" :label="f" :value="f" />
         </el-select>
         <p class="hint mt-1" :title="ctx.project.videoDirPath">Đang dùng: <code>&lt;dự án&gt;\{{ ctx.folderName(ctx.project.videoDirPath) }}</code> · tự nhận ưu tiên <b>phim</b>, rồi <b>Videos</b></p>
+        <p class="hint mt-1">Tên video: <b>số thứ tự prompt + mã</b>, vd <code>012_EP03-S1-A.mp4</code> (làm lại thì thêm <code>_v2</code>).</p>
+        <el-button size="small" class="mt-1" :loading="renaming" @click="renumber">Đổi tên video đã có theo số thứ tự</el-button>
       </div>
     </div>
 

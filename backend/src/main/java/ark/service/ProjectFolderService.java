@@ -306,11 +306,56 @@ public class ProjectFolderService {
         return new int[] {done, reopened};
     }
 
-    /** File video thuộc cảnh: 001.mp4 / 001_(1).mp4 / 001_v2.mp4 / 1.mp4 với cảnh 001; mã chữ (019A) thì tên bắt đầu bằng mã. */
+    /**
+     * Tên file video của clip: "&lt;số thứ tự&gt;_&lt;mã&gt;" (vd 012_EP03-S1-A) – số thứ tự = thứ tự prompt trong kịch bản, để mở
+     * thư mục là thấy đúng trình tự (23/12/2026). Mã đã là số (001, 12) thì giữ nguyên mã.
+     */
+    public static String videoBaseName(ark.entity.ScriptClip clip) {
+        String code = clip.getCode();
+        if (code.matches("\\d{1,4}")) return code;
+        return String.format("%03d_%s", clip.getSeq(), code);
+    }
+
+    /**
+     * File video thuộc cảnh: 001.mp4 / 001_(1).mp4 / 001_v2.mp4 / 1.mp4 với cảnh 001; mã chữ (EP03-S1-A) thì tên bắt đầu bằng mã,
+     * có thể có số thứ tự đứng trước (012_EP03-S1-A.mp4 – cách đặt tên từ 2.1.50).
+     */
     static boolean videoOfClip(String fileName, String code) {
         Matcher m = VIDEO_SCENE.matcher(fileName);
         if (code.matches("\\d{1,4}")) return m.matches() && Integer.parseInt(m.group(1)) == Integer.parseInt(code);
-        return fileName.matches("(?i)" + Pattern.quote(code) + "(?:[ _.(\\-].*)?\\.(mp4|mov|webm)");
+        return fileName.matches("(?i)(?:\\d{1,4}_)?" + Pattern.quote(code) + "(?:[ _.(\\-].*)?\\.(mp4|mov|webm)");
+    }
+
+    /**
+     * Đổi tên video đã có của dự án sang "&lt;số thứ tự&gt;_&lt;mã&gt;" (giữ đuôi _v2 / _(1)…), cập nhật đường dẫn trong thư viện.
+     * Chỉ đụng video do clip đang gắn; tên mới đã có file thì bỏ qua.
+     *
+     * @return [số file đã đổi, số file bỏ qua]
+     */
+    public int[] renumberVideos(ScriptProject p) throws IOException {
+        int done = 0, skipped = 0;
+        for (ark.entity.ScriptClip c : clips.findByProjectIdOrderBySeq(p.getId())) {
+            if (c.getFileId() == null) continue;
+            ark.entity.GeneratedFile f = fileLibrary.existing(List.of(c.getFileId())).stream().findFirst().orElse(null);
+            if (f == null) continue;
+            Path cur = fileLibrary.pathOf(f);
+            if (!Files.isRegularFile(cur)) continue;
+            String name = cur.getFileName().toString();
+            String base = videoBaseName(c);
+            if (name.startsWith(base)) continue; // đã đúng tên
+            if (!name.toLowerCase(java.util.Locale.ROOT).startsWith(c.getCode().toLowerCase(java.util.Locale.ROOT))) {
+                skipped++; // tên không bắt đầu bằng mã (file người dùng tự đặt) – không đụng
+                continue;
+            }
+            Path target = cur.resolveSibling(base + name.substring(c.getCode().length()));
+            if (Files.exists(target)) {
+                skipped++;
+                continue;
+            }
+            fileLibrary.move(f, target);
+            done++;
+        }
+        return new int[] {done, skipped};
     }
 
     /** Một file Excel trong thư mục và loại nội dung nhận ra. */
