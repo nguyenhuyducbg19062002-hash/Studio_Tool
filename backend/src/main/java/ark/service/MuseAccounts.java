@@ -108,8 +108,12 @@ public class MuseAccounts {
                 // id không phải số
             }
         }
+        int id = max + 1;
+        // hồ sơ Chrome cũ còn trên đĩa (bản trước xoá tài khoản không xoá hồ sơ) → bỏ qua số đó, không để tài khoản mới
+        // mở ra thấy tài khoản Muse cũ đã đăng nhập trong hồ sơ
+        while (Files.exists(profileDir(String.valueOf(id)))) id++;
         Account a = new Account();
-        a.id = String.valueOf(max + 1);
+        a.id = String.valueOf(id);
         a.name = name == null || name.isBlank() ? "Tài khoản " + a.id : name.trim();
         a.day = today();
         a.createdAt = System.currentTimeMillis();
@@ -162,13 +166,13 @@ public class MuseAccounts {
         for (String raw : text.split("\\R")) {
             String line = raw.trim();
             if (line.isEmpty()) continue;
-            String[] parts = line.split("\\s*\\|\\s*");
+            String[] parts = line.split("\\s*[|\\t]\\s*");
             Parsed hot = parseHotmail(parts);
             if (hot != null) {
                 out.add(hot);
                 continue;
             }
-            String email = null, otp = null, cookie = null, proxy = null;
+            String email = null, otp = null, cookie = null, proxy = null, pass = null;
             for (String p : parts) {
                 String v = p.trim();
                 if (v.isEmpty()) continue;
@@ -183,11 +187,13 @@ public class MuseAccounts {
                     email = v;
                 } else if (otp == null && v.startsWith("http")) {
                     otp = v;
+                } else if (pass == null && !v.startsWith("http") && !v.contains("@")) {
+                    pass = v; // mật khẩu / PIN hộp thư (tempmail.plus) – lưu để đọc mã khi hộp thư có khoá
                 }
             }
             // nhận nếu có cookie (đăng nhập bằng cookie) HOẶC có email (đăng nhập bằng OTP qua link hộp thư)
             if (cookie == null && (email == null || email.isBlank())) continue;
-            out.add(new Parsed(email, otp, cookie, proxy));
+            out.add(new Parsed(email, otp, cookie, proxy, pass, null, null));
         }
         return out;
     }
@@ -205,6 +211,10 @@ public class MuseAccounts {
     /** Thêm / cập nhật tài khoản từ một dòng đã tách (trùng email thì cập nhật tài khoản cũ). */
     public synchronized Account addParsed(Parsed p) {
         Account a = addWithCookie(p.email(), p.otpUrl(), p.cookie(), p.proxy());
+        if (p.mailPassword() != null && p.mailRefreshToken() == null) {
+            a.mailPassword = p.mailPassword();
+            save();
+        }
         if (p.mailRefreshToken() != null) {
             a.mailPassword = p.mailPassword();
             a.mailRefreshToken = p.mailRefreshToken();
@@ -344,6 +354,7 @@ public class MuseAccounts {
 
     private void load() {
         list.clear();
+        boolean existed = Files.isRegularFile(file);
         try {
             if (Files.isRegularFile(file)) {
                 Object o = Json.parse(Files.readString(file, StandardCharsets.UTF_8));
@@ -378,7 +389,21 @@ public class MuseAccounts {
         } catch (Exception e) {
             log.warn("Không đọc được {}: {}", file, e.toString());
         }
-        if (list.isEmpty()) { // bản trước chỉ có một tài khoản (hồ sơ muse-chrome) → thành tài khoản 1
+        boolean fixed = false;
+        for (Account a : list) {
+            if (a.email != null && a.email.contains("\t")) {
+                List<Parsed> rows = parse(a.email);
+                if (rows.isEmpty()) continue;
+                Parsed r = rows.get(0);
+                if (a.name == null || a.name.equals(a.email)) a.name = r.email();
+                a.email = r.email();
+                if (a.otpUrl == null || a.otpUrl.contains("\t")) a.otpUrl = r.otpUrl();
+                if (a.mailPassword == null) a.mailPassword = r.mailPassword();
+                fixed = true;
+            }
+        }
+        if (fixed) save();
+        if (list.isEmpty() && !existed) { // lần đầu: bản trước chỉ có một tài khoản (hồ sơ muse-chrome) → thành tài khoản 1
             Account a = new Account();
             a.id = "1";
             a.name = "Tài khoản 1";

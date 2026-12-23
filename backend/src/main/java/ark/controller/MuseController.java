@@ -222,6 +222,16 @@ public class MuseController {
         return deleted(muse.deleteAccounts(List.of(id)));
     }
 
+    /** Muse: dọn hồ sơ Chrome thừa (của tài khoản đã xoá ở bản cũ) – tránh tài khoản mới mở ra thấy đăng nhập cũ. */
+    @PostMapping("/accounts/clean-profiles")
+    public Map<String, Object> cleanProfiles() {
+        int[] r = muse.cleanOrphanProfiles();
+        Map<String, Object> m = muse.status(false);
+        m.put("cleaned", r[0]);
+        m.put("left", r[1]);
+        return m;
+    }
+
     /** Muse: xoá nhiều tài khoản đã chọn {ids: [...]} cùng hồ sơ Chrome. */
     @PostMapping("/accounts/delete")
     public Map<String, Object> deleteMany(@RequestBody Map<String, List<String>> body) {

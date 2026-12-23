@@ -147,6 +147,22 @@ async function openAll() {
   })
 }
 
+/** Dọn hồ sơ Chrome thừa (của tài khoản đã xoá ở bản cũ). */
+async function cleanProfiles() {
+  const n = status.value?.orphanProfiles || 0
+  try {
+    await ElMessageBox.confirm(`Xoá ${n} hồ sơ Chrome không thuộc tài khoản nào? (đăng nhập Muse cũ trong các hồ sơ này mất hẳn)`,
+      'Dọn hồ sơ Chrome thừa', { type: 'warning', confirmButtonText: 'Xoá', confirmButtonClass: 'el-button--danger' })
+  } catch {
+    return
+  }
+  await run('clean', async () => {
+    const r = await api.post(`${BASE}/accounts/clean-profiles`, {}, { timeout: 120000 })
+    status.value = r
+    ElMessage[r.left ? 'warning' : 'success'](`Đã xoá ${r.cleaned} hồ sơ thừa` + (r.left ? ` · ${r.left} hồ sơ còn file bị khoá (đóng Chrome rồi bấm lại)` : ''))
+  })
+}
+
 /** Xoá các tài khoản (kèm hồ sơ Chrome). */
 async function remove(list) {
   if (!list.length) return
@@ -211,5 +227,5 @@ async function act(a, what) {
 
 export function useMuse() {
   return { status, busy, loading, setupLog, setupRun, accounts, canLogin, label, load, saveSettings, addOne, importText, assignProxies,
-    loginAll, connectAll, openAll, remove, act }
+    loginAll, connectAll, openAll, remove, act, cleanProfiles }
 }

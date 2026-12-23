@@ -6,7 +6,7 @@ import { useMuse } from '../../composables/useMuse'
  * Đăng nhập tất cả: làm xong 1 tài khoản (Urban VPN Mỹ + đăng nhập) → hồ sơ đó thành mẫu, app chép Urban VPN sang các hồ sơ
  * khác rồi đăng nhập lần lượt (cookie / mã qua likemmo / link hộp thư tạm).
  */
-const { status, busy, setupLog, setupRun, accounts, addOne, loginAll, connectAll, openAll } = useMuse()
+const { status, busy, setupLog, setupRun, accounts, addOne, loginAll, connectAll, openAll, cleanProfiles } = useMuse()
 
 const template = computed(() => status.value?.vpnTemplate)
 const notReady = computed(() => accounts().filter((a) => a.enabled && !a.exhaustedUntil && (!a.cookieApplied || !a.ip)).length)
@@ -49,6 +49,9 @@ const notReady = computed(() => accounts().filter((a) => a.enabled && !a.exhaust
       <el-button size="small" :loading="busy === 'connectAll'" @click="connectAll">Bật VPN (US) tất cả</el-button>
       <el-button size="small" :loading="busy === 'openAll'" @click="openAll">Mở Chrome tất cả</el-button>
       <el-button size="small" :disabled="busy === 'loginAll'" @click="loginAll({ onlyNotReady: false })">Làm lại cho mọi tài khoản</el-button>
+      <el-button v-if="status?.orphanProfiles" size="small" type="danger" plain :loading="busy === 'clean'" @click="cleanProfiles">
+        Dọn {{ status.orphanProfiles }} hồ sơ Chrome thừa
+      </el-button>
     </div>
   </div>
 </template>

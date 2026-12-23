@@ -68,6 +68,7 @@ public final class MuseProfiles {
     public static Path vpnTemplate(Iterable<MuseAccounts.Account> accounts, String exceptAcct) {
         Path exceptDir = exceptAcct == null ? null : dir(exceptAcct);
         for (MuseAccounts.Account a : accounts) if (!a.id.equals(exceptAcct) && hasVpn(a.id)) return dir(a.id);
+        if (hasVpn(vpnBackup())) return vpnBackup();
         Path base = Path.of(System.getProperty("user.home"), ".studio-tool");
         try (Stream<Path> s = Files.list(base)) {
             for (Iterator<Path> it = s.iterator(); it.hasNext();) {
@@ -79,6 +80,60 @@ public final class MuseProfiles {
             // không liệt kê được
         }
         return null;
+    }
+
+    /**
+     * Hồ sơ Chrome Muse trên đĩa không thuộc tài khoản nào (tài khoản xoá ở bản cũ không xoá hồ sơ). Chỉ tính đúng tên
+     * muse-chrome / muse-chrome-&lt;số&gt; – thư mục người dùng tự đổi tên (vd muse-chrome-4.cu-19-12) không đụng tới.
+     */
+    public static java.util.List<Path> orphans(Iterable<MuseAccounts.Account> accounts) {
+        java.util.Set<Path> owned = new java.util.HashSet<>();
+        for (MuseAccounts.Account a : accounts) owned.add(dir(a.id).toAbsolutePath().normalize());
+        java.util.List<Path> out = new java.util.ArrayList<>();
+        Path base = Path.of(System.getProperty("user.home"), ".studio-tool");
+        try (Stream<Path> s = Files.list(base)) {
+            for (Iterator<Path> it = s.iterator(); it.hasNext();) {
+                Path p = it.next();
+                String n = p.getFileName().toString();
+                if (Files.isDirectory(p) && n.matches("muse-chrome(-[0-9]+)?") && !owned.contains(p.toAbsolutePath().normalize())) out.add(p);
+            }
+        } catch (IOException ignored) {
+            // không liệt kê được
+        }
+        return out;
+    }
+
+    /** Xoá hẳn một thư mục hồ sơ (đóng Chrome của nó trước, thử lại khi Windows khoá file). */
+    public static boolean deleteDirFully(Path d) {
+        close(d);
+        for (int i = 0; i < 6 && Files.exists(d); i++) {
+            if (i > 0) sleep(1000);
+            deleteDir(d);
+        }
+        return !Files.exists(d);
+    }
+
+    /** Bản lưu Urban VPN (giữ lại khi xoá hồ sơ cũ có VPN) để vẫn chép được sang hồ sơ mới. */
+    public static Path vpnBackup() {
+        return Path.of(System.getProperty("user.home"), ".studio-tool", "muse-vpn-template");
+    }
+
+    /** Hồ sơ có từ TRƯỚC khi thêm tài khoản (của tài khoản đã xoá ở bản cũ) → còn nhớ đăng nhập Muse của người khác. */
+    public static boolean stale(String acct, long accountCreatedAt) {
+        long made = createdAt(acct);
+        return accountCreatedAt > 0 && made > 0 && made < accountCreatedAt - 120_000L;
+    }
+
+    /** Chép Urban VPN của hồ sơ sang bản lưu (nếu chưa có) trước khi xoá hồ sơ đó. */
+    public static void keepVpn(String acct) {
+        try {
+            if (!hasVpn(acct) || hasVpn(vpnBackup())) return;
+            Path src = dir(acct);
+            for (String rel : VPN_PARTS) copyTree(src.resolve(rel.replace("/", java.io.File.separator)),
+                    vpnBackup().resolve(rel.replace("/", java.io.File.separator)));
+        } catch (IOException e) {
+            log.warn("Không lưu được Urban VPN của hồ sơ {}: {}", acct, e.toString());
+        }
     }
 
     /** Chrome đang mở hồ sơ này (cần đóng trước khi chép / xoá). */

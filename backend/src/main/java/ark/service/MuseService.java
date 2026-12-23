@@ -115,6 +115,7 @@ public class MuseService {
         if (a == null) throw new IllegalArgumentException("Không có tài khoản Muse " + acct);
         String label = a.name != null ? a.name : acct;
         List<String> steps = new ArrayList<>();
+        if (ensureOwnProfile(acct)) steps.add("Hồ sơ Chrome cũ (của tài khoản đã xoá) – đã thay hồ sơ mới");
         boolean netOk;
         if (hasProxy(acct)) {
             closeBrowser(acct); // Chrome đang mở không qua proxy → mở lại để nhận proxy
@@ -199,6 +200,7 @@ public class MuseService {
 
     /** Mở Chrome của tài khoản cho người dùng đăng nhập; hồ sơ mới thì mở kèm trang cài Urban VPN. */
     public void openForLogin(String acct) throws Exception {
+        ensureOwnProfile(acct);
         boolean fresh = !Files.isDirectory(MuseAccounts.profileDir(acct).resolve("Default"));
         if (fresh) cloneVpn(acct); // hồ sơ mới: tự cài Urban VPN trước
         fresh = !Files.isDirectory(MuseAccounts.profileDir(acct).resolve("Default")); // tính lại sau khi chép
@@ -222,6 +224,7 @@ public class MuseService {
     public String vpnTemplateName() {
         for (MuseAccounts.Account a : accounts.all()) if (MuseProfiles.hasVpn(a.id)) return a.email != null ? a.email : a.name;
         java.nio.file.Path p = MuseProfiles.vpnTemplate(accounts.all(), null);
+        if (p != null && p.equals(MuseProfiles.vpnBackup())) return "bản lưu Urban VPN";
         return p == null ? null : p.getFileName().toString();
     }
 
@@ -254,6 +257,33 @@ public class MuseService {
             log.warn("Chép VPN cho {} lỗi: {}", acct, e.toString());
             return false;
         }
+    }
+
+    /** Xoá các hồ sơ Chrome thừa (không thuộc tài khoản nào); trả [số đã xoá, số còn sót vì file bị khoá]. */
+    public int[] cleanOrphanProfiles() {
+        int ok = 0, left = 0;
+        for (java.nio.file.Path p : MuseProfiles.orphans(accounts.all())) {
+            if (MuseProfiles.deleteDirFully(p)) ok++;
+            else left++;
+        }
+        return new int[] {ok, left};
+    }
+
+    /**
+     * Tài khoản chưa đăng nhập mà hồ sơ Chrome có từ trước khi thêm tài khoản (hồ sơ của tài khoản đã xoá ở bản cũ, còn nhớ
+     * đăng nhập Muse của người khác) → giữ lại Urban VPN làm mẫu, xoá hồ sơ cũ, tạo hồ sơ mới.
+     *
+     * @return true nếu vừa thay hồ sơ
+     */
+    public boolean ensureOwnProfile(String acct) {
+        MuseAccounts.Account a = accounts.get(acct);
+        if (a == null || a.cookieApplied || !MuseProfiles.stale(acct, a.createdAt)) return false;
+        closeBrowser(acct);
+        MuseProfiles.keepVpn(acct);
+        boolean gone = MuseProfiles.deleteDirFully(MuseProfiles.dir(acct));
+        MuseProfiles.create(acct);
+        log.info("Muse {}: hồ sơ Chrome cũ (trước khi thêm tài khoản) → {}", acct, gone ? "đã thay hồ sơ mới" : "chưa xoá hết (file bị khoá)");
+        return gone;
     }
 
     /** Tài khoản mới: tạo hồ sơ Chrome ngay, chép sẵn Urban VPN nếu hồ sơ mẫu đang không mở. */
@@ -413,6 +443,7 @@ public class MuseService {
     public boolean applyCookie(String acct, String cookieStr) throws Exception {
         List<Map<String, Object>> cookies = parseCookies(cookieStr);
         if (cookies.isEmpty()) throw new IllegalArgumentException("Không đọc được cookie (cần chuỗi dạng hatch_sess=…)");
+        ensureOwnProfile(acct);
         cloneVpn(acct); // hồ sơ mới: tự cài Urban VPN trước khi mở
         ChromeCdp c = browser(acct);
         String tab = null;
@@ -442,6 +473,7 @@ public class MuseService {
         String email = a.email;
         if (email == null || email.isBlank()) throw new IllegalArgumentException("Thiếu email để đăng nhập bằng mã");
         ark.service.muse.OtpMailbox inbox = mailboxes.forAccount(a, url -> readJsonInChrome(acct, url));
+        ensureOwnProfile(acct);
         if (inbox == null) throw new IllegalArgumentException("Tài khoản chưa có hộp thư đọc mã (link hộp thư tạm, hoặc Hotmail email|pass|refresh_token|client_id)");
         cloneVpn(acct); // hồ sơ mới: tự cài Urban VPN trước khi mở
         ChromeCdp c = browser(acct);
@@ -653,6 +685,7 @@ public class MuseService {
         m.put("limit", config.museVideoLimit());
         m.put("cooldownHours", config.museCooldownHours());
         m.put("vpnTemplate", vpnTemplateName());
+        m.put("orphanProfiles", MuseProfiles.orphans(accounts.all()).size());
         List<Map<String, Object>> list = new ArrayList<>();
         for (MuseAccounts.Account a : accounts.all()) {
             Map<String, Object> x = new LinkedHashMap<>();

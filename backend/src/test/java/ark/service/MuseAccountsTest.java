@@ -13,6 +13,19 @@ import org.junit.jupiter.api.io.TempDir;
 class MuseAccountsTest {
     @TempDir
     Path dir;
+    private String oldHome;
+
+    /** Không đọc hồ sơ Chrome thật trong thư mục người dùng (số id mới bỏ qua hồ sơ còn trên đĩa). */
+    @org.junit.jupiter.api.BeforeEach
+    void fakeHome() {
+        oldHome = System.getProperty("user.home");
+        System.setProperty("user.home", dir.resolve("home").toString());
+    }
+
+    @org.junit.jupiter.api.AfterEach
+    void restoreHome() {
+        System.setProperty("user.home", oldHome);
+    }
 
     @Test
     void firstRunHasAccountOneOnOldProfile() {

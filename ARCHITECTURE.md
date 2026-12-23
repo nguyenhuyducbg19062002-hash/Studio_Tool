@@ -109,7 +109,7 @@ Thứ tự đợt: nhân vật, đạo cụ → ảnh 3D không gian `LOC-X.spac
 | `backend/src/main/java/ark/service/api888/` | Nhiều tài khoản 888API: `Api888Accounts` (`~/.studio-tool/api888-accounts.json`, tổng luồng), `Api888Pool` (chia luồng, hết tiền / lỗi key thì chia lại, kiểm số dư 5 phút) |
 | `backend/src/main/java/ark/service/MuseService.java` | Muse (muse.ai): Chrome theo tài khoản, VPN / proxy, đăng nhập, tạo video |
 | `backend/src/main/java/ark/service/MuseAccounts.java` | Danh sách tài khoản Muse (`~/.studio-tool/muse-accounts.json`), nhập dòng tài khoản |
-| `backend/src/main/java/ark/service/muse/` | Muse tách nhỏ: hộp thư nhận mã (`OtpMailbox`, `TempMailInbox`, `LikemmoInbox`, `MuseMailboxes`), hồ sơ Chrome (`MuseProfiles`: tạo / xoá / chép VPN) |
+| `backend/src/main/java/ark/service/muse/` | Muse tách nhỏ: hộp thư nhận mã (`OtpMailbox`, `TempMailInbox` tuan89, `TempMailPlusInbox` tempmail.plus, `LikemmoInbox`, `MuseMailboxes`), hồ sơ Chrome (`MuseProfiles`: tạo / xoá / chép VPN / dọn hồ sơ thừa) |
 | `backend/src/main/java/ark/integration/likemmo/LikemmoClient.java` | API likemmo đọc mã Hotmail/Outlook (gom lô, giữ dưới 60 lần/phút, graph → oauth) |
 | `backend/src/main/java/ark/service/oneroute/` | `OneRouteService`: model video Seedance 1Route, gửi / chờ / tải video, tạo ảnh tham chiếu (model `1r:…`), key video + key ảnh |
 | `backend/src/main/java/ark/service/veo/VeoClipRunner.java` | Chạy một clip Veo, đổi tài khoản khi lỗi |

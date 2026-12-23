@@ -34,7 +34,7 @@ async function doProxies() {
       <ul class="hint mt-2 list-disc space-y-0.5 pl-5">
         <li><b>Hotmail/Outlook</b> <code>email|pass|refresh_token|client_id</code>: app đọc mã qua API likemmo, không mở web
           (mật khẩu + refresh token hộp thư được gửi sang likemmo.tech để đọc thư).</li>
-        <li><b>Email + link OTP</b>: app đọc mã từ link hộp thư tạm bên bán.</li>
+        <li><b>Email + link OTP</b> (tuan89, tempmail.plus…): app đọc mã từ hộp thư tạm bên bán. Các cột ngăn bằng <code>|</code> hoặc Tab (dán thẳng từ Excel).</li>
         <li><b>Cookie</b> <code>hatch_sess=…</code>: đăng nhập ngay không cần mã.</li>
       </ul>
       <div class="mt-3 flex flex-wrap items-center gap-3">

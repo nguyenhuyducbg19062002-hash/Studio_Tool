@@ -64,4 +64,17 @@ class MuseProfilesTest {
         assertTrue(t > 0);
         assertEquals(t, new MuseAccounts(f).all().stream().filter(x -> "Mới".equals(x.name)).findFirst().orElseThrow().createdAt);
     }
+
+    @Test
+    void oldProfileIsStaleAndVpnKeptAsTemplate() throws Exception {
+        Path d = MuseProfiles.dir("5");
+        Files.createDirectories(d.resolve("Default").resolve("Extensions").resolve(MuseProfiles.VPN_EXT).resolve("1.0"));
+        Files.setAttribute(d, "creationTime", java.nio.file.attribute.FileTime.fromMillis(System.currentTimeMillis() - 86_400_000L));
+        assertTrue(MuseProfiles.stale("5", System.currentTimeMillis()), "hồ sơ có từ hôm qua, tài khoản thêm hôm nay → cũ");
+        assertFalse(MuseProfiles.stale("5", System.currentTimeMillis() - 2 * 86_400_000L));
+        MuseProfiles.keepVpn("5");
+        assertTrue(MuseProfiles.deleteDirFully(d));
+        MuseAccounts accts = new MuseAccounts(home.resolve("b.json"));
+        assertEquals(MuseProfiles.vpnBackup(), MuseProfiles.vpnTemplate(accts.all(), "5"), "VPN vẫn còn để chép");
+    }
 }
