@@ -19,6 +19,7 @@ import org.springframework.stereotype.Service;
 
 import ark.config.Config;
 import ark.integration.byteplus.Json;
+import ark.service.muse.MuseProfiles;
 import ark.service.veo.ChromeCdp;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -212,40 +213,16 @@ public class MuseService {
     /** Trang Chrome Web Store của Urban VPN (extension người dùng dùng để có IP Mỹ). */
     public static final String URBAN_VPN_STORE = "https://chromewebstore.google.com/detail/eppiocemhmnlbhjplcgkofciiegomcon";
 
-    /** Đã cài Urban VPN trong hồ sơ Chrome của tài khoản chưa (thư mục extension eppi… trong Default/Extensions). */
+    /** Đã cài Urban VPN trong hồ sơ Chrome của tài khoản chưa. */
     public boolean hasVpnExtension(String acct) {
-        return Files.isDirectory(MuseAccounts.profileDir(acct).resolve("Default").resolve("Extensions")
-                .resolve("eppiocemhmnlbhjplcgkofciiegomcon"));
+        return MuseProfiles.hasVpn(acct);
     }
 
-    /** Các phần của hồ sơ Chrome cần chép để mang theo Urban VPN (+ cấu hình nước US). */
-    private static final String[] VPN_PARTS = {"Local State", "Default/Extensions", "Default/Local Extension Settings",
-            "Default/Secure Preferences", "Default/Preferences"};
-
-    private static final String VPN_EXT = "eppiocemhmnlbhjplcgkofciiegomcon";
-
-    /** Hồ sơ Chrome đã cài Urban VPN để làm mẫu chép: ưu tiên tài khoản đã đăng ký, rồi mọi hồ sơ muse-chrome* trên đĩa. */
-    private Path vpnTemplateDir(String exceptAcct) {
-        Path exceptDir = MuseAccounts.profileDir(exceptAcct);
-        for (MuseAccounts.Account a : accounts.all()) if (!a.id.equals(exceptAcct) && hasVpnExtension(a.id)) return MuseAccounts.profileDir(a.id);
-        Path base = Path.of(System.getProperty("user.home"), ".studio-tool");
-        try (java.util.stream.Stream<Path> s = Files.list(base)) {
-            for (java.util.Iterator<Path> it = s.iterator(); it.hasNext();) {
-                Path p = it.next();
-                String n = p.getFileName().toString();
-                if ((n.equals("muse-chrome") || n.startsWith("muse-chrome-")) && !p.equals(exceptDir)
-                        && Files.isDirectory(p.resolve("Default").resolve("Extensions").resolve(VPN_EXT))) return p;
-            }
-        } catch (IOException ignored) {
-            // không liệt kê được
-        }
-        return null;
-    }
-
-    /** Đóng êm Chrome đang mở hồ sơ {@code dir} (để chép LevelDB không bị khoá). */
-    private static void closeProfile(Path dir) {
-        ChromeCdp c = ChromeCdp.attach(dir);
-        if (c != null) c.close();
+    /** Tên tài khoản có hồ sơ đã cài Urban VPN (mẫu để chép sang tài khoản khác); null nếu chưa có. */
+    public String vpnTemplateName() {
+        for (MuseAccounts.Account a : accounts.all()) if (MuseProfiles.hasVpn(a.id)) return a.email != null ? a.email : a.name;
+        java.nio.file.Path p = MuseProfiles.vpnTemplate(accounts.all(), null);
+        return p == null ? null : p.getFileName().toString();
     }
 
     /**
@@ -255,16 +232,21 @@ public class MuseService {
      * @return true nếu sau khi xong hồ sơ đã có Urban VPN
      */
     public boolean cloneVpn(String acct) {
+        return cloneVpn(acct, true);
+    }
+
+    /** {@code mayCloseTemplate=false}: Chrome của hồ sơ mẫu đang mở thì bỏ qua (không tắt ngang lúc đang chạy), để lần Tự làm chép sau. */
+    public boolean cloneVpn(String acct, boolean mayCloseTemplate) {
         try {
             if (hasVpnExtension(acct)) return true;
-            Path dst = MuseAccounts.profileDir(acct);
-            if (Files.isDirectory(dst.resolve("Default"))) return false; // hồ sơ đã dùng → không đụng (cài tay)
-            Path src = vpnTemplateDir(acct);
+            if (MuseProfiles.used(acct)) return false; // hồ sơ đã dùng → không đụng (cài tay)
+            java.nio.file.Path src = MuseProfiles.vpnTemplate(accounts.all(), acct);
             if (src == null) return false; // chưa có hồ sơ mẫu nào cài VPN
+            if (!mayCloseTemplate && MuseProfiles.running(src)) return false;
             closeBrowser(acct);
-            closeProfile(src); // đóng Chrome mẫu để chép LevelDB không bị khoá
+            MuseProfiles.close(src); // đóng Chrome mẫu để chép LevelDB không bị khoá
             Thread.sleep(1200);
-            for (String rel : VPN_PARTS) copyTree(src.resolve(rel.replace("/", java.io.File.separator)), dst.resolve(rel.replace("/", java.io.File.separator)));
+            MuseProfiles.copyVpn(src, acct);
             boolean ok = hasVpnExtension(acct);
             log.info("Chép Urban VPN cho {} từ {}: {}", acct, src.getFileName(), ok ? "xong" : "chưa thấy ext");
             return ok;
@@ -272,6 +254,36 @@ public class MuseService {
             log.warn("Chép VPN cho {} lỗi: {}", acct, e.toString());
             return false;
         }
+    }
+
+    /** Tài khoản mới: tạo hồ sơ Chrome ngay, chép sẵn Urban VPN nếu hồ sơ mẫu đang không mở. */
+    public void createProfile(String acct) {
+        MuseProfiles.create(acct);
+        cloneVpn(acct, false);
+    }
+
+    /**
+     * Xoá tài khoản cùng hồ sơ Chrome của nó. Tài khoản đang tạo video thì không xoá.
+     *
+     * @return tên các tài khoản chưa xoá được hồ sơ (file bị khoá) hoặc đang bận
+     */
+    public List<String> deleteAccounts(java.util.Collection<String> ids) {
+        List<String> problems = new ArrayList<>();
+        for (String id : ids) {
+            MuseAccounts.Account a = accounts.get(id);
+            if (a == null) continue;
+            String label = a.email != null ? a.email : a.name;
+            synchronized (inFlight) {
+                if (inFlight.getOrDefault(id, 0) > 0) {
+                    problems.add(label + " (đang tạo video – dừng dự án rồi xoá)");
+                    continue;
+                }
+            }
+            closeBrowser(id);
+            accounts.remove(id);
+            if (!MuseProfiles.delete(id)) problems.add(label + " (hồ sơ còn file bị khoá: " + MuseProfiles.dir(id) + ")");
+        }
+        return problems;
     }
 
     /**
@@ -284,14 +296,14 @@ public class MuseService {
             r.put("vpnInstalled", true);
             return r;
         }
-        if (vpnTemplateDir(acct) == null) {
+        if (MuseProfiles.vpnTemplate(accounts.all(), acct) == null) {
             r.put("vpnInstalled", false);
             r.put("vpnHint", "Chưa có hồ sơ nào cài Urban VPN để làm mẫu – mở Chrome một tài khoản, cài Urban VPN (chọn US) rồi thử lại.");
             return r;
         }
         MuseAccounts.Account a = accounts.get(acct);
         Path dir = MuseAccounts.profileDir(acct);
-        boolean used = Files.isDirectory(dir.resolve("Default"));
+        boolean used = MuseProfiles.used(acct);
         boolean canRelogin = a != null && ((a.cookie != null && !a.cookie.isBlank()) || ark.service.muse.MuseMailboxes.canLogin(a));
         if (used && !canRelogin) {
             r.put("vpnInstalled", false);
@@ -301,7 +313,7 @@ public class MuseService {
         if (used) { // tạo lại hồ sơ: xoá hồ sơ cũ (sẽ đăng nhập lại sau khi có VPN)
             closeBrowser(acct);
             Thread.sleep(1000);
-            deleteDir(dir);
+            MuseProfiles.deleteDir(dir);
         }
         boolean cloned = cloneVpn(acct);
         r.put("vpnInstalled", cloned);
@@ -315,44 +327,8 @@ public class MuseService {
         return r;
     }
 
-    private static void deleteDir(Path dir) {
-        if (!Files.exists(dir)) return;
-        try (java.util.stream.Stream<Path> walk = Files.walk(dir)) {
-            walk.sorted(java.util.Comparator.reverseOrder()).forEach(p -> {
-                try {
-                    Files.deleteIfExists(p);
-                } catch (IOException ignored) {
-                    // file đang bị khoá, bỏ qua
-                }
-            });
-        } catch (IOException e) {
-            log.debug("deleteDir {}: {}", dir, e.toString());
-        }
-    }
-
-    private static void copyTree(Path src, Path dst) throws IOException {
-        if (!Files.exists(src)) return;
-        if (Files.isDirectory(src)) {
-            try (java.util.stream.Stream<Path> walk = Files.walk(src)) {
-                for (java.util.Iterator<Path> it = walk.iterator(); it.hasNext();) {
-                    Path p = it.next();
-                    Path target = dst.resolve(src.relativize(p).toString());
-                    if (Files.isDirectory(p)) {
-                        Files.createDirectories(target);
-                    } else {
-                        Files.createDirectories(target.getParent());
-                        Files.copy(p, target, StandardCopyOption.REPLACE_EXISTING);
-                    }
-                }
-            }
-        } else {
-            Files.createDirectories(dst.getParent());
-            Files.copy(src, dst, StandardCopyOption.REPLACE_EXISTING);
-        }
-    }
-
     /** Trang popup của Urban VPN (có nút nối). */
-    private static final String VPN_POPUP = "chrome-extension://" + VPN_EXT + "/popup/index.html";
+    private static final String VPN_POPUP = "chrome-extension://" + MuseProfiles.VPN_EXT + "/popup/index.html";
 
     /** Quốc gia IP hiện tại của hồ sơ (qua extension) đọc từ một session bất kỳ của hồ sơ đó. */
     private static boolean egressIs(ChromeCdp.Session s, String want) {
@@ -676,6 +652,7 @@ public class MuseService {
         m.put("maxParallel", config.museMaxParallel());
         m.put("limit", config.museVideoLimit());
         m.put("cooldownHours", config.museCooldownHours());
+        m.put("vpnTemplate", vpnTemplateName());
         List<Map<String, Object>> list = new ArrayList<>();
         for (MuseAccounts.Account a : accounts.all()) {
             Map<String, Object> x = new LinkedHashMap<>();
@@ -688,6 +665,7 @@ public class MuseService {
             x.put("cookieApplied", a.cookieApplied);
             x.put("hasVpn", hasVpnExtension(a.id));
             x.put("enabled", a.enabled);
+            x.put("createdAt", a.createdAt > 0 ? a.createdAt : null);
             x.put("used", a.used);
             x.put("exhaustedUntil", MuseAccounts.exhausted(a) ? a.exhaustedUntil : null);
             x.put("note", a.note);

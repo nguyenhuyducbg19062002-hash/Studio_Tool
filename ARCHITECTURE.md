@@ -77,6 +77,7 @@ Thứ tự đợt: nhân vật, đạo cụ → ảnh 3D không gian `LOC-X.spac
 | `backend/src/main/java/ark/controller/VeoController.java` | REST Veo cho màn kịch bản |
 | `backend/src/main/java/ark/controller/VeoAccountController.java` | REST tài khoản Google Flow |
 | `backend/src/main/java/ark/controller/GenerationController.java` | REST tạo ảnh/video lẻ (job 202) |
+| `backend/src/main/java/ark/controller/MuseController.java` | REST tài khoản Muse (`/api/v1/settings/muse`): nhập, xoá nhiều (kèm hồ sơ), VPN, đăng nhập |
 | `backend/src/main/java/ark/dto/` | DTO request/response |
 | `backend/src/main/java/ark/entity/ScriptClip.java` | Một clip: prompt, `refCodes` theo thứ tự ảnh, trạng thái |
 | `backend/src/main/java/ark/entity/ScriptReference.java` | Một mã ảnh tham chiếu (CHAR/LOC/PROP) + ảnh gán |
@@ -98,7 +99,7 @@ Thứ tự đợt: nhân vật, đạo cụ → ảnh 3D không gian `LOC-X.spac
 | `backend/src/main/java/ark/service/Api888Service.java` | 888API: key, tải ảnh lên link công khai, video |
 | `backend/src/main/java/ark/service/MuseService.java` | Muse (muse.ai): Chrome theo tài khoản, VPN / proxy, đăng nhập, tạo video |
 | `backend/src/main/java/ark/service/MuseAccounts.java` | Danh sách tài khoản Muse (`~/.studio-tool/muse-accounts.json`), nhập dòng tài khoản |
-| `backend/src/main/java/ark/service/muse/` | Muse tách nhỏ: hộp thư nhận mã (`OtpMailbox`, `TempMailInbox`, `LikemmoInbox`, `MuseMailboxes`) |
+| `backend/src/main/java/ark/service/muse/` | Muse tách nhỏ: hộp thư nhận mã (`OtpMailbox`, `TempMailInbox`, `LikemmoInbox`, `MuseMailboxes`), hồ sơ Chrome (`MuseProfiles`: tạo / xoá / chép VPN) |
 | `backend/src/main/java/ark/integration/likemmo/LikemmoClient.java` | API likemmo đọc mã Hotmail/Outlook (gom lô, giữ dưới 60 lần/phút, graph → oauth) |
 | `backend/src/main/java/ark/service/veo/VeoClipRunner.java` | Chạy một clip Veo, đổi tài khoản khi lỗi |
 | `backend/src/main/java/ark/service/veo/VeoAccountPool.java` | Chia clip cho tài khoản, giới hạn luồng Flow |
@@ -131,6 +132,9 @@ Thứ tự đợt: nhân vật, đạo cụ → ảnh 3D không gian `LOC-X.spac
 | `frontend/src/components/veo/VeoRunConfig.vue` | Cấu hình chạy Veo của dự án |
 | `frontend/src/components/RefFolderImport.vue` | Nhập ảnh tham chiếu từ thư mục |
 | `frontend/src/composables/useVeo.js` | Trạng thái Veo dùng chung |
+| `frontend/src/views/MuseView.vue` | Trang Muse: bảng tài khoản + thẻ Đăng nhập tất cả / Nhập tài khoản / Cài đặt |
+| `frontend/src/components/muse/` | Phần của trang Muse: `MuseAccountsTable` (tích chọn, Mới nhất/Cũ nhất, phân trang, xoá nhiều), `MuseLoginAllPanel`, `MuseImportPanel`, `MuseSettingsForm` |
+| `frontend/src/composables/useMuse.js` | Trạng thái + thao tác tài khoản Muse dùng chung |
 | `frontend/src/stores/references.js` | Store Pinia ảnh tham chiếu |
 | `models/catalog.json` | Danh mục model tự cập nhật |
 | `packaging/build-desktop.ps1` | Đóng gói bản cài Windows (bỏ qua test) |

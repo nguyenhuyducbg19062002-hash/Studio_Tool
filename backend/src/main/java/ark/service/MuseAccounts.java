@@ -61,6 +61,8 @@ public class MuseAccounts {
         public String mailPassword;
         public String mailRefreshToken;
         public String mailClientId;
+        /** Lúc thêm tài khoản (ms) – để sắp xếp mới nhất / cũ nhất. */
+        public long createdAt;
 
         /** Có đủ refresh_token + client_id để đọc mã qua likemmo. */
         public boolean hasHotmail() {
@@ -110,6 +112,7 @@ public class MuseAccounts {
         a.id = String.valueOf(max + 1);
         a.name = name == null || name.isBlank() ? "Tài khoản " + a.id : name.trim();
         a.day = today();
+        a.createdAt = System.currentTimeMillis();
         list.add(a);
         save();
         return a;
@@ -366,6 +369,8 @@ public class MuseAccounts {
                         a.mailPassword = Json.str(x, "mailPassword");
                         a.mailRefreshToken = Json.str(x, "mailRefreshToken");
                         a.mailClientId = Json.str(x, "mailClientId");
+                        a.createdAt = Json.path(x, "createdAt") instanceof Number n ? n.longValue() : 0;
+                        if (a.createdAt <= 0) a.createdAt = ark.service.muse.MuseProfiles.createdAt(a.id); // tài khoản bản cũ
                         list.add(a);
                     }
                 }
@@ -407,6 +412,7 @@ public class MuseAccounts {
                 m.put("mailPassword", a.mailPassword);
                 m.put("mailRefreshToken", a.mailRefreshToken);
                 m.put("mailClientId", a.mailClientId);
+                m.put("createdAt", a.createdAt);
                 out.add(m);
             }
             Files.createDirectories(file.getParent());
