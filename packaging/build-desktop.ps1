@@ -75,43 +75,31 @@ Copy-Item (Join-Path $PSScriptRoot 'cleanup-old-installs.ps1') $stage
 Copy-Item (Join-Path $PSScriptRoot 'dist\*') $stage
 Write-Host "Đã tạo: $stage" -ForegroundColor Green
 
-Step 'Nén file zip để gửi đi'
-$zip = Join-Path $out ('StudioTool-' + $version + '-win64.zip')
-$tar = Join-Path $env:SystemRoot 'System32\tar.exe'
-if (Test-Path $tar) {
-    & $tar -a -c -f $zip -C $out $appName
-    if ($LASTEXITCODE) { throw 'Nén zip lỗi' }
-} else {
-    Compress-Archive -Path $stage -DestinationPath $zip -Force
-}
-Write-Host ("Đã nén: $zip ({0:N0} MB)" -f ((Get-Item $zip).Length / 1MB)) -ForegroundColor Green
-
+# 23/12/2026 (người dùng: "Studio Tool nữa, dọn dẹp chỉ làm 1 file thôi"): build-desktop\ chỉ còn ĐÚNG 1 file để gửi —
+# StudioTool-Setup-<bản>.exe (đã kèm hướng dẫn PDF; publish-release.ps1 cũng chỉ đăng file này). Máy không có Inno Setup
+# thì file duy nhất là StudioTool-<bản>-win64.zip. Thư mục dựng "Studio Tool" chỉ là nguyên liệu: cài xong thì xoá.
 Step 'Tạo file cài đặt .exe (Inno Setup)'
 $iscc = @("${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe", "$env:ProgramFiles\Inno Setup 6\ISCC.exe",
     "$env:LOCALAPPDATA\Programs\Inno Setup 6\ISCC.exe") | Where-Object { Test-Path $_ } | Select-Object -First 1
 if ($iscc) {
     & $iscc /Q "/DAppVersion=$version" (Join-Path $PSScriptRoot 'studio-tool.iss')
     if ($LASTEXITCODE) { throw 'Inno Setup lỗi' }
-    $setup = Join-Path $out "StudioTool-Setup-$version.exe"
-    Write-Host ("Đã tạo: $setup ({0:N0} MB)" -f ((Get-Item $setup).Length / 1MB)) -ForegroundColor Green
-    # Bộ gửi cho người dùng: chỉ cần file Setup + hướng dẫn PDF + hướng dẫn ngắn, kèm 1 file zip của thư mục này
-    Step 'Tạo thư mục gửi cho người dùng'
-    $send = Join-Path $out 'Gui-cho-nguoi-dung'
-    New-Item -ItemType Directory -Force $send | Out-Null
-    Copy-Item $setup $send
-    Copy-Item (Join-Path $root 'docs\HuongDan-StudioTool.pdf') (Join-Path $send 'Huong dan su dung Studio Tool.pdf')
-    Copy-Item (Join-Path $PSScriptRoot 'HUONG-DAN-GUI.txt') (Join-Path $send 'DOC TRUOC - HUONG DAN.txt')
-    $sendZip = Join-Path $out "StudioTool-$version-gui-nguoi-dung.zip"
-    if (Test-Path $sendZip) { Remove-Item $sendZip -Force }
-    Compress-Archive -Path (Join-Path $send '*') -DestinationPath $sendZip
-    Write-Host "Đã tạo: $send" -ForegroundColor Green
-    Get-ChildItem $send | ForEach-Object { Write-Host ("   {0} ({1:N1} MB)" -f $_.Name, ($_.Length / 1MB)) }
-    Write-Host ("Đã nén: $sendZip ({0:N0} MB) – gửi file này (hoặc cả thư mục) cho người dùng" -f ((Get-Item $sendZip).Length / 1MB)) -ForegroundColor Green
+    $result = Join-Path $out "StudioTool-Setup-$version.exe"
 } else {
-    Write-Host 'Bỏ qua: chưa cài Inno Setup 6 (winget install JRSoftware.InnoSetup) – vẫn có file zip ở trên.' -ForegroundColor Yellow
+    Write-Host 'Chưa cài Inno Setup 6 (winget install JRSoftware.InnoSetup) – làm file zip giải nén chạy ngay.' -ForegroundColor Yellow
+    $result = Join-Path $out ('StudioTool-' + $version + '-win64.zip')
+    $tar = Join-Path $env:SystemRoot 'System32\tar.exe'
+    if (Test-Path $tar) {
+        & $tar -a -c -f $result -C $out $appName
+        if ($LASTEXITCODE) { throw 'Nén zip lỗi' }
+    } else {
+        Compress-Archive -Path $stage -DestinationPath $result -Force
+    }
 }
 
-if ($NoInstall) { return }
-
-Step 'Cài vào máy'
-& (Join-Path $PSScriptRoot 'install-desktop.ps1') -Source $stage
+if (-not $NoInstall) {
+    Step 'Cài vào máy'
+    & (Join-Path $PSScriptRoot 'install-desktop.ps1') -Source $stage
+}
+Remove-Item $stage -Recurse -Force -ErrorAction SilentlyContinue
+Write-Host ("Xong — gửi người dùng đúng 1 file: $result ({0:N0} MB)" -f ((Get-Item $result).Length / 1MB)) -ForegroundColor Green

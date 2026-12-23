@@ -64,6 +64,8 @@ Source: "{#Stage}\runtime\*"; DestDir: "{app}\runtime"; Flags: ignoreversion rec
 Source: "{#Stage}\app\studio-tool-backend.jar"; Flags: dontcopy
 Source: "{#Stage}\ark.ico"; DestDir: "{app}"; Flags: ignoreversion
 Source: "dist\HUONG DAN.txt"; DestDir: "{app}"; Flags: ignoreversion
+; hướng dẫn PDF đi trong bộ cài (23/12/2026: chỉ gửi 1 file Setup, không còn thư mục Gui-cho-nguoi-dung)
+Source: "..\docs\HuongDan-StudioTool.pdf"; DestDir: "{app}"; DestName: "Huong dan su dung Studio Tool.pdf"; Flags: ignoreversion
 ; tắt app cũ trước khi cài (giải nén ra {tmp} lúc bắt đầu) + dọn bản cũ ở thư mục khác sau khi cài
 Source: "cleanup-old-installs.ps1"; Flags: dontcopy
 Source: "cleanup-old-installs.ps1"; DestDir: "{app}"; Flags: ignoreversion
@@ -77,6 +79,7 @@ Type: filesandordirs; Name: "{app}\runtime"
 [Icons]
 Name: "{autoprograms}\{#AppName}"; Filename: "{app}\runtime\bin\javaw.exe"; Parameters: "{#JavaArgs}"; WorkingDir: "{app}"; IconFilename: "{app}\ark.ico"; Comment: "Tạo ảnh / video BytePlus"
 Name: "{autodesktop}\{#AppName}"; Filename: "{app}\runtime\bin\javaw.exe"; Parameters: "{#JavaArgs}"; WorkingDir: "{app}"; IconFilename: "{app}\ark.ico"; Comment: "Tạo ảnh / video BytePlus"; Tasks: desktopicon
+Name: "{autoprograms}\Hướng dẫn sử dụng {#AppName}"; Filename: "{app}\Huong dan su dung Studio Tool.pdf"
 #endif
 
 #ifndef TestBuild

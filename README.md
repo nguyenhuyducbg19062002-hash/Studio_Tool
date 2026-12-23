@@ -100,9 +100,9 @@ Sau đó mở **Ark Studio** trên Desktop / Start Menu – không cần cmd, np
 - Cập nhật: thoát app (khay › Thoát) rồi chạy lại `packaging\build-desktop.bat`.
 
 ### Gửi app cho người khác
-`packaging\build-desktop.bat -NoInstall` (cần Inno Setup 6) tạo sẵn `build-desktop\Gui-cho-nguoi-dung\` gồm
-`ArkStudio-Setup-<ver>.exe` + `Huong dan su dung Ark Studio.pdf` + `DOC TRUOC - HUONG DAN.txt`, và file nén
-`build-desktop\ArkStudio-<ver>-gui-nguoi-dung.zip` – gửi file zip này là đủ.
+`packaging\build-desktop.bat -NoInstall` (cần Inno Setup 6) ra **đúng 1 file** `build-desktop\StudioTool-Setup-<ver>.exe`
+(đã kèm hướng dẫn PDF, Start Menu → Hướng dẫn sử dụng Studio Tool) – gửi file này là đủ. Không có Inno Setup thì file duy
+nhất là `build-desktop\StudioTool-<ver>-win64.zip`. Thư mục dựng tự xoá sau khi đóng gói / cài (23/12/2026).
 Hướng dẫn PDF: `docs\HuongDan-ArkStudio.pdf`; nguồn HTML, ảnh chụp và script chụp / in ở `docs\huong-dan\`
 (chạy lại `shots.js` với một backend riêng: port khác, `-Duser.home` tạm, key giả – rồi `pdf.js`).
 
