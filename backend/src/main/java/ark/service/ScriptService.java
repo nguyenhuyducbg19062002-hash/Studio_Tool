@@ -128,6 +128,7 @@ public class ScriptService {
         if (req.getRatio() != null) p.setRatio(req.getRatio());
         if (req.getGenerateAudio() != null) p.setGenerateAudio(req.getGenerateAudio());
         if (req.getMaxParallel() != null) p.setMaxParallel(req.getMaxParallel());
+        if (req.getImageParallel() != null) p.setImageParallel(req.getImageParallel());
         if (req.getProvider() != null) p.setProvider(req.getProvider());
         if (req.getBotsdModel() != null) p.setBotsdModel(req.getBotsdModel());
         if (req.getBotsdResolution() != null) p.setBotsdResolution(req.getBotsdResolution());
@@ -961,7 +962,7 @@ public class ScriptService {
                 .filter(r -> usedCodes.contains(r.getCode()) && check.noFile(r.getCode()) && !r.isAwaitingImage()).count();
         return ScriptProjectDto.builder().id(p.getId()).name(p.getName()).sourceFile(p.getSourceFile()).folder(p.getFolder())
                 .model(p.getModel()).resolution(p.getResolution()).ratio(p.getRatio()).generateAudio(p.isGenerateAudio())
-                .maxParallel(p.getMaxParallel()).maxAttempts(p.getMaxAttempts()).status(p.getStatus())
+                .maxParallel(p.getMaxParallel()).imageParallel(p.getImageParallel()).maxAttempts(p.getMaxAttempts()).status(p.getStatus())
                 .imageModel(ScriptImageRunner.model(p).id())
                 .imageSize(p.getImageSize() == null ? ScriptImageRunner.model(p).defaultSize() : p.getImageSize())
                 .promptModel(p.getPromptModel())

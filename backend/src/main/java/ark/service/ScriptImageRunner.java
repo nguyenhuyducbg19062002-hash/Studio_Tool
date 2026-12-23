@@ -99,11 +99,11 @@ public class ScriptImageRunner {
      */
 
     /**
-     * Số ảnh của dự án được gửi cùng lúc: Chạy song song; dự án Veo (ảnh qua Google Flow) không quá "Ảnh cùng lúc mỗi tài khoản" × số tài
+     * Số ảnh của dự án được gửi cùng lúc: "Luồng tạo ảnh" (dự án cũ chưa đặt = luồng video); dự án Veo (ảnh qua Google Flow) không quá "Ảnh cùng lúc mỗi tài khoản" × số tài
      * khoản; đang bị chặn → THROTTLED_PARALLEL; vừa hết bị chặn → tăng dần theo rampLimit (mỗi ảnh tạo được +1).
      */
     static int imageLimit(ScriptProject p, int busyStreak, Integer ramp, int flowAccounts, int flowPerAccount) {
-        int limit = Math.max(1, p.getMaxParallel());
+        int limit = Math.max(1, p.getImageParallel());
         if (flowAccounts > 0) limit = Math.min(limit, Math.min(ark.service.veo.VeoSettings.MAX_TOTAL_THREADS, flowPerAccount * flowAccounts));
         if (busyStreak > 0) return Math.min(limit, THROTTLED_PARALLEL);
         if (ramp != null) return Math.min(limit, Math.max(THROTTLED_PARALLEL, ramp));
@@ -156,10 +156,10 @@ public class ScriptImageRunner {
         // → Google báo UNUSUAL_ACTIVITY liên tục ~6 phút, mọi ảnh đều hỏng 6 lần)
         int limit = imageLimit(p, projectBusy.getOrDefault(projectId, 0), rampLimit.get(projectId),
                 p.isVeo() ? veoImages.accountCount(p) : 0, veoImages.imagesPerAccount());
-        if (rampLimit.containsKey(projectId) && limit >= p.getMaxParallel()) rampLimit.remove(projectId);
-        // 888API: số ảnh gửi / chờ cùng lúc = tổng luồng chia cho các tài khoản 888API (Api888Pool, 23/12/2026) – "Chạy song song"
-        // (đặt cho video) không kìm ảnh; không đang bị 429 thì giữ đủ chừng đó ảnh trong hàng.
-        if (!p.isVeo() && Api888Service.isImageModel(model(p).id()) && !rampLimit.containsKey(projectId))
+        if (rampLimit.containsKey(projectId) && limit >= p.getImageParallel()) rampLimit.remove(projectId);
+        // 888API: dự án cũ chưa đặt "Luồng tạo ảnh" (luồng video 3 không nên kìm ảnh) → giữ đủ tổng luồng các tài khoản 888API
+        // (Api888Pool); đã đặt riêng thì theo đúng số người dùng đặt (pool vẫn tự chờ khi tài khoản đủ việc).
+        if (!p.isVeo() && !p.hasImageParallel() && Api888Service.isImageModel(model(p).id()) && !rampLimit.containsKey(projectId))
             limit = Math.max(limit, api888.imageCapacity());
         // Ảnh gốc trước, rồi theo loại / mã; mã có ảnh đầu vào (PAM Seedance) sau cùng
         List<ScriptReference> ordered = new ArrayList<>(queue);

@@ -38,7 +38,7 @@ async function doImport() {
         <li>Tài khoản <b>hết tiền / lỗi key</b>: tự nghỉ, luồng của nó chia lại cho tài khoản khác; việc chưa gửi chuyển sang tài khoản khác,
           việc đã gửi vẫn theo dõi bằng key cũ (không trả tiền 2 lần).</li>
         <li><b>Thêm tài khoản / nạp tiền</b>: chia lại ngay, không cần dừng dự án (app kiểm số dư tài khoản đang nghỉ 5 phút một lần).</li>
-        <li>Ảnh và video đếm riêng: 20 luồng = tối đa 20 ảnh và 20 video cùng lúc (video còn theo "Chạy song song" của dự án).</li>
+        <li>Ảnh và video đếm riêng: 20 luồng = tối đa 20 ảnh và 20 video cùng lúc (video còn theo "Luồng tạo video", ảnh theo "Luồng tạo ảnh" của dự án).</li>
       </ul>
     </div>
     <div class="space-y-2">

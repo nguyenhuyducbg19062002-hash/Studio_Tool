@@ -97,6 +97,10 @@ public class ScriptProjectUpdateRequest {
     @Max(value = 999, message = "Chạy song song tối đa 999")
     private Integer maxParallel;
 
+    @Min(value = 1, message = "Luồng tạo ảnh tối thiểu 1")
+    @Max(value = 999, message = "Luồng tạo ảnh tối đa 999")
+    private Integer imageParallel;
+
     @Min(value = 1, message = "Số lần thử tối thiểu 1")
     @Max(value = 10, message = "Số lần thử tối đa 10")
     private Integer maxAttempts;

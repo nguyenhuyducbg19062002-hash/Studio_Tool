@@ -14,7 +14,7 @@ const s = props.settings
 watch(() => s.engine, (e) => e === 'VEO' && veo.load(), { immediate: true })
 const model = computed(() => veo.models.value.find((m) => m.id === s.veoModel))
 const accountOptions = computed(() => veo.accountsFor(s.veoModel))
-/** Luồng video thực tế = min(Chạy song song của dự án, số tài khoản dùng được × luồng mỗi tài khoản). */
+/** Luồng video thực tế = min(Luồng tạo video của dự án, số tài khoản dùng được × luồng mỗi tài khoản). */
 const perAccount = computed(() => veo.status.value?.videoThreadsPerAccount ?? 10)
 const usableCount = computed(() => {
   const chosen = s.veoAccounts?.length ? s.veoAccounts : null
@@ -70,7 +70,7 @@ const { list: IMAGE_MODELS } = useFlowImageModels()
       <div class="mt-3 flex flex-wrap items-center gap-3">
         <span class="w-full rounded-lg bg-white/70 px-3 py-1.5 text-xs ring-1 ring-inset ring-sky-100 dark:bg-zinc-900/40 dark:ring-sky-500/20">
           ⚡ Luồng video chạy thực tế: <b>{{ effectiveThreads }}</b>
-          = nhỏ nhất của “Chạy song song” dự án (<b>{{ s.maxParallel }}</b>) và {{ usableCount }} tài khoản × {{ perAccount }} luồng/tài khoản.
+          = nhỏ nhất của “Luồng tạo video” của dự án (<b>{{ s.maxParallel }}</b>) và {{ usableCount }} tài khoản × {{ perAccount }} luồng/tài khoản.
           <router-link to="/veo" class="text-sky-600 underline">Đổi luồng mỗi tài khoản</router-link>
         </span>
         <el-checkbox v-model="s.veoFallback">Veo lỗi không làm được video thì tự chuyển clip đó sang Seedance (nguồn chọn bên dưới)</el-checkbox>

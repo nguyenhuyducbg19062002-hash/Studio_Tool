@@ -33,7 +33,7 @@ const providerMissing = computed(() => {
 const dots = computed(() => ({
   seedance: !!providerMissing.value,
   folders: !!ctx.settingsErrors.refSaveDir,
-  common: !!ctx.settingsErrors.maxParallel
+  common: !!(ctx.settingsErrors.maxParallel || ctx.settingsErrors.imageParallel)
 }))
 </script>
 

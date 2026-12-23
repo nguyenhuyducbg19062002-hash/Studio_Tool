@@ -58,4 +58,13 @@ class ImageParallelLimitTest {
         assertEquals(small, Api888Service.uploadCopy(small), "ảnh nhỏ gửi nguyên");
         java.nio.file.Files.deleteIfExists(out);
     }
+
+    @org.junit.jupiter.api.Test
+    void imageThreadsSeparateFromVideoThreads() {
+        ScriptProject p = project(3); // luồng video 3
+        assertEquals(3, ScriptImageRunner.imageLimit(p, 0, null, 0, 30), "dự án cũ chưa đặt luồng ảnh: dùng chung luồng video");
+        p.setImageParallel(12);
+        assertEquals(12, ScriptImageRunner.imageLimit(p, 0, null, 0, 30), "đặt riêng 12 luồng ảnh, video vẫn 3");
+        assertEquals(3, p.getMaxParallel());
+    }
 }

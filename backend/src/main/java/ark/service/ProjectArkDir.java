@@ -77,6 +77,7 @@ public final class ProjectArkDir {
         s.put("ratio", p.getRatio());
         s.put("generateAudio", p.isGenerateAudio());
         s.put("maxParallel", p.getMaxParallel());
+        if (p.hasImageParallel()) s.put("imageParallel", p.getImageParallel());
         s.put("maxAttempts", p.getMaxAttempts());
         s.put("botsdModel", p.getBotsdModel());
         s.put("botsdResolution", p.getBotsdResolution());
@@ -110,6 +111,7 @@ public final class ProjectArkDir {
         r.setRatio(str(m.get("ratio")));
         r.setGenerateAudio(bool(m.get("generateAudio")));
         r.setMaxParallel(num(m.get("maxParallel")));
+        r.setImageParallel(num(m.get("imageParallel")));
         r.setMaxAttempts(num(m.get("maxAttempts")));
         r.setBotsdModel(str(m.get("botsdModel")));
         r.setBotsdResolution(str(m.get("botsdResolution")));
