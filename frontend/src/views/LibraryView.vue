@@ -1,6 +1,6 @@
 <script setup>
 import { reactive, ref, onActivated } from 'vue'
-import { ElMessage } from 'element-plus'
+import { ElMessage, ElMessageBox } from 'element-plus'
 import { useRouter } from 'vue-router'
 import api from '../api'
 import { useAsync } from '../composables/useAsync'
@@ -44,6 +44,38 @@ function selectPage() {
   selected.value = all ? selected.value.filter((id) => !ids.includes(id)) : [...new Set([...selected.value, ...ids])]
 }
 
+/** Tên bộ lọc dự án đang chọn (để hỏi lại trước khi xoá). */
+const projectLabel = () => (query.project === 'none' ? 'không thuộc dự án nào' : 'của dự án ' + (projectName(Number(query.project)) || query.project))
+const kindLabel = () => (query.kind === 'IMAGE' ? 'ảnh' : query.kind === 'VIDEO' ? 'video' : 'file')
+const deleting = ref(false)
+
+/**
+ * Xoá hàng loạt khỏi thư viện: file đã chọn, hoặc mọi file (theo loại đang lọc) của dự án đang chọn.
+ * File nằm trong thư mục dự án của bạn chỉ bỏ khỏi thư viện, không xoá trên đĩa (giống nút xoá lẻ).
+ */
+async function removeMany(onlySelected) {
+  const body = onlySelected ? { ids: selected.value } : { project: query.project, kind: query.kind || null }
+  const what = onlySelected ? `${selected.value.length} file đã chọn` : `tất cả ${kindLabel()} ${projectLabel()} (${files.data.value.total} file)`
+  try {
+    await ElMessageBox.confirm(
+      `Xoá ${what} khỏi thư viện?
+File do app tạo (thư mục output) bị xoá hẳn trên máy, không hoàn tác. File nằm trong thư mục dự án của bạn chỉ bỏ khỏi thư viện, vẫn còn trên đĩa.
+Ảnh tham chiếu / clip đang dùng các file này sẽ thành thiếu ảnh.`,
+      'Xoá khỏi thư viện', { type: 'warning', confirmButtonText: 'Xoá', confirmButtonClass: 'el-button--danger', cancelButtonText: 'Huỷ' })
+  } catch {
+    return
+  }
+  deleting.value = true
+  try {
+    const r = await api.post('/files/delete', body, { timeout: 300000 })
+    selected.value = []
+    ElMessage.success(`Đã xoá ${r.removed} file khỏi thư viện` + (r.keptOnDisk ? ` (${r.keptOnDisk} file trong thư mục dự án vẫn giữ trên đĩa)` : ''))
+    files.run()
+  } finally {
+    deleting.value = false
+  }
+}
+
 onActivated(() => {
   projects.run()
   files.run()
@@ -75,7 +107,13 @@ onActivated(() => {
       <el-button size="small" type="success" plain :disabled="!files.data.value.total" @click="download(false)">
         <el-icon><Download /></el-icon>&nbsp;Tải tất cả {{ query.kind === 'IMAGE' ? 'ảnh' : query.kind === 'VIDEO' ? 'video' : 'file' }} ({{ files.data.value.total }}) .zip
       </el-button>
-      <span class="hint">Chọn được qua nhiều trang.</span>
+      <el-button size="small" type="danger" plain :disabled="!selected.length" :loading="deleting" @click="removeMany(true)">
+        <el-icon><Delete /></el-icon>&nbsp;Xoá {{ selected.length }} file đã chọn
+      </el-button>
+      <el-button v-if="query.project !== 'all'" size="small" type="danger" :disabled="!files.data.value.total" :loading="deleting" @click="removeMany(false)">
+        <el-icon><Delete /></el-icon>&nbsp;Xoá tất cả {{ kindLabel() }} {{ projectLabel() }} ({{ files.data.value.total }})
+      </el-button>
+      <span class="hint">{{ query.project === 'all' ? 'Chọn một dự án ở ô lọc phía trên để xoá cả thư viện của dự án đó.' : 'Chọn được qua nhiều trang.' }}</span>
     </section>
 
     <AsyncState

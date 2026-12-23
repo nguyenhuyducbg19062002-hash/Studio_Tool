@@ -246,6 +246,32 @@ public class FileLibraryService {
         return repository.findByPath(relative(p));
     }
 
+    /** Kết quả xoá hàng loạt: số file đã bỏ khỏi thư viện, trong đó bao nhiêu file nằm ở thư mục dự án nên giữ trên đĩa. */
+    public record Deleted(int removed, int keptOnDisk) {}
+
+    /**
+     * Xoá nhiều file khỏi thư viện: theo ids, hoặc mọi file của một dự án ({@code project} = id / "none") lọc theo loại.
+     * Cùng luật với xoá lẻ: file trong thư mục dự án của người dùng chỉ bỏ khỏi thư viện.
+     */
+    public Deleted deleteMany(List<Long> ids, MediaKind kind, String project) throws IOException {
+        List<GeneratedFile> list;
+        if (ids != null && !ids.isEmpty()) {
+            list = existing(ids);
+        } else {
+            if (project == null || project.isBlank() || project.equals("all"))
+                throw new IllegalArgumentException("Chọn một dự án (hoặc \"Không thuộc dự án nào\") trước khi xoá theo dự án");
+            Long pid = project.equals("none") ? null : Long.valueOf(project);
+            list = allOfKind(kind).stream().filter(f -> java.util.Objects.equals(f.getProjectId(), pid)).toList();
+        }
+        int kept = 0;
+        for (GeneratedFile f : list) {
+            if (outsideOutput(f)) kept++;
+            else Files.deleteIfExists(pathOf(f));
+        }
+        repository.deleteAll(list);
+        return new Deleted(list.size(), kept);
+    }
+
     /** Xoá khỏi thư viện. File trong thư mục dự án của người dùng chỉ bỏ khỏi thư viện, không xoá trên đĩa. */
     public void delete(Long id) throws IOException {
         GeneratedFile f = get(id);

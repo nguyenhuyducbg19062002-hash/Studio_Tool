@@ -94,6 +94,17 @@ public class FileController {
                 .body(new FileSystemResource(p));
     }
 
+    /** Xoá nhiều file {ids} hoặc mọi file của dự án {project, kind?}; trả {removed, keptOnDisk}. */
+    @org.springframework.web.bind.annotation.PostMapping("/delete")
+    public FileLibraryService.Deleted deleteMany(@org.springframework.web.bind.annotation.RequestBody java.util.Map<String, Object> body) throws Exception {
+        java.util.List<Long> ids = body.get("ids") instanceof java.util.List<?> l ? l.stream().map(x -> ((Number) x).longValue()).toList() : null;
+        MediaKind kind = body.get("kind") instanceof String k && !k.isBlank() ? MediaKind.valueOf(k) : null;
+        Object proj = body.get("project");
+        String project = proj == null ? null : String.valueOf(proj);
+        if (project != null && !project.matches("all|none|[0-9]+")) throw new IllegalArgumentException("Dự án không hợp lệ: " + project);
+        return fileLibraryService.deleteMany(ids, kind, project);
+    }
+
     @DeleteMapping("/{id}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void delete(@PathVariable Long id) throws Exception {
