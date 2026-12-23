@@ -68,19 +68,21 @@ public class OneRouteService {
 
     /** Mã model ảnh 1Route trong ô "Tạo ảnh tham chiếu": "1r:" + tên model Studio (openai/… hoặc google/…). */
     public static final String IMAGE_PREFIX = "1r:";
+    private static final List<String> ALL_SIZES = List.of("1K", "2K", "4K");
 
+    /** Giá theo bảng giá 1Route (doc.1route.dev/zh/docs/pricing, 17/12/2026 – nhóm 🎨 GPT Image / 🍌 Nano Banana), 元/ảnh. */
     public static final List<Models.ImageModel> IMAGE_MODELS = List.of(
-            img("openai/gpt-image-2", "1Route · GPT Image 2 (ChatGPT)", 16),
-            img("openai/gpt-image-2.6", "1Route · GPT Image 2.6 (ChatGPT)", 16),
-            img("openai/gpt-image-2.5", "1Route · GPT Image 2.5 (ChatGPT)", 16),
-            img("openai/seedream-5.5", "1Route · Seedream 5.5", 10),
-            img("openai/seedream-5-pro", "1Route · Seedream 5 Pro", 10),
-            img("google/gemini-nano-banana-3", "1Route · Nano Banana 3 (Gemini)", 10),
-            img("google/gemini-3-pro-image", "1Route · Gemini 3 Pro Image (Nano Banana Pro)", 10),
-            img("google/gemini-3.1-flash-image", "1Route · Gemini 3.1 Flash Image", 10));
+            img("openai/gpt-image-2", "1Route · GPT Image 2 (ChatGPT) – 1K 0.02 · 2K 0.10 · 4K 0.15 元/ảnh", ALL_SIZES, 16),
+            img("openai/gpt-image-2.6", "1Route · GPT Image 2.6 (ChatGPT) – 1K 0.02 · 2K 0.10 · 4K 0.20 元/ảnh", ALL_SIZES, 16),
+            img("openai/gpt-image-2.5", "1Route · GPT Image 2.5 (ChatGPT) – 1K 0.02 · 2K 0.10 · 4K 0.20 元/ảnh", ALL_SIZES, 16),
+            img("openai/seedream-5.5", "1Route · Seedream 5.5 – 2K 0.08 元/ảnh", List.of("2K"), 10),
+            img("openai/seedream-5-pro", "1Route · Seedream 5 Pro – 0.08 元/ảnh", ALL_SIZES, 10),
+            img("google/gemini-nano-banana-3", "1Route · Nano Banana 3 (Gemini) – 0.08 元/ảnh", ALL_SIZES, 10),
+            img("google/gemini-3-pro-image", "1Route · Gemini 3 Pro Image (Nano Banana Pro) – 0.08 元/ảnh", ALL_SIZES, 10),
+            img("google/gemini-3.1-flash-image", "1Route · Gemini 3.1 Flash Image – 0.08 元/ảnh", ALL_SIZES, 10));
 
-    private static Models.ImageModel img(String id, String name, int maxRefs) {
-        return new Models.ImageModel(IMAGE_PREFIX + id, name, List.of("1K", "2K", "4K"), "2K", false, maxRefs, false);
+    private static Models.ImageModel img(String id, String name, List<String> sizes, int maxRefs) {
+        return new Models.ImageModel(IMAGE_PREFIX + id, name, sizes, sizes.contains("2K") ? "2K" : sizes.get(0), false, maxRefs, false);
     }
 
     public static boolean isImageModel(String id) {
