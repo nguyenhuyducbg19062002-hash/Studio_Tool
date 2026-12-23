@@ -869,8 +869,21 @@ public class ScriptImageRunner {
                 });
                 return;
             }
-            fail(refId, "1Route: " + oe.getMessage() + (oe.quota() || oe.status() == 401 || oe.status() == 403
-                    ? " – kiểm tra key / số dư 1Route ở Tài khoản Seedance › 1Route"
+            if (oe.quota()) {
+                // 23/12/2026: gửi ~50 ảnh cùng lúc → 30 job "insufficient balance" trong 2 phút rồi ảnh lại ra bình thường (1Route giữ
+                // tiền trước cho từng job). Job lỗi không tính tiền → cả dự án nghỉ 90s rồi thử lại, hết lần thử mới báo lỗi.
+                if (project != null) cooldown.merge(project.getId(), Instant.now().plusSeconds(90), (a, b) -> a.isAfter(b) ? a : b);
+                retryOrFail(refId, max, "1Route báo không đủ số dư (có thể do nhiều ảnh cùng giữ tiền một lúc) – nghỉ 90s; "
+                        + "hết lần thử thì nạp thêm hoặc giảm Luồng tạo ảnh");
+                return;
+            }
+            if (oe.status() == 422 && !oe.moderation()) {
+                // job chạy xong nhưng lỗi phía 1Route (Upstream image request failed / GPT trả chữ thay vì ảnh) – không tính tiền → thử lại
+                retryOrFail(refId, max, oe.getMessage());
+                return;
+            }
+            fail(refId, "1Route: " + oe.getMessage() + (oe.status() == 401 || oe.status() == 403
+                    ? " – kiểm tra key ảnh 1Route ở Tài khoản Seedance › 1Route"
                     : oe.moderation() ? " → sửa prompt rồi tạo lại" : ""));
             return;
         }
