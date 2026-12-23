@@ -1,0 +1,9 @@
+﻿node_modules/
+build-desktop/
+desktop-legacy/
+packaging/
+data/
+models/
+frontend/dist/
+backend/target/
+docs/api/

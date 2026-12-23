@@ -13,3 +13,6 @@ desktop-legacy/dist/
 !backend/.mvn/wrapper/*.jar
 build-desktop/
 build-mac/
+graphify-out/*
+!graphify-out/GRAPH_REPORT.md
+__pycache__/

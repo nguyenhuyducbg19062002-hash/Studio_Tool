@@ -2,6 +2,14 @@
 
 **Luật đồng bộ:** mọi thay đổi code / luồng / schema / prompt / test / cấu trúc thư mục phải cập nhật `ARCHITECTURE.md` trong cùng thay đổi (`ArchitectureMapTest` kiểm).
 
+**Sơ đồ graphify:** trước khi nâng cấp đọc `graphify-out/GRAPH_REPORT.md` (tra thêm: `graphify query "..."`,
+`graphify explain "<Lớp>"`, `graphify affected "<Lớp>"`). Sau khi sửa code chạy
+`C:\Users\admin\AppData\Roaming\uv\tools\graphifyy\Scripts\python.exe -m graphify update .` (không tốn API).
+Tách file rõ ràng, mỗi file một việc; file > 800 dòng mà phải sửa thì tách nhỏ.
+
+**Giao diện:** khi làm/sửa màn hình dùng skill `.claude/skills/ui-ux-pro-max` (tra cứu phong cách, UX, `--stack vue`)
+và `.claude/skills/no-slop-ui` (soát bảng, form, nút bị chôn) – vẫn giữ quy tắc UI bên dưới và Element Plus sẵn có.
+
 ## Backend (Spring Boot 3 + Java 17)
 - Use standard layered architecture: Controller -> Service -> Repository.
 - Follow RESTful API naming conventions (e.g., `/api/v1/products`).
