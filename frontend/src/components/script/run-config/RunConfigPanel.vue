@@ -26,6 +26,7 @@ const providerMissing = computed(() => {
   if (s.provider === 'API888' && !a.api888KeySet) return 'Chưa có tài khoản 888API'
   if (s.provider === 'BOTSD' && !a.botsdLoggedIn) return 'Chưa đăng nhập BOTSD'
   if (s.provider === 'BOYESIR' && !a.boyesirKeySet) return 'Chưa nhập key boyesir'
+  if (s.provider === 'ONEROUTE' && !a.onerouteVideoKeySet) return 'Chưa nhập key video 1Route'
   if (s.provider === 'BYTEPLUS' && !a.apiKeySet) return 'Chưa nhập API key BytePlus'
   return ''
 })

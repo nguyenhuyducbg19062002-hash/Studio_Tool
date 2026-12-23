@@ -95,6 +95,7 @@ public class ScriptService {
     private final BotsdService botsd;
     private final Api888Service api888;
     private final BoyesirService boyesir;
+    private final ark.service.oneroute.OneRouteService oneroute;
     private final ark.service.veo.VeoAccountPool veoPool;
 
     // ---------- dự án ----------
@@ -133,6 +134,7 @@ public class ScriptService {
         if (req.getBotsdRealPerson() != null) p.setBotsdRealPerson(req.getBotsdRealPerson());
         if (req.getApi888Model() != null) p.setApi888Model(req.getApi888Model().trim());
         if (req.getBoyesirModel() != null) p.setBoyesirModel(req.getBoyesirModel().trim());
+        if (req.getOnerouteModel() != null) p.setOnerouteModel(req.getOnerouteModel().trim());
         if (req.getBoyesirResolution() != null) p.setBoyesirResolution(req.getBoyesirResolution().isBlank() ? null : req.getBoyesirResolution());
         if (req.getEngine() != null) p.setEngine(req.getEngine());
         if (req.getVeoModel() != null) p.setVeoModel(req.getVeoModel());
@@ -189,6 +191,9 @@ public class ScriptService {
             String im0 = req.getImageModel();
             if (Api888Service.isImageModel(im0)) {
                 if (Api888Service.imageModel(im0) == null) throw new IllegalArgumentException("Model ảnh 888API không rõ: " + im0);
+                p.setImageModel(im0);
+            } else if (ark.service.oneroute.OneRouteService.isImageModel(im0)) {
+                if (ark.service.oneroute.OneRouteService.imageModel(im0) == null) throw new IllegalArgumentException("Model ảnh 1Route không rõ: " + im0);
                 p.setImageModel(im0);
             } else p.setImageModel(Models.image(im0).id());
         }
@@ -297,6 +302,13 @@ public class ScriptService {
             if (!"16:9".equals(p.getRatio()) && !"9:16".equals(p.getRatio()) && !"1:1".equals(p.getRatio())) {
                 throw new IllegalArgumentException("Muse chỉ nên dùng tỉ lệ 16:9, 9:16 hoặc 1:1");
             }
+        } else if (p.isOneRoute()) {
+            if (!oneroute.videoConfigured()) throw new IllegalStateException("Chưa nhập API key video 1Route – vào Tài khoản Seedance › 1Route trước khi chạy");
+            ark.service.oneroute.OneRouteService.VideoModel om = ark.service.oneroute.OneRouteService.videoModel(p.getOnerouteModel());
+            if (!om.ratios().contains(p.getRatio())) {
+                throw new IllegalArgumentException(om.name() + " (1Route) không hỗ trợ tỉ lệ " + p.getRatio() + " – chọn " + String.join(", ", om.ratios()));
+            }
+            api888.requireImageHost(); // 1Route nhận link ảnh HTTPS → dùng chung chỗ để ảnh với 888API
         } else if (p.isApi888()) {
             String why = api888.notReady();
             if (why != null) throw new IllegalStateException(why);
@@ -671,6 +683,8 @@ public class ScriptService {
             if (veoPool.candidates(proj.getVeoAccounts(), ark.service.veo.VeoModels.model(ark.service.veo.VeoModels.DEFAULT_MODEL)).isEmpty()) {
                 throw new IllegalStateException("Dự án Veo tạo ảnh tham chiếu bằng Google Flow – chưa có tài khoản Google dùng được (trang Veo)");
             }
+        } else if (ark.service.oneroute.OneRouteService.isImageModel(ScriptImageRunner.model(proj).id())) {
+            if (!oneroute.imageConfigured()) throw new IllegalStateException("Chưa nhập API key ảnh 1Route – vào Tài khoản Seedance › 1Route");
         } else if (Api888Service.isImageModel(ScriptImageRunner.model(proj).id())) {
             // model ảnh 888API (GPT Image / Gemini / Seedream 5.5): cần key 888API + nơi để ảnh, KHÔNG cần key BytePlus
             String why = api888.notReady();
@@ -961,7 +975,7 @@ public class ScriptService {
                 .onlySelected(p.isOnlySelected())
                 .provider(p.getProvider()).botsdModel(p.getBotsdModel()).botsdResolution(p.getBotsdResolution())
                 .botsdRealPerson(p.getBotsdRealPerson()).api888Model(p.getApi888Model())
-                .boyesirModel(p.getBoyesirModel()).boyesirResolution(p.getBoyesirResolution())
+                .boyesirModel(p.getBoyesirModel()).boyesirResolution(p.getBoyesirResolution()).onerouteModel(p.getOnerouteModel())
                 .engine(p.getEngine()).veoModel(p.getVeoModel()).veoAccounts(p.getVeoAccounts()).veoFallback(p.isVeoFallback())
                 .fallbackClips((int) all.stream().filter(c -> "SEEDANCE".equals(c.getEngine())).count())
                 .veoImageModel(p.getVeoImageModel())
@@ -1008,6 +1022,7 @@ public class ScriptService {
         if (m.startsWith("veo-")) return "Veo · " + m.substring(4);
         if (m.startsWith("botsd-")) return "BOTSD · " + m.substring(6);
         if (m.startsWith("boyesir-")) return "boyesir · " + m.substring(8);
+        if (m.startsWith("1r-")) return "1Route · " + m.substring(3);
         return "BytePlus · " + m;
     }
 

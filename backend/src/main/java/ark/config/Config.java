@@ -203,6 +203,13 @@ public class Config {
     public String boyesirKey() { return props.getProperty("boyesir_key", "").trim(); }
     public void setBoyesirKey(String v) { set("boyesir_key", v); }
 
+    // ---- 1Route (1route.dev) – video Seedance (video.1route.dev) + ảnh (api.1route.dev), key riêng cho mỗi nhóm ----
+
+    public String onerouteVideoKey() { return props.getProperty("oneroute_video_key", "").trim(); }
+    public void setOnerouteVideoKey(String v) { set("oneroute_video_key", v); }
+    public String onerouteImageKey() { return props.getProperty("oneroute_image_key", "").trim(); }
+    public void setOnerouteImageKey(String v) { set("oneroute_image_key", v); }
+
     /** Đọc / ghi cài đặt tự do (các khoá veo_*). */
     public String getString(String key, String def) {
         String v = props.getProperty(key);

@@ -13,10 +13,13 @@ const s = ctx.settings
         <label class="field-label">Tạo ảnh tham chiếu</label>
         <el-select v-model="s.imageModel" class="w-full">
           <el-option-group label="BytePlus – Seedream (API key BytePlus)">
-            <el-option v-for="m in ctx.models.scriptImage.filter((x) => !x.id.startsWith('888:'))" :key="m.id" :label="m.name" :value="m.id" />
+            <el-option v-for="m in ctx.models.scriptImage.filter((x) => !x.id.startsWith('888:') && !x.id.startsWith('1r:'))" :key="m.id" :label="m.name" :value="m.id" />
           </el-option-group>
           <el-option-group label="888API – ChatGPT / Gemini / Seedream 5.5 (tài khoản 888API)">
             <el-option v-for="m in ctx.models.scriptImage.filter((x) => x.id.startsWith('888:'))" :key="m.id" :label="m.name" :value="m.id" />
+          </el-option-group>
+          <el-option-group label="1Route – GPT Image / Seedream / Nano Banana (key ảnh 1Route)">
+            <el-option v-for="m in ctx.models.scriptImage.filter((x) => x.id.startsWith('1r:'))" :key="m.id" :label="m.name" :value="m.id" />
           </el-option-group>
         </el-select>
         <p v-if="s.imageModel?.startsWith('888:')" class="hint mt-1">Ảnh 888API chạy song song theo số luồng của các tài khoản 888API.</p>

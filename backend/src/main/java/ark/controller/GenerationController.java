@@ -45,6 +45,7 @@ public class GenerationController {
             // dùng bản đang có
         }
         scriptImage.addAll(ark.service.Api888Service.imageModels());
+        scriptImage.addAll(ark.service.oneroute.OneRouteService.IMAGE_MODELS); // model ảnh 1Route (key ảnh 1Route)
         m.put("scriptImage", scriptImage);
         m.put("text", Models.TEXT);
         m.put("videoModes", modes);

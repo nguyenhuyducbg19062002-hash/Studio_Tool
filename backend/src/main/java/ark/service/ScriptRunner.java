@@ -71,6 +71,7 @@ public class ScriptRunner {
     private final Api888Service api888;
     private final ark.service.api888.Api888Pool api888Pool;
     private final BoyesirService boyesir;
+    private final ark.service.oneroute.OneRouteService oneroute;
     private final ark.service.veo.VeoClipRunner veoRunner;
 
     static final String VEO_PREFIX = ark.service.veo.VeoClipRunner.TASK_PREFIX;
@@ -79,6 +80,8 @@ public class ScriptRunner {
     static final String API888_PREFIX = "888:";
     /** taskId của clip chạy qua boyesir.com có tiền tố này. */
     static final String BOYESIR_PREFIX = "boyesir:";
+    /** taskId của clip chạy qua 1Route có tiền tố này. */
+    static final String ONEROUTE_PREFIX = "1r:";
 
     /** taskId của clip chạy qua BOTSD có tiền tố này (phân biệt với task BytePlus). */
     static final String BOTSD_PREFIX = "botsd:";
@@ -421,6 +424,10 @@ public class ScriptRunner {
                 runMuse(clip, project, say);
                 return;
             }
+            if (clip.getTaskId() != null ? clip.getTaskId().startsWith(ONEROUTE_PREFIX) : project.isOneRoute()) {
+                runOneRoute(clip, project, say);
+                return;
+            }
             if (clip.getTaskId() != null ? clip.getTaskId().startsWith(BOYESIR_PREFIX) : project.isBoyesir()) {
                 runBoyesir(clip, project, say);
                 return;
@@ -571,6 +578,7 @@ public class ScriptRunner {
             case "BOTSD" -> "BOTSD";
             case "API888" -> "888API";
             case "BOYESIR" -> "boyesir";
+            case "ONEROUTE" -> "1Route";
             case "MUSE" -> "Muse";
             default -> "BytePlus";
         };
@@ -833,6 +841,86 @@ public class ScriptRunner {
             if (id != null) ids.add(id);
         }
         return ids;
+    }
+
+    // ---------- 1Route (video.1route.dev) ----------
+
+    /** Không chắc 1Route đã nhận clip (mất kết nối / 5xx khi gửi) – không tự gửi lại, tránh trả tiền 2 lần. */
+    static final class OneRouteUncertain extends IllegalStateException {
+        OneRouteUncertain(String m) {
+            super(m);
+        }
+    }
+
+    /** Clip qua 1Route: gửi task (ảnh = link HTTPS công khai), hỏi tiến độ mỗi 15s, tải video về dự án. */
+    private void runOneRoute(ScriptClip clip, ScriptProject project, Consumer<String> say) throws Exception {
+        Long clipId = clip.getId();
+        ark.service.oneroute.OneRouteService.VideoModel m = ark.service.oneroute.OneRouteService.videoModel(project.getOnerouteModel());
+        ark.integration.oneroute.OneRouteClient client = oneroute.videoClient();
+        String taskId;
+        if (clip.getTaskId() == null) {
+            String prompt = clip.getPrompt();
+            if (prompt.length() > ark.service.oneroute.OneRouteService.PROMPT_MAX) {
+                String compact = compactPrompt(prompt);
+                if (compact.length() > ark.service.oneroute.OneRouteService.PROMPT_MAX) {
+                    throw new IllegalArgumentException(promptTooLong(prompt.length(), ark.service.oneroute.OneRouteService.PROMPT_MAX, m.id()));
+                }
+                prompt = compact;
+            }
+            if (clip.refList().size() > m.maxImages()) {
+                throw new IllegalArgumentException(m.id() + " chỉ nhận tối đa " + m.maxImages() + " ảnh, clip có " + clip.refList().size()
+                        + " ảnh – đổi model 1Route trong Cấu hình chạy");
+            }
+            List<String> images = publicRefUrls(clip, project, "1Route", false, say);
+            Map<String, Object> body = ark.service.oneroute.OneRouteService.videoBody(m, prompt, clip.getDuration(), project.getRatio(),
+                    project.isGenerateAudio(), images);
+            say.accept("Đang gửi task lên 1Route (" + m.id() + ", " + body.get("seconds") + "s)…");
+            markSent(clipId, "1Route · " + m.id());
+            Map<String, Object> r;
+            try {
+                r = client.createVideo(body);
+            } catch (ark.integration.oneroute.OneRouteException e) {
+                if (e.status() >= 500) {
+                    throw new OneRouteUncertain("Không chắc 1Route đã nhận clip (HTTP " + e.status() + " khi gửi: " + e.getMessage()
+                            + ") – xem lịch sử trên 1route.dev, tránh trả tiền 2 lần, rồi bấm Chạy");
+                }
+                throw e;
+            } catch (java.net.ConnectException | java.nio.channels.UnresolvedAddressException e) {
+                throw new IOException("Không kết nối được 1Route: " + GlobalExceptionHandler.describe(e), e);
+            } catch (IOException e) {
+                throw new OneRouteUncertain("Không chắc 1Route đã nhận clip (mất kết nối khi gửi: " + GlobalExceptionHandler.describe(e)
+                        + ") – xem lịch sử trên 1route.dev, tránh trả tiền 2 lần, rồi bấm Chạy");
+            }
+            taskId = Json.str(r, "id");
+            if (taskId == null) throw new OneRouteUncertain("1Route không trả mã task – xem lịch sử trên 1route.dev rồi bấm Chạy");
+            String t = ONEROUTE_PREFIX + taskId;
+            updateClip(clipId, c -> c.setTaskId(t));
+            log.info("Clip {} ({}): gửi task 1Route {} model {}", clipId, clip.getCode(), taskId, m.id());
+        } else {
+            taskId = clip.getTaskId().substring(ONEROUTE_PREFIX.length());
+            say.accept("Theo dõi tiếp task 1Route " + taskId);
+        }
+        ark.service.oneroute.OneRouteService.VideoDone done;
+        try {
+            done = oneroute.await(client, taskId, say, () -> cancelRequested.contains(clipId));
+        } catch (ark.service.oneroute.OneRouteService.VideoFailed e) {
+            throw new TaskFailed("OneRouteFailed", e.getMessage());
+        }
+        if (done == null) {
+            finish(clipId, ScriptClip.Status.CANCELLED, "Đã dừng theo dõi – 1Route không có lệnh huỷ nên task " + taskId + " vẫn chạy trên 1Route", true);
+            return;
+        }
+        Path target = freeTarget(project, clip.getCode(), "mp4");
+        say.accept("Đang tải video từ 1Route…");
+        oneroute.download(client, taskId, done.url(), target);
+        GeneratedFile f = fileLibrary.recordFor(project.getId(), new SavedOutput(target, null), "1r-" + m.id(), clip.getPrompt(),
+                ONEROUTE_PREFIX + taskId);
+        updateClip(clipId, c -> {
+            c.setStatus(ScriptClip.Status.SUCCEEDED);
+            c.setFileId(f.getId());
+            c.setError(null);
+            c.setFinishedAt(Instant.now());
+        });
     }
 
     // ---------- boyesir.com ----------
@@ -1208,6 +1296,44 @@ public class ScriptRunner {
         }
     }
 
+    /**
+     * Link HTTPS công khai của ảnh tham chiếu theo đúng thứ tự clip (Ảnh 1, 2…): ảnh trong thư viện dự án được tải lên chỗ để
+     * ảnh tạm (Cài đặt › 888API: TOS / Litterbox), mỗi ảnh một lần. Dùng cho 888API và 1Route (chỉ nhận link ảnh).
+     */
+    private List<String> publicRefUrls(ScriptClip clip, ScriptProject project, String who, boolean pngJpegOnly, Consumer<String> say)
+            throws Exception {
+        List<String> codes = clip.refList();
+        Map<String, ScriptReference> refs = references.findByProjectIdOrderByKindAscCodeAsc(project.getId()).stream()
+                .collect(Collectors.toMap(ScriptReference::getCode, r -> r, (a, b) -> a));
+        List<String> images = new ArrayList<>();
+        for (String code : codes) {
+            ScriptReference r = refs.get(code);
+            if (r == null || r.getFileId() == null) throw new IllegalArgumentException("Chưa gán ảnh cho mã " + code);
+            GeneratedFile f = fileLibrary.get(r.getFileId());
+            Path path = fileLibrary.pathOf(f);
+            if (!Files.isRegularFile(path)) {
+                throw new IllegalArgumentException("Ảnh của mã " + code + " (" + f.getName() + ") không còn trên máy");
+            }
+            if (Files.size(path) > MAX_IMAGE_BYTES) throw new IllegalArgumentException("Ảnh " + f.getName() + " của mã " + code + " > 30 MB");
+            if (pngJpegOnly) {
+                String mime = imageMime(Files.readAllBytes(path), f.getName());
+                if (!"image/png".equals(mime) && !"image/jpeg".equals(mime)) {
+                    throw new IllegalArgumentException(who + " chỉ nhận ảnh PNG/JPEG – ảnh " + f.getName() + " của mã " + code + " không phải");
+                }
+            }
+            try {
+                images.add(api888.imageUrl(f, project.getFolder(), msg -> say.accept(code + ": " + msg)));
+            } catch (IllegalStateException e) {
+                String why = e.getMessage() == null ? "" : e.getMessage();
+                if (why.contains("TOS") && !why.contains("Litterbox")) {
+                    why += " – hoặc đổi “Nơi để ảnh” sang Litterbox ở Cài đặt › 888API (link công khai, tự xoá sau 72 giờ)";
+                }
+                throw new IllegalStateException("Không tạo được link ảnh " + code + " cho " + who + ": " + why, e);
+            }
+        }
+        return images;
+    }
+
     /** Body POST /v1/videos: ảnh tham chiếu theo đúng thứ tự clip (Ảnh 1, 2…), là link HTTPS của ảnh trong dự án. */
     private Map<String, Object> api888Payload(ScriptClip clip, ScriptProject project, Api888Service.Model m, Consumer<String> say)
             throws Exception {
@@ -1224,34 +1350,7 @@ public class ScriptRunner {
             throw new IllegalArgumentException(m.id() + " chỉ nhận tối đa " + m.maxImages() + " ảnh, clip có " + codes.size()
                     + " ảnh – đổi model 888API trong Cấu hình chạy");
         }
-        Map<String, ScriptReference> refs = references.findByProjectIdOrderByKindAscCodeAsc(project.getId()).stream()
-                .collect(Collectors.toMap(ScriptReference::getCode, r -> r, (a, b) -> a));
-        List<String> images = new ArrayList<>();
-        for (String code : codes) {
-            ScriptReference r = refs.get(code);
-            if (r == null || r.getFileId() == null) throw new IllegalArgumentException("Chưa gán ảnh cho mã " + code);
-            GeneratedFile f = fileLibrary.get(r.getFileId());
-            Path path = fileLibrary.pathOf(f);
-            if (!Files.isRegularFile(path)) {
-                throw new IllegalArgumentException("Ảnh của mã " + code + " (" + f.getName() + ") không còn trên máy");
-            }
-            if (Files.size(path) > MAX_IMAGE_BYTES) throw new IllegalArgumentException("Ảnh " + f.getName() + " của mã " + code + " > 30 MB");
-            if (m.id().endsWith("-face")) {
-                String mime = imageMime(Files.readAllBytes(path), f.getName());
-                if (!"image/png".equals(mime) && !"image/jpeg".equals(mime)) {
-                    throw new IllegalArgumentException(m.id() + " chỉ nhận ảnh PNG/JPEG – ảnh " + f.getName() + " của mã " + code + " không phải");
-                }
-            }
-            try {
-                images.add(api888.imageUrl(f, project.getFolder(), msg -> say.accept(code + ": " + msg)));
-            } catch (IllegalStateException e) {
-                String why = e.getMessage() == null ? "" : e.getMessage();
-                if (why.contains("TOS") && !why.contains("Litterbox")) {
-                    why += " – hoặc đổi “Nơi để ảnh” sang Litterbox ở Cài đặt › 888API (link công khai, tự xoá sau 72 giờ)";
-                }
-                throw new IllegalStateException("Không tạo được link ảnh " + code + " cho 888API: " + why, e);
-            }
-        }
+        List<String> images = publicRefUrls(clip, project, "888API", m.id().endsWith("-face"), say);
         int seconds = Api888Service.seconds(m, clip.getDuration());
         Map<String, Object> body = new java.util.LinkedHashMap<>();
         body.put("model", m.id());
@@ -1503,6 +1602,29 @@ public class ScriptRunner {
                 transient_(clipId, project, msg, true); // task không còn / lỗi tạo (boyesir đã hoàn tiền) → gửi task mới
             } else {
                 finish(clipId, ScriptClip.Status.FAILED, "boyesir: " + be.getMessage(), true);
+            }
+            return;
+        }
+        if (e instanceof ark.integration.oneroute.OneRouteException oe) {
+            int s = oe.status();
+            if (s == 429) {
+                int wait = oe.retryAfterSeconds() != null ? Math.max(5, oe.retryAfterSeconds()) : (int) COOLDOWN_SECONDS;
+                requeue(clipId, "1Route: đang đủ việc / gửi quá nhanh (429) – chờ " + wait + "s rồi gửi lại");
+                if (project != null) updateProject(project.getId(), p -> p.setCooldownUntil(Instant.now().plusSeconds(wait)));
+            } else if (oe.quota()) {
+                requeue(clipId, msg);
+                pause(project, "1Route: không đủ số dư / hạn mức key – nạp thêm rồi bấm Chạy");
+            } else if (s == 401 || s == 403) {
+                requeue(clipId, msg);
+                pause(project, "1Route từ chối key (" + s + "): " + oe.getMessage() + " – kiểm tra key video ở Tài khoản Seedance › 1Route rồi bấm Chạy");
+            } else if (oe.moderation()) {
+                finish(clipId, ScriptClip.Status.FAILED, "1Route chặn nội dung: " + oe.getMessage() + " – sửa prompt / ảnh rồi tạo lại", true);
+            } else if (s == 404 || s == 410) {
+                transient_(clipId, project, msg, true); // task không còn → gửi task mới
+            } else if (s >= 500) {
+                transient_(clipId, project, msg, false);
+            } else {
+                finish(clipId, ScriptClip.Status.FAILED, "1Route: " + oe.getMessage(), true);
             }
             return;
         }

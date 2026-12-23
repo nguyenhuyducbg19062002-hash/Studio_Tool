@@ -17,7 +17,7 @@ flowchart LR
   RUN --> VEO["service/veo (VeoClipRunner…)"]
   VEO --> FC["integration/flow (FlowClient) → Google Flow"]
   VEO --> CH["Chrome: captcha, đăng nhập lấy cookie"]
-  RUN --> SD["Seedance: integration/byteplus · botsd · api888 · boyesir"]
+  RUN --> SD["Seedance: integration/byteplus · botsd · api888 · boyesir · oneroute"]
   S --> CFG["config/Config<br/>%USERPROFILE%\.studio-tool (key, cookie — ngoài repo)"]
   D["desktop/DesktopLauncher<br/>(bản cài jpackage)"] --> C
 ```
@@ -86,6 +86,7 @@ Thứ tự đợt: nhân vật, đạo cụ → ảnh 3D không gian `LOC-X.spac
 | `backend/src/main/java/ark/controller/GenerationController.java` | REST tạo ảnh/video lẻ (job 202) |
 | `backend/src/main/java/ark/controller/MuseController.java` | REST tài khoản Muse (`/api/v1/settings/muse`): nhập, xoá nhiều (kèm hồ sơ), VPN, đăng nhập |
 | `backend/src/main/java/ark/controller/Api888AccountController.java` | REST tài khoản 888API (`/api/v1/api888/accounts`): nhập key, ghim luồng, tổng luồng, số dư |
+| `backend/src/main/java/ark/controller/OneRouteController.java` | REST key 1Route (`/api/v1/settings/oneroute`) |
 | `backend/src/main/java/ark/dto/` | DTO request/response |
 | `backend/src/main/java/ark/entity/ScriptClip.java` | Một clip: prompt, `refCodes` theo thứ tự ảnh, trạng thái |
 | `backend/src/main/java/ark/entity/ScriptReference.java` | Một mã ảnh tham chiếu (CHAR/LOC/PROP) + ảnh gán |
@@ -110,6 +111,7 @@ Thứ tự đợt: nhân vật, đạo cụ → ảnh 3D không gian `LOC-X.spac
 | `backend/src/main/java/ark/service/MuseAccounts.java` | Danh sách tài khoản Muse (`~/.studio-tool/muse-accounts.json`), nhập dòng tài khoản |
 | `backend/src/main/java/ark/service/muse/` | Muse tách nhỏ: hộp thư nhận mã (`OtpMailbox`, `TempMailInbox`, `LikemmoInbox`, `MuseMailboxes`), hồ sơ Chrome (`MuseProfiles`: tạo / xoá / chép VPN) |
 | `backend/src/main/java/ark/integration/likemmo/LikemmoClient.java` | API likemmo đọc mã Hotmail/Outlook (gom lô, giữ dưới 60 lần/phút, graph → oauth) |
+| `backend/src/main/java/ark/service/oneroute/` | `OneRouteService`: model video Seedance 1Route, gửi / chờ / tải video, tạo ảnh tham chiếu (model `1r:…`), key video + key ảnh |
 | `backend/src/main/java/ark/service/veo/VeoClipRunner.java` | Chạy một clip Veo, đổi tài khoản khi lỗi |
 | `backend/src/main/java/ark/service/veo/VeoAccountPool.java` | Chia clip cho tài khoản, giới hạn luồng Flow |
 | `backend/src/main/java/ark/service/veo/VeoPromptBuilder.java` | Prompt / ảnh / thời lượng gửi Veo |
@@ -127,6 +129,7 @@ Thứ tự đợt: nhân vật, đạo cụ → ảnh 3D không gian `LOC-X.spac
 | `backend/src/main/java/ark/integration/botsd/BotsdClient.java` | Client BOTSD |
 | `backend/src/main/java/ark/integration/api888/Api888Client.java` | Client 888API |
 | `backend/src/main/java/ark/integration/boyesir/BoyesirClient.java` | Client boyesir.com |
+| `backend/src/main/java/ark/integration/oneroute/` | Client 1Route: video `video.1route.dev` (/v1/videos), ảnh job Studio `api.1route.dev` (/api/v1/images/…/jobs), `OneRouteException` |
 | `backend/src/main/java/ark/integration/veo/VeoException.java` | Lỗi Veo có phân loại |
 | `backend/src/test/java/ark/ArchitectureMapTest.java` | Kiểm bản đồ này còn khớp cây thư mục |
 | `backend/src/test/java/ark/integration/flow/FlowClientTest.java` | Test client Flow |
@@ -151,6 +154,8 @@ Thứ tự đợt: nhân vật, đạo cụ → ảnh 3D không gian `LOC-X.spac
 | `frontend/src/views/SeedanceAccountsView.vue` | Trang Tài khoản Seedance (888API nhiều tài khoản) |
 | `frontend/src/components/api888/` | `Api888AccountsTable` (luồng được chia / đang chạy, số dư), `Api888ThreadsPanel` (tổng luồng, thêm key) |
 | `frontend/src/composables/useApi888Accounts.js` | Trạng thái + thao tác tài khoản 888API |
+| `frontend/src/components/oneroute/` | `OneRouteCard`: key video / ảnh 1Route + bảng model (trang Tài khoản Seedance) |
+| `frontend/src/composables/useOneRoute.js` | Trạng thái key + model video 1Route (dùng chung) |
 | `frontend/src/stores/references.js` | Store Pinia ảnh tham chiếu |
 | `models/catalog.json` | Danh mục model tự cập nhật |
 | `packaging/build-desktop.ps1` | Đóng gói bản cài Windows (bỏ qua test) |

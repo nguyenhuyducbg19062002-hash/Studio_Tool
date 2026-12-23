@@ -41,6 +41,8 @@ public class SettingsService {
                 .api888ImageHost(config.api888ImageHost())
                 .boyesirKey(mask(config.boyesirKey()))
                 .boyesirKeySet(!config.boyesirKey().isEmpty())
+                .onerouteVideoKeySet(!config.onerouteVideoKey().isEmpty())
+                .onerouteImageKeySet(!config.onerouteImageKey().isEmpty())
 
                 .build();
     }

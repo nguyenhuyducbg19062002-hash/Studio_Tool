@@ -40,7 +40,7 @@ public class ScriptProjectUpdateRequest {
     @Size(max = 500, message = "Đường dẫn thư mục tối đa 500 ký tự")
     private String refSaveDir;
 
-    @Pattern(regexp = "BYTEPLUS|BOTSD|API888|BOYESIR|MUSE", message = "Nguồn tạo video không hợp lệ")
+    @Pattern(regexp = "BYTEPLUS|BOTSD|API888|BOYESIR|ONEROUTE|MUSE", message = "Nguồn tạo video không hợp lệ")
     private String provider;
 
     @Size(max = 80, message = "Mã model 888API tối đa 80 ký tự")
@@ -53,6 +53,10 @@ public class ScriptProjectUpdateRequest {
 
     @Pattern(regexp = "|480p|540p|720p|768p|1080p|2k|4k", message = "Độ phân giải boyesir không hợp lệ")
     private String boyesirResolution;
+
+    @Size(max = 80, message = "Mã model 1Route tối đa 80 ký tự")
+    @Pattern(regexp = "[^\s/?#]*", message = "Mã model 1Route không hợp lệ")
+    private String onerouteModel;
 
     @Pattern(regexp = "sd20|sd25|sd25hd|muse|musevideo2", message = "Model BOTSD không hợp lệ")
     private String botsdModel;

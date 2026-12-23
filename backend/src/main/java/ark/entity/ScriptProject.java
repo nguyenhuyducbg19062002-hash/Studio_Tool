@@ -117,6 +117,19 @@ public class ScriptProject {
         return "BOYESIR".equals(provider);
     }
 
+    /** 1Route (1route.dev) – video Seedance qua video.1route.dev. */
+    public boolean isOneRoute() {
+        return "ONEROUTE".equals(provider);
+    }
+
+    /** Model video 1Route (vd seedance-2.0-mini-720p). null = model mặc định. */
+    @Column(length = 80)
+    private String onerouteModel;
+
+    public String getOnerouteModel() {
+        return onerouteModel == null || onerouteModel.isBlank() ? ark.service.oneroute.OneRouteService.DEFAULT_VIDEO_MODEL : onerouteModel;
+    }
+
     /** Muse (muse.ai) bằng tài khoản Muse của người dùng – app điều khiển Chrome riêng. */
     public boolean isMuse() {
         return "MUSE".equals(provider);
@@ -136,7 +149,7 @@ public class ScriptProject {
 
     /** Nguồn gửi ảnh thẳng từ máy (không cần Virtual Portrait / không bị chặn mặt người kiểu BytePlus). */
     public boolean sendsRawImages() {
-        return isBotsd() || isApi888() || isBoyesir() || isMuse() || isVeo(); // Veo: engine tự tải file ảnh lên Google Flow
+        return isBotsd() || isApi888() || isBoyesir() || isOneRoute() || isMuse() || isVeo(); // Veo: engine tự tải file ảnh lên Google Flow
     }
 
     /**

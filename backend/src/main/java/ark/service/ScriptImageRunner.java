@@ -77,6 +77,7 @@ public class ScriptImageRunner {
     private final ScriptRunner videoRunner;
     private final ark.service.veo.VeoImageMaker veoImages;
     private final Api888Service api888;
+    private final ark.service.oneroute.OneRouteService oneroute;
 
     private final ExecutorService pool = Executors.newCachedThreadPool(); // giới hạn bằng "song song" của dự án
     /** refId → projectId đang tạo trong tiến trình này. */
@@ -125,6 +126,8 @@ public class ScriptImageRunner {
         for (Models.ImageModel m : Models.IMAGE) if (m.id().equals(id)) return m;
         Models.ImageModel m888 = Api888Service.imageModel(id);
         if (m888 != null) return m888;
+        Models.ImageModel m1r = ark.service.oneroute.OneRouteService.imageModel(id);
+        if (m1r != null) return m1r;
         return Models.image(DEFAULT_IMAGE_MODEL);
     }
 
@@ -252,7 +255,8 @@ public class ScriptImageRunner {
                 makeWithFlow(r, project, say);
                 return;
             }
-            if (Api888Service.isImageModel(model(project).id())) { // model ảnh 888API (GPT Image / Gemini / Seedream 5.5)
+            if (Api888Service.isImageModel(model(project).id()) || ark.service.oneroute.OneRouteService.isImageModel(model(project).id())) {
+                // model ảnh 888API / 1Route (GPT Image / Gemini / Seedream): gửi file ảnh trên máy
                 makeWith888(r, project, say);
                 return;
             }
@@ -367,7 +371,8 @@ public class ScriptImageRunner {
         String level = project.getImageSize() != null && m.sizes().contains(project.getImageSize()) ? project.getImageSize() : m.defaultSize();
         // ảnh tham chiếu (bảng nhân vật / bối cảnh) luôn ngang 16:9 như bố cục trong prompt ảnh
         Path target = unique(pendingDir(project), r.getCode() + "_" + java.time.LocalDateTime.now().format(STAMP), "png");
-        api888.makeImage(m.id(), prompt, "16:9", level, refs, target, say);
+        if (ark.service.oneroute.OneRouteService.isImageModel(m.id())) oneroute.makeImage(m.id(), prompt, "16:9", level, refs, target, say);
+        else api888.makeImage(m.id(), prompt, "16:9", level, refs, target, say);
         String real = imageExt(target); // 888API có thể trả JPEG / WebP dù đặt tên .png
         if (!"png".equals(real)) {
             Path fixed = unique(target.getParent(), target.getFileName().toString().replaceAll("\\.png$", ""), real);
@@ -852,6 +857,21 @@ public class ScriptImageRunner {
                 return;
             }
             fail(refId, msg + (code.contains("sensitive") || code.contains("risk") ? " → sửa prompt rồi tạo lại" : ""));
+            return;
+        }
+        if (e instanceof ark.integration.oneroute.OneRouteException oe) {
+            if (oe.status() == 429) { // hết hạn mức đồng thời: chưa tạo ảnh → chờ rồi tạo lại, không tính lần thử
+                long wait = oe.retryAfterSeconds() != null ? Math.max(10, oe.retryAfterSeconds()) : COOLDOWN_SECONDS;
+                if (project != null) cooldown.put(project.getId(), Instant.now().plusSeconds(wait));
+                update(refId, x -> {
+                    x.setImageStatus(ImageStatus.PENDING);
+                    x.setImageError("1Route đang đủ việc (429) – chờ " + wait + "s rồi tạo lại");
+                });
+                return;
+            }
+            fail(refId, "1Route: " + oe.getMessage() + (oe.quota() || oe.status() == 401 || oe.status() == 403
+                    ? " – kiểm tra key / số dư 1Route ở Tài khoản Seedance › 1Route"
+                    : oe.moderation() ? " → sửa prompt rồi tạo lại" : ""));
             return;
         }
         if (e instanceof ark.integration.api888.Api888Exception ae) {
