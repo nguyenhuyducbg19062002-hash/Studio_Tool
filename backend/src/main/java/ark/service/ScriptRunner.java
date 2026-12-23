@@ -69,6 +69,7 @@ public class ScriptRunner {
     private final BotsdService botsd;
     private final MuseService muse;
     private final Api888Service api888;
+    private final ark.service.api888.Api888Pool api888Pool;
     private final BoyesirService boyesir;
     private final ark.service.veo.VeoClipRunner veoRunner;
 
@@ -984,23 +985,68 @@ public class ScriptRunner {
         }
     }
 
+    /**
+     * Clip 888API: lấy một luồng của tài khoản 888API còn trống ({@link ark.service.api888.Api888Pool}), gửi task, giữ luồng tới khi
+     * tải xong video. Tài khoản hết tiền / key sai lúc gửi (chưa tạo task) → tài khoản nghỉ, gửi lại bằng tài khoản khác. taskId lưu
+     * kèm tài khoản ({@code 888:a<tk>:<task>}) để lần sau hỏi tiến độ / tải về bằng đúng key đã gửi.
+     */
     private void runApi888(ScriptClip clip, ScriptProject project, Consumer<String> say) throws Exception {
         Long clipId = clip.getId();
         Api888Service.Model m = Api888Service.model(project.getApi888Model());
-        ark.integration.api888.Api888Client client = api888.client();
-        String taskId;
-        if (clip.getTaskId() == null) {
-            taskId = submitApi888Relinking(client, clip, project, m, say);
-            String t = API888_PREFIX + taskId;
-            updateClip(clipId, c -> c.setTaskId(t));
-            log.info("Clip {} ({}): gửi task 888API {} model {}", clipId, clip.getCode(), taskId, m.id());
-        } else {
-            taskId = clip.getTaskId().substring(API888_PREFIX.length());
-            say.accept("Theo dõi tiếp task 888API " + taskId);
+        ark.service.api888.Api888Pool.Lease lease = null;
+        try {
+            String taskId;
+            boolean fresh = clip.getTaskId() == null;
+            if (fresh) {
+                while (true) {
+                    lease = api888Pool.acquire(ark.service.api888.Api888Pool.Kind.VIDEO, say, "888API " + m.id());
+                    try {
+                        taskId = submitApi888Relinking(lease.client(), clip, project, m, say);
+                        break;
+                    } catch (ark.integration.api888.Api888Exception e) {
+                        ark.service.api888.Api888Pool.Lease failed = lease;
+                        lease = null;
+                        failed.release();
+                        if (api888Pool.failed(failed, e) && api888Pool.hasOtherActive(failed.accountId())) {
+                            say.accept("888API: tài khoản " + failed.name() + " hết tiền / lỗi key (chưa tạo task) – gửi bằng tài khoản khác…");
+                            continue;
+                        }
+                        throw e;
+                    }
+                }
+                String t = api888TaskRef(lease.accountId(), taskId);
+                updateClip(clipId, c -> c.setTaskId(t));
+                log.info("Clip {} ({}): gửi task 888API {} model {} bằng tài khoản {}", clipId, clip.getCode(), taskId, m.id(), lease.name());
+            } else {
+                String[] ref = parseApi888TaskRef(clip.getTaskId());
+                taskId = ref[1];
+                lease = api888Pool.attach(ark.service.api888.Api888Pool.Kind.VIDEO, ref[0]);
+                say.accept("Theo dõi tiếp task 888API " + taskId + " (tài khoản " + lease.name() + ")");
+            }
+            followApi888(clip, project, m, taskId, lease.client(), fresh, say);
+        } finally {
+            if (lease != null) lease.release();
         }
+    }
 
+    /** taskId lưu trong clip: {@code 888:a<tài khoản>:<task>}. */
+    static String api888TaskRef(String accountId, String taskId) {
+        return API888_PREFIX + "a" + accountId + ":" + taskId;
+    }
+
+    /** [tài khoản (null với clip bản cũ), task] từ taskId đã lưu. */
+    static String[] parseApi888TaskRef(String stored) {
+        String rest = stored.substring(API888_PREFIX.length());
+        java.util.regex.Matcher mm = java.util.regex.Pattern.compile("^a(\\d+):(.+)$").matcher(rest);
+        return mm.matches() ? new String[] {mm.group(1), mm.group(2)} : new String[] {null, rest};
+    }
+
+    /** Hỏi tiến độ task 888API tới khi xong rồi tải video về dự án. */
+    private void followApi888(ScriptClip clip, ScriptProject project, Api888Service.Model m, String taskId,
+                              ark.integration.api888.Api888Client client, boolean fresh, Consumer<String> say) throws Exception {
+        Long clipId = clip.getId();
         // Task vừa gửi: chờ một nhịp rồi mới hỏi tiến độ – hỏi ngay thì 888API hay trả fail_to_fetch_task (chưa lấy được task)
-        long nextPoll = clip.getTaskId() == null ? System.currentTimeMillis() + API888_POLL_MS : 0;
+        long nextPoll = fresh ? System.currentTimeMillis() + API888_POLL_MS : 0;
         int netErrors = 0;
         int notFound = 0;
         int fetchFails = 0;

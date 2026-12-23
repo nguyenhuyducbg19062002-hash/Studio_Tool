@@ -154,10 +154,10 @@ public class ScriptImageRunner {
         int limit = imageLimit(p, projectBusy.getOrDefault(projectId, 0), rampLimit.get(projectId),
                 p.isVeo() ? veoImages.accountCount(p) : 0, veoImages.imagesPerAccount());
         if (rampLimit.containsKey(projectId) && limit >= p.getMaxParallel()) rampLimit.remove(projectId);
-        // 888API (22/12/2026): app tự giới hạn ảnh gửi / chờ cùng lúc (Api888Service.IMAGE_INFLIGHT) – "Chạy song song" 3 (đặt cho video)
-        // để 888API rảnh lúc tải lên / tải về; không đang bị 429 thì giữ đủ IMAGE_INFLIGHT ảnh trong hàng.
+        // 888API: số ảnh gửi / chờ cùng lúc = tổng luồng chia cho các tài khoản 888API (Api888Pool, 23/12/2026) – "Chạy song song"
+        // (đặt cho video) không kìm ảnh; không đang bị 429 thì giữ đủ chừng đó ảnh trong hàng.
         if (!p.isVeo() && Api888Service.isImageModel(model(p).id()) && !rampLimit.containsKey(projectId))
-            limit = Math.max(limit, Api888Service.IMAGE_INFLIGHT);
+            limit = Math.max(limit, api888.imageCapacity());
         // Ảnh gốc trước, rồi theo loại / mã; mã có ảnh đầu vào (PAM Seedance) sau cùng
         List<ScriptReference> ordered = new ArrayList<>(queue);
         ordered.sort((a, b) -> Boolean.compare(a.getIdentityCode() != null || !a.inputList().isEmpty(), b.getIdentityCode() != null || !b.inputList().isEmpty()));

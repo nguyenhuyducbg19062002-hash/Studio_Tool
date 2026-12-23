@@ -51,6 +51,13 @@ Tài khoản Muse đăng nhập bằng cookie `hatch_sess`, hoặc email + mã. 
 Hotmail/Outlook (`email|pass|refresh_token|client_id`) → `LikemmoInbox` qua API likemmo (không mở web); link hộp thư tạm bên bán
 → `TempMailInbox` (đọc thẳng → DNS công cộng → nhờ Chrome của tài khoản). Chụp thư đang có trước khi bấm gửi mã để không nhập mã cũ.
 
+### 888API: nhiều tài khoản, chia luồng (23/12/2026)
+
+`Api888Pool` chia TỔNG số luồng (người dùng đặt; 0 = 6/tài khoản) đều cho các tài khoản đang chạy được (ghim thì giữ số ghim).
+Mỗi ảnh (`Api888Service.makeImage`) / video (`ScriptRunner.runApi888`) lấy một lượt ở tài khoản còn trống nhiều nhất, giữ tới khi xong.
+Lỗi hết tiền / 401 lúc GỬI (chưa tạo task) → tài khoản nghỉ, gửi lại bằng tài khoản khác; không còn tài khoản → lỗi 402 (dự án tạm dừng).
+taskId video `888:a<tk>:<task>` để hỏi tiến độ / tải về bằng đúng key; clip bản cũ `888:<task>` dùng tài khoản đầu.
+
 ### PAM Seedance: ảnh tạo theo đợt (18/12/2026)
 
 `reference-prompts.xlsx` của PAM có cột **ID reference** = ảnh đầu vào của prompt theo thứ tự (ảnh 1 trước).
@@ -78,6 +85,7 @@ Thứ tự đợt: nhân vật, đạo cụ → ảnh 3D không gian `LOC-X.spac
 | `backend/src/main/java/ark/controller/VeoAccountController.java` | REST tài khoản Google Flow |
 | `backend/src/main/java/ark/controller/GenerationController.java` | REST tạo ảnh/video lẻ (job 202) |
 | `backend/src/main/java/ark/controller/MuseController.java` | REST tài khoản Muse (`/api/v1/settings/muse`): nhập, xoá nhiều (kèm hồ sơ), VPN, đăng nhập |
+| `backend/src/main/java/ark/controller/Api888AccountController.java` | REST tài khoản 888API (`/api/v1/api888/accounts`): nhập key, ghim luồng, tổng luồng, số dư |
 | `backend/src/main/java/ark/dto/` | DTO request/response |
 | `backend/src/main/java/ark/entity/ScriptClip.java` | Một clip: prompt, `refCodes` theo thứ tự ảnh, trạng thái |
 | `backend/src/main/java/ark/entity/ScriptReference.java` | Một mã ảnh tham chiếu (CHAR/LOC/PROP) + ảnh gán |
@@ -96,7 +104,8 @@ Thứ tự đợt: nhân vật, đạo cụ → ảnh 3D không gian `LOC-X.spac
 | `backend/src/main/java/ark/service/ModelCatalogService.java` | Tải `models/catalog.json` tự cập nhật |
 | `backend/src/main/java/ark/service/FileLibraryService.java` | Thư viện file đầu ra |
 | `backend/src/main/java/ark/service/UpdateService.java` | Tự cập nhật qua GitHub Releases |
-| `backend/src/main/java/ark/service/Api888Service.java` | 888API: key, tải ảnh lên link công khai, video |
+| `backend/src/main/java/ark/service/Api888Service.java` | 888API: model, tạo ảnh (lấy luồng qua `Api888Pool`), tải ảnh lên link công khai |
+| `backend/src/main/java/ark/service/api888/` | Nhiều tài khoản 888API: `Api888Accounts` (`~/.studio-tool/api888-accounts.json`, tổng luồng), `Api888Pool` (chia luồng, hết tiền / lỗi key thì chia lại, kiểm số dư 5 phút) |
 | `backend/src/main/java/ark/service/MuseService.java` | Muse (muse.ai): Chrome theo tài khoản, VPN / proxy, đăng nhập, tạo video |
 | `backend/src/main/java/ark/service/MuseAccounts.java` | Danh sách tài khoản Muse (`~/.studio-tool/muse-accounts.json`), nhập dòng tài khoản |
 | `backend/src/main/java/ark/service/muse/` | Muse tách nhỏ: hộp thư nhận mã (`OtpMailbox`, `TempMailInbox`, `LikemmoInbox`, `MuseMailboxes`), hồ sơ Chrome (`MuseProfiles`: tạo / xoá / chép VPN) |
@@ -135,6 +144,9 @@ Thứ tự đợt: nhân vật, đạo cụ → ảnh 3D không gian `LOC-X.spac
 | `frontend/src/views/MuseView.vue` | Trang Muse: bảng tài khoản + thẻ Đăng nhập tất cả / Nhập tài khoản / Cài đặt |
 | `frontend/src/components/muse/` | Phần của trang Muse: `MuseAccountsTable` (tích chọn, Mới nhất/Cũ nhất, phân trang, xoá nhiều), `MuseLoginAllPanel`, `MuseImportPanel`, `MuseSettingsForm` |
 | `frontend/src/composables/useMuse.js` | Trạng thái + thao tác tài khoản Muse dùng chung |
+| `frontend/src/views/SeedanceAccountsView.vue` | Trang Tài khoản Seedance (888API nhiều tài khoản) |
+| `frontend/src/components/api888/` | `Api888AccountsTable` (luồng được chia / đang chạy, số dư), `Api888ThreadsPanel` (tổng luồng, thêm key) |
+| `frontend/src/composables/useApi888Accounts.js` | Trạng thái + thao tác tài khoản 888API |
 | `frontend/src/stores/references.js` | Store Pinia ảnh tham chiếu |
 | `models/catalog.json` | Danh mục model tự cập nhật |
 | `packaging/build-desktop.ps1` | Đóng gói bản cài Windows (bỏ qua test) |

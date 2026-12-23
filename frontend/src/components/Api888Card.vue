@@ -69,6 +69,8 @@ const videoModels = (s) => (s?.models || []).filter((m) => /seedance|sd_|sd2|wan
       <div>
         <h2 class="font-semibold">888API (888api.xin)</h2>
         <p class="hint">Nguồn tạo video thứ ba, trừ tiền theo key 888API. Chọn nguồn này trong Kịch bản hàng loạt › Cấu hình chạy.</p>
+        <p class="hint mt-1">Nhiều tài khoản chạy song song, chia luồng, số dư: <router-link to="/seedance-accounts" class="text-sky-600 dark:text-sky-400">Tài khoản Seedance › 888API</router-link>
+          (key nhập ở đây cũng được thêm vào danh sách đó).</p>
       </div>
       <StatusBadge v-if="settings?.api888KeySet" status="ok" label="Đã có key" />
       <StatusBadge v-else status="queued" label="Chưa có key" />
