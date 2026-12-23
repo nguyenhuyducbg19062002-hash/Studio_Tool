@@ -639,6 +639,9 @@ public class Api888Service {
     }
 
     public void clear() throws IOException {
+        String old = config.api888Key();
+        for (Api888Accounts.Account a : accounts.all()) if (a.key.equals(old)) accounts.remove(a.id); // key nhập ở thẻ cũ
+        pool.changed();
         config.setApi888Key("");
         config.save();
     }

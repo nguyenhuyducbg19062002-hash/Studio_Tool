@@ -19,6 +19,7 @@ import lombok.RequiredArgsConstructor;
 @RequiredArgsConstructor
 public class SettingsService {
     private final Config config;
+    private final ark.service.api888.Api888Pool api888Pool;
 
     public SettingsDto get() {
         return SettingsDto.builder()
@@ -36,7 +37,7 @@ public class SettingsService {
                 .botsdUsername(config.botsdUsername())
                 .botsdLoggedIn(!config.botsdToken().isEmpty())
                 .api888Key(mask(config.api888Key()))
-                .api888KeySet(!config.api888Key().isEmpty())
+                .api888KeySet(api888Pool.configured()) // có ít nhất 1 tài khoản 888API (trang Tài khoản Seedance)
                 .api888ImageHost(config.api888ImageHost())
                 .boyesirKey(mask(config.boyesirKey()))
                 .boyesirKeySet(!config.boyesirKey().isEmpty())

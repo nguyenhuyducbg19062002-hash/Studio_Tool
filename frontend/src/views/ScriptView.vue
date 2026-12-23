@@ -1,16 +1,18 @@
 <script setup>
-import { ref, reactive, computed, watch, nextTick, onActivated, onDeactivated } from 'vue'
+import { ref, reactive, computed, watch, nextTick, onActivated, onDeactivated, provide } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import api, { formatTime } from '../api'
 import { useAsync } from '../composables/useAsync'
 import { useModelsStore } from '../stores/models'
 import { useFlowImageModels } from '../composables/useFlowImageModels'
 import { useSettingsStore } from '../stores/settings'
+import { useApi888Models } from '../composables/useApi888Models'
+import { useBoyesirModels } from '../composables/useBoyesirModels'
 import PageHeader from '../components/PageHeader.vue'
 import AsyncState from '../components/AsyncState.vue'
 import StatusBadge from '../components/StatusBadge.vue'
 import LibraryPicker from '../components/LibraryPicker.vue'
-import VeoRunConfig from '../components/veo/VeoRunConfig.vue'
+import RunConfigPanel from '../components/script/run-config/RunConfigPanel.vue'
 import VeoProjectSummary from '../components/veo/VeoProjectSummary.vue'
 import ClipEngineTag from '../components/veo/ClipEngineTag.vue'
 import RefFolderImport from '../components/RefFolderImport.vue'
@@ -68,10 +70,6 @@ const importResult = ref(null)
 const busy = ref('')
 const settings = reactive({ model: '', resolution: '', ratio: '16:9', generateAudio: true, maxParallel: 3, maxAttempts: 3, imageModel: '', imageSize: '', promptModel: '', autoApproveImages: false, refSaveMode: 'PROJECT', refSaveDir: '', provider: 'BYTEPLUS', botsdModel: 'sd25', botsdResolution: 'original', botsdRealPerson: 'OFF', api888Model: 'seedance2.0-933-c5-fast', boyesirModel: 'nd-seedance-2.0-720p', boyesirResolution: '', engine: 'SEEDANCE', veoModel: 'veo_3_lite', veoAccounts: [], veoFallback: false, veoImageModel: 'banana-2.1', refFolder: '__auto__', videoFolder: '__auto__' })
 const settingsErrors = ref({})
-/** Veo + dự phòng Seedance: phần cài đặt Seedance dự phòng thu gọn, bấm mới mở. */
-const fallbackOpen = ref(false)
-/** Hiện phần cài đặt Seedance: dự án chạy Seedance, hoặc chạy Veo có dự phòng và đang mở phần dự phòng. */
-const showSeedance = computed(() => settings.engine !== 'VEO' || (settings.veoFallback && fallbackOpen.value))
 const redo = reactive({ codes: '', note: '' })
 const expanded = ref([])
 const drafts = reactive({})
@@ -95,86 +93,15 @@ const BOTSD_MODELS = [
   { id: 'musevideo2', name: 'Muse Video 2', hint: '4–30s theo từng giây · ~2,5P/giây · nhiều ảnh tham chiếu' }
 ]
 const botsdModelName = (id) => BOTSD_MODELS.find((m) => m.id === id)?.name || id
-// Nguồn thứ ba: 888API (888api.xin) – danh sách model lấy từ backend (giới hạn thời lượng / tỉ lệ / số ảnh)
-const api888Models = ref([])
+// Nguồn thứ ba: 888API (888api.xin) – danh sách model + bộ lọc dùng chung (composables/useApi888Models)
+const { models: api888Models, load: loadApi888Models } = useApi888Models()
 const api888Model = computed(() => api888Models.value.find((m) => m.id === settings.api888Model))
-const api888Loading = ref(false)
-async function loadApi888Models(fresh = false) {
-  if (api888Models.value.length && !fresh) return
-  api888Loading.value = true
-  try {
-    api888Models.value = await api.get('/settings/api888/models' + (fresh ? '?fresh=true' : ''), { silent: true })
-  } catch {
-    if (!fresh) api888Models.value = []
-  } finally {
-    api888Loading.value = false
-  }
-}
-// Tìm model 888API: "2.5", "seedance 2.5", "sedance 2.5", "cedancer 2.5", "sd2.5" → chỉ dòng Seedance 2.5; chữ còn lại (720p, mix, flash…) phải có trong mã / ghi chú / mô tả
-const api888Query = ref('')
-const api888Family = ref('') // nút lọc nhanh theo dòng model
-const api888Res = ref('') // nút lọc nhanh theo độ phân giải
-/** các nút dòng model: Seedance theo family 2.0/2.5, còn lại dò theo mã + tags bảng giá */
-const API888_FAMILIES = [
-  { value: '2.0', label: 'Seedance 2.0' },
-  { value: '2.5', label: 'Seedance 2.5' },
-  { value: 'minimax', label: 'MiniMax', re: /minimax|(^|[^a-z])h3/i },
-  { value: 'wan', label: 'Wan', re: /wan|(^|[^a-z])w3/i },
-  { value: 'sora', label: 'Sora', re: /sora/i },
-  { value: 'veo', label: 'Veo', re: /veo/i },
-  { value: 'kling', label: 'Kling', re: /kling/i },
-]
-const API888_RES = ['480p', '720p', '768p', '1080p', '2k', '4k']
-const api888InFamily = (m, f) => {
-  if (!f) return true
-  const fam = API888_FAMILIES.find((x) => x.value === f)
-  return fam?.re ? fam.re.test(`${m.id} ${m.search || ''}`) : m.family === f
-}
-const api888InRes = (m, r) => !r || new RegExp(`(^|[^0-9a-z])${r}`, 'i').test(`${m.id} ${m.resolution || ''} ${m.search || ''}`)
-/** chỉ hiện nút có model trong danh sách hiện tại */
-const api888FamilyButtons = computed(() => API888_FAMILIES.filter((f) => api888Models.value.some((m) => api888InFamily(m, f.value))))
-const api888ResButtons = computed(() => API888_RES.filter((r) => api888Models.value.some((m) => api888InFamily(m, api888Family.value) && api888InRes(m, r))))
-watch(api888Family, () => { if (api888Res.value && !api888ResButtons.value.includes(api888Res.value)) api888Res.value = '' })
-const SEEDANCE_WORD = /(?:s|c)e{1,2}dancer?|\bsd\b/g
-const api888Text = (m) => [m.id, m.name, m.note, m.search].join(' ').toLowerCase().replace(SEEDANCE_WORD, 'sd').replace(/[\s_-]+/g, '')
-function api888Match(m, query) {
-  let q = (query || '').toLowerCase().trim()
-  if (!q) return true
-  const seedanceWord = new RegExp(SEEDANCE_WORD.source).test(q)
-  q = q.replace(SEEDANCE_WORD, ' ')
-  const v = q.match(/(\d)\s*[.,]\s*(\d)/)
-  if (v) {
-    if (m.family !== `${v[1]}.${v[2]}`) return false
-    q = q.replace(v[0], ' ')
-  } else if (seedanceWord && !m.family) return false
-  const text = api888Text(m)
-  return q.split(/\s+/).filter(Boolean).every((t) => text.includes(t.replace(/[_-]+/g, '')))
-}
-const api888Filtered = computed(() => api888Models.value.filter((m) =>
-  api888InFamily(m, api888Family.value) && api888InRes(m, api888Res.value) && api888Match(m, api888Query.value)))
-const api888LiveCount = computed(() => api888Models.value.filter((m) => m.status === 'LIVE').length)
 watch(() => settings.provider, (p) => p === 'API888' && loadApi888Models(), { immediate: true })
-// Nguồn thứ tư: boyesir.com – model + giá lấy trực tiếp từ bảng giá của boyesir
-const boyesirModels = ref([])
+// Nguồn thứ tư: boyesir.com – model + giá lấy trực tiếp từ bảng giá của boyesir (composables/useBoyesirModels)
+const { models: boyesirModels, load: loadBoyesirList } = useBoyesirModels()
 const boyesirModel = computed(() => boyesirModels.value.find((m) => m.id === settings.boyesirModel))
-const boyesirFamily = ref('Seedance')
-const boyesirShown = computed(() => boyesirModels.value.filter((m) => m.family === boyesirFamily.value || m.id === settings.boyesirModel))
-async function loadBoyesirModels() {
-  if (boyesirModels.value.length) return
-  try {
-    boyesirModels.value = await api.get('/settings/boyesir/models', { silent: true, timeout: 40000 })
-    const cur = boyesirModels.value.find((m) => m.id === settings.boyesirModel)
-    if (cur) boyesirFamily.value = cur.family
-  } catch {
-    boyesirModels.value = []
-  }
-}
+const loadBoyesirModels = () => loadBoyesirList(settings.boyesirModel)
 watch(() => settings.provider, (p) => p === 'BOYESIR' && loadBoyesirModels(), { immediate: true })
-watch(() => settings.boyesirModel, (id) => {
-  const m = boyesirModels.value.find((x) => x.id === id)
-  if (m && m.family !== boyesirFamily.value) boyesirFamily.value = m.family
-})
-const providerRaw = computed(() => settings.provider === 'BOTSD' || settings.provider === 'API888' || settings.provider === 'BOYESIR' || settings.provider === 'MUSE')
 
 // ---------- tính năng theo nguồn video (theo tài liệu từng API) ----------
 /** Có API key BytePlus: cần cho tạo ảnh AI (Seedream), AI viết prompt, phân tích chặn – dù chọn nguồn video nào. */
@@ -1087,6 +1014,13 @@ function downloadZip(what) {
   a.click()
   ElMessage.success('Đang nén và tải về – file lớn có thể mất một lúc, xem thanh tải của trình duyệt')
 }
+
+/** Dữ liệu dùng chung cho các thẻ Cấu hình chạy (components/script/run-config). */
+provide('runConfig', reactive({
+  settings, project, settingsErrors, busy, saveSettings, appSettings, models, fitLabel, BOTSD_MODELS, omniModels, settingsModel,
+  api888Model, boyesirModel, imageModel, ratioOptions, durationRule, balance, draftFit, draftSpec, specUnsaved, codesHint, maxSeconds,
+  veoOverflowNote, AUTO, autoRefFolder, autoVideoFolder, subFolders, folderName, projectRefDir
+}))
 </script>
 
 <template>
@@ -1285,260 +1219,7 @@ function downloadZip(what) {
                 <VeoProjectSummary :project="project" />
                 <span class="hint ml-3"><template v-if="project.engine === 'VEO'"></template><template v-else-if="project.provider === 'BOTSD'"><b class="text-emerald-600 dark:text-emerald-400">BOTSD</b> · {{ botsdModelName(project.botsdModel) }} · {{ project.botsdResolution }} · </template><template v-else-if="project.provider === 'API888'"><b class="text-amber-600 dark:text-amber-400">888API</b> · {{ project.api888Model }} · </template><template v-else-if="project.provider === 'MUSE'"><b class="text-fuchsia-600 dark:text-fuchsia-400">Muse</b> · muse.ai (Chrome) · </template><template v-else-if="project.provider === 'BOYESIR'"><b class="text-sky-600 dark:text-sky-400">boyesir</b> · {{ project.boyesirModel }}<template v-if="project.boyesirResolution"> · {{ project.boyesirResolution }}</template> · </template><template v-else>BytePlus · {{ settingsModel?.name || project.model }} · {{ project.resolution }} · </template>{{ project.ratio }} · song song {{ project.maxParallel }} · thử lại {{ project.maxAttempts }} lần</span>
               </template>
-              <VeoRunConfig :settings="settings" />
-              <!-- Veo + dự phòng: phần Seedance dự phòng thu gọn -->
-              <button v-if="settings.engine === 'VEO' && settings.veoFallback" type="button"
-                class="mb-4 flex w-full items-center justify-between rounded-xl bg-slate-50 px-4 py-3 text-left text-sm ring-1 ring-inset ring-slate-200 hover:bg-slate-100 dark:bg-zinc-900/50 dark:ring-zinc-700"
-                @click="fallbackOpen = !fallbackOpen">
-                <span>
-                  <b>Seedance dự phòng</b> (chạy các clip Veo không làm được):
-                  {{ PROVIDER_LABEL[settings.provider] }} ·
-                  {{ settings.provider === 'BOTSD' ? botsdModelName(settings.botsdModel) : settings.provider === 'API888' ? settings.api888Model : settings.provider === 'BOYESIR' ? settings.boyesirModel : settings.provider === 'MUSE' ? 'muse.ai' : settingsModel?.name || settings.model }}
-                </span>
-                <span class="text-xs text-slate-500">{{ fallbackOpen ? 'Thu gọn ▴' : 'Sửa ▾' }}</span>
-              </button>
-              <div v-if="showSeedance" :class="settings.engine === 'VEO' ? 'mb-4 rounded-xl p-4 ring-1 ring-inset ring-slate-200 dark:ring-zinc-700' : ''">
-              <div class="mb-4 grid gap-4 sm:grid-cols-3 lg:grid-cols-6">
-                <div class="sm:col-span-2">
-                  <label class="field-label">Loại tài khoản Seedance</label>
-                  <el-radio-group v-model="settings.provider">
-                    <el-radio-button value="BYTEPLUS">BytePlus</el-radio-button>
-                    <el-radio-button value="BOTSD">BOTSD</el-radio-button>
-                    <el-radio-button value="API888">888API</el-radio-button>
-                    <el-radio-button value="BOYESIR">boyesir</el-radio-button>
-                    <el-radio-button value="MUSE">Muse</el-radio-button>
-                  </el-radio-group>
-                </div>
-                <template v-if="settings.provider === 'BOYESIR'">
-                  <div>
-                    <label class="field-label">Dòng model</label>
-                    <el-select v-model="boyesirFamily" class="w-full">
-                      <el-option v-for="f in [...new Set(boyesirModels.map((m) => m.family))]" :key="f" :label="f" :value="f" />
-                    </el-select>
-                  </div>
-                  <div class="sm:col-span-2">
-                    <label class="field-label">Model boyesir</label>
-                    <el-select v-model="settings.boyesirModel" class="w-full" filterable allow-create default-first-option
-                      placeholder="Chọn hoặc gõ mã model">
-                      <el-option v-for="m in boyesirShown" :key="m.id" :label="m.id" :value="m.id">
-                        <span class="font-mono text-xs">{{ m.id }}</span>
-                        <span class="hint ml-2">{{ m.min }}–{{ m.max }}s · {{ m.price }}</span>
-                        <span class="ml-2 text-xs font-medium text-emerald-600">{{ fitLabel('BOYESIR', m.id) }}</span>
-                      </el-option>
-                    </el-select>
-                  </div>
-                  <div>
-                    <label class="field-label">Độ phân giải</label>
-                    <el-select v-model="settings.boyesirResolution" class="w-full" placeholder="theo model" clearable
-                      :disabled="!boyesirModel?.resolutions?.length">
-                      <el-option v-for="r in boyesirModel?.resolutions || []" :key="r" :label="r" :value="r" />
-                    </el-select>
-                  </div>
-                </template>
-                <template v-if="settings.provider === 'API888'">
-                  <div>
-                    <label class="field-label">Độ phân giải</label>
-                    <div class="pt-1.5 text-sm">{{ api888Model?.resolution || '720p' }} <span class="hint">(cố định theo model)</span></div>
-                  </div>
-                  <div class="sm:col-span-3">
-                    <div class="flex flex-wrap items-center gap-2 mb-1">
-                      <label class="field-label !mb-0">Model 888API</label>
-                      <el-radio-group v-model="api888Family" size="small">
-                        <el-radio-button value="">Tất cả</el-radio-button>
-                        <el-radio-button v-for="f in api888FamilyButtons" :key="f.value" :value="f.value">{{ f.label }}</el-radio-button>
-                      </el-radio-group>
-                      <el-radio-group v-if="api888ResButtons.length > 1" v-model="api888Res" size="small">
-                        <el-radio-button value="">Mọi độ phân giải</el-radio-button>
-                        <el-radio-button v-for="r in api888ResButtons" :key="r" :value="r">{{ r.toUpperCase().replace('P', 'p') }}</el-radio-button>
-                      </el-radio-group>
-                      <el-button size="small" text :loading="api888Loading" @click="loadApi888Models(true)">Làm mới danh sách</el-button>
-                      <span class="hint">{{ api888LiveCount ? api888LiveCount + ' model đang bán (bảng giá 888API)' : 'chưa lấy được bảng giá – đang dùng danh sách có sẵn' }}</span>
-                    </div>
-                    <el-select v-model="settings.api888Model" class="w-full" filterable allow-create default-first-option
-                      :filter-method="(q) => (api888Query = q)" @visible-change="(v) => v || (api888Query = '')"
-                      placeholder="Chọn hoặc gõ để tìm: 2.5, seedance 2.5 720p, mix, flash…">
-                      <el-option v-for="m in api888Filtered" :key="m.id" :label="m.id" :value="m.id">
-                        <span :class="m.status === 'OFF' ? 'line-through opacity-60' : ''">{{ m.id }}</span>
-                        <span class="hint ml-2">{{ m.durations ? m.durations.join('/') : m.min + '–' + m.max }}s · {{ m.resolution }} · ≤{{ m.maxImages }} ảnh · {{ m.note }}</span>
-                        <span class="ml-2 text-xs font-medium text-emerald-600">{{ fitLabel('API888', m.id) }}</span>
-                      </el-option>
-                    </el-select>
-                  </div>
-                </template>
-                <template v-if="settings.provider === 'BOTSD'">
-                  <div class="sm:col-span-2">
-                    <label class="field-label">Model BOTSD</label>
-                    <el-select v-model="settings.botsdModel" class="w-full">
-                      <el-option v-for="m in BOTSD_MODELS" :key="m.id" :label="m.name" :value="m.id">
-                        <span>{{ m.name }}</span><span class="hint ml-2">{{ m.hint }}</span>
-                        <span class="ml-2 text-xs font-medium text-emerald-600">{{ fitLabel('BOTSD', m.id) }}</span>
-                      </el-option>
-                    </el-select>
-                  </div>
-                  <div>
-                    <label class="field-label">Độ phân giải BOTSD</label>
-                    <el-select v-model="settings.botsdResolution" class="w-full">
-                      <el-option v-for="r in ['original', '1080p', '4k']" :key="r" :label="r" :value="r" />
-                    </el-select>
-                  </div>
-                  <div>
-                    <label class="field-label">Chế độ người thật</label>
-                    <el-select v-model="settings.botsdRealPerson" class="w-full" :disabled="settings.botsdModel === 'muse'">
-                      <el-option value="OFF" label="Tắt" />
-                      <el-option value="BASIC" label="Cơ bản" />
-                      <el-option value="DEEP" label="Chuyên sâu" />
-                    </el-select>
-                  </div>
-                </template>
-              </div>
-              <p v-if="settings.provider === 'API888'" class="hint mb-4">
-                888API: dùng ảnh trong thư viện của chính dự án này (đúng thứ tự Ảnh 1, 2…), không cần đẩy Virtual Portrait. 888API chỉ nhận link
-                ảnh nên app tự tải ảnh lên chỗ để tạm (Cài đặt › 888API) dưới thư mục của dự án, mỗi ảnh một lần.
-                <template v-if="api888Model">Model này: {{ api888Model.durations ? api888Model.durations.join(' / ') : api888Model.min + '–' + api888Model.max }}s
-                  (clip dài hơn bị cắt về mức tối đa), tỉ lệ {{ api888Model.ratios.join(', ') }}, tối đa {{ api888Model.maxImages }} ảnh.</template>
-                888API không có lệnh huỷ – dừng clip chỉ ngừng theo dõi. Không dùng “Tạo âm thanh” và model BytePlus bên dưới.
-              </p>
-              <p v-if="settings.provider === 'BOYESIR'" class="hint mb-4">
-                boyesir: dùng ảnh trong thư viện của chính dự án này (đúng thứ tự Ảnh 1, 2…, tối đa 9), không cần Virtual Portrait. App tự tải ảnh lên
-                kho tạm của boyesir (giữ 12 giờ, ¥0.01 / ảnh, mỗi ảnh một lần). Có “Tạo âm thanh” (model không có âm thanh thì bỏ qua).
-                Task lỗi / quá giờ được boyesir hoàn tiền; boyesir không có lệnh huỷ – dừng clip chỉ ngừng theo dõi. Nhập key ở Cài đặt › boyesir.
-              </p>
-              <p v-if="settings.provider === 'BYTEPLUS'" class="hint mb-4">
-                BytePlus: ảnh nhân vật được đẩy lên Virtual Portrait vào <b>asset group riêng của dự án này</b> (app tự tạo) rồi gửi <code>asset://</code>
-                để không bị chặn mặt người; chỉ dùng asset của dự án này. Có “Tạo âm thanh” và tỉ lệ <code>adaptive</code>; dừng clip là huỷ hẳn task.
-              </p>
-              <p class="mb-4 text-xs text-slate-600 dark:text-zinc-300">
-                {{ durationRule }}<template v-if="balance"> · <b class="text-emerald-600 dark:text-emerald-400">{{ balance }}</b></template>
-              </p>
-              <div v-if="draftFit.total" class="mb-4 rounded-lg px-3 py-2 text-xs ring-1 ring-inset"
-                :class="draftFit.ok === draftFit.total ? 'bg-emerald-50 text-emerald-700 ring-emerald-200 dark:bg-emerald-500/10 dark:text-emerald-300 dark:ring-emerald-500/30' : 'bg-amber-50 text-amber-800 ring-amber-200 dark:bg-amber-500/10 dark:text-amber-300 dark:ring-amber-500/30'">
-                <b>Theo {{ draftSpec.label }}</b><template v-if="specUnsaved"> (đang xem thử – bấm <b>Lưu cấu hình</b> để áp dụng)</template>:
-                vừa {{ draftFit.ok }}/{{ draftFit.total }} clip chưa xong<template v-if="draftFit.ok === draftFit.total"> ✓</template>
-                <span v-if="draftFit.cut.length" class="ml-2" :title="codesHint(draftFit.cut)">· {{ draftFit.cut.length }} clip dài hơn {{ maxSeconds(draftSpec) }}s sẽ bị cắt về {{ maxSeconds(draftSpec) }}s</span>
-                <span v-if="draftFit.images.length" class="ml-2" :title="codesHint(draftFit.images)">· {{ draftFit.images.length }} clip quá {{ draftSpec.maxImages }} ảnh<template v-if="draftSpec.veo">{{ veoOverflowNote }}</template></span>
-                <span v-if="draftFit.prompt.length" class="ml-2" :title="codesHint(draftFit.prompt)">· {{ draftFit.prompt.length }} prompt quá {{ draftSpec.promptMax.toLocaleString() }} ký tự</span>
-              </div>
-              <p v-if="settings.provider === 'BOTSD'" class="hint mb-4">
-                BOTSD: ảnh tham chiếu gửi thẳng từ máy (không cần Virtual Portrait), tính bằng Point BOTSD (đăng nhập ở Cài đặt › BOTSD).
-                Thời lượng clip làm tròn lên 5 / 10 / 15 / 30s. BOTSD không có lệnh huỷ – dừng clip chỉ ngừng theo dõi, Point đã trừ.
-                Không dùng “Tạo âm thanh” và model / độ phân giải BytePlus bên dưới.
-              </p>
-              <div v-if="!providerRaw" class="grid gap-4 sm:grid-cols-3 lg:grid-cols-6">
-                <div class="sm:col-span-2">
-                  <label class="field-label">Model</label>
-                  <el-select v-model="settings.model" class="w-full">
-                    <el-option v-for="m in omniModels" :key="m.id" :label="m.name" :value="m.id">
-                      <span>{{ m.name }}</span><span class="ml-2 text-xs font-medium text-emerald-600">{{ fitLabel('BYTEPLUS', m.id) }}</span>
-                    </el-option>
-                  </el-select>
-                </div>
-                <div>
-                  <label class="field-label">Độ phân giải</label>
-                  <el-select v-model="settings.resolution" class="w-full">
-                    <el-option v-for="r in settingsModel?.resolutions || []" :key="r" :label="r" :value="r" />
-                  </el-select>
-                </div>
-                <div class="flex items-end pb-1.5 sm:col-span-3">
-                  <el-checkbox v-if="settings.provider === 'BYTEPLUS' || settings.provider === 'BOYESIR'" v-model="settings.generateAudio">Tạo âm thanh (thoại trong prompt)</el-checkbox>
-                </div>
-              </div>
-              <!-- Ảnh tham chiếu của dự án Seedance: Seedream (API key BytePlus) -->
-              <div v-if="settings.engine !== 'VEO'" class="mt-4 grid gap-4 sm:grid-cols-3 lg:grid-cols-6">
-                <div class="sm:col-span-2">
-                  <label class="field-label">Tạo ảnh tham chiếu – Seedream (BytePlus) hoặc 888API (GPT Image / Gemini)</label>
-                  <el-select v-model="settings.imageModel" class="w-full">
-                    <el-option-group label="BytePlus (API key BytePlus)">
-                      <el-option v-for="m in models.scriptImage.filter((x) => !x.id.startsWith('888:'))" :key="m.id" :label="m.name" :value="m.id" />
-                    </el-option-group>
-                    <el-option-group label="888API (API key 888API – ChatGPT / Gemini / Seedream 5.5)">
-                      <el-option v-for="m in models.scriptImage.filter((x) => x.id.startsWith('888:'))" :key="m.id" :label="m.name" :value="m.id" />
-                    </el-option-group>
-                  </el-select>
-                </div>
-                <div>
-                  <label class="field-label">Kích thước ảnh</label>
-                  <el-select v-model="settings.imageSize" class="w-full">
-                    <el-option v-for="x in imageModel?.sizes || []" :key="x" :label="x" :value="x" />
-                  </el-select>
-                </div>
-              </div>
-              </div>
-              <!-- Chung cho Veo và Seedance -->
-              <div class="mb-2 mt-5 border-t border-slate-100 pt-4 text-xs font-semibold uppercase tracking-wide text-slate-500 dark:border-zinc-800">Chung cho Veo và Seedance</div>
-              <div class="grid gap-4 sm:grid-cols-3 lg:grid-cols-6">
-                <div>
-                  <label class="field-label">Tỉ lệ</label>
-                  <el-select v-model="settings.ratio" class="w-full">
-                    <el-option v-for="r in ratioOptions" :key="r" :label="r" :value="r" />
-                  </el-select>
-                </div>
-                <div>
-                  <label class="field-label">Chạy song song</label>
-                  <el-input-number v-model="settings.maxParallel" :min="1" :max="999" class="!w-full" />
-                  <p class="mt-1 text-xs text-gray-500">Số video và số ảnh tham chiếu tạo cùng lúc (ảnh Google Flow còn bị giới hạn theo tài khoản)</p>
-                  <p v-if="settingsErrors.maxParallel" class="mt-1 text-xs text-rose-600">{{ settingsErrors.maxParallel }}</p>
-                </div>
-                <div>
-                  <label class="field-label">Số lần thử</label>
-                  <el-input-number v-model="settings.maxAttempts" :min="1" :max="10" class="!w-full" />
-                </div>
-              </div>
-              <div class="mt-4 grid gap-4 sm:grid-cols-3 lg:grid-cols-6">
-                <div class="sm:col-span-2">
-                  <label class="field-label">Viết prompt ảnh bằng AI – BytePlus</label>
-                  <el-select v-model="settings.promptModel" class="w-full">
-                    <el-option v-for="m in models.text" :key="m.id" :label="m.name" :value="m.id" />
-                  </el-select>
-                  <p class="hint mt-1">Chỉ viết lại chữ prompt (nút “Viết prompt ảnh bằng AI”), không tạo ảnh.</p>
-                </div>
-                <!-- Dự án theo thư mục: lấy ảnh tham chiếu / lưu video ở thư mục nào trong dự án -->
-                <template v-if="project.rootDir">
-                  <div class="sm:col-span-2">
-                    <label class="field-label">Thư mục ảnh tham chiếu</label>
-                    <el-select v-model="settings.refFolder" class="w-full">
-                      <el-option :value="AUTO" :label="'Tự nhận' + (autoRefFolder ? ' (' + autoRefFolder + ')' : '')" />
-                      <el-option v-for="f in subFolders" :key="f" :label="f" :value="f" />
-                    </el-select>
-                    <p class="hint mt-1" :title="project.refDirPath">Đang dùng: <code>&lt;dự án&gt;\{{ folderName(project.refDirPath) }}</code></p>
-                  </div>
-                  <div class="sm:col-span-2">
-                    <label class="field-label">Thư mục lưu video</label>
-                    <el-select v-model="settings.videoFolder" class="w-full">
-                      <el-option :value="AUTO" :label="'Tự nhận' + (autoVideoFolder ? ' (' + autoVideoFolder + ')' : '')" />
-                      <el-option v-for="f in subFolders" :key="f" :label="f" :value="f" />
-                    </el-select>
-                    <p class="hint mt-1" :title="project.videoDirPath">Đang dùng: <code>&lt;dự án&gt;\{{ folderName(project.videoDirPath) }}</code> · tự nhận ưu tiên <b>phim</b>, rồi <b>Videos</b></p>
-                  </div>
-                </template>
-              </div>
-              <div class="mt-4 grid gap-4 sm:grid-cols-3 lg:grid-cols-6">
-                <div class="sm:col-span-2">
-                  <label class="field-label">Lưu ảnh đã duyệt</label>
-                  <el-select v-model="settings.refSaveMode" class="w-full">
-                    <el-option value="PROJECT" :label="project.rootDir ? 'Thư mục ảnh tham chiếu của dự án' : 'Tự tạo – cùng thư mục lưu với video'" />
-                    <el-option value="FOLDER" label="Tự tạo + chép vào thư mục riêng của tôi" />
-                  </el-select>
-                  <p v-if="project.rootDir" class="hint mt-1" :title="project.refDirPath">Ảnh duyệt lưu vào thư mục ảnh tham chiếu của dự án: <code>&lt;dự án&gt;\{{ folderName(project.refDirPath) }}</code></p>
-                  <p v-else class="hint mt-1 break-all">Ảnh duyệt lưu ở <code>{{ projectRefDir }}</code> (đổi “Thư mục lưu” ở trang Cài đặt – video cũng lưu ở đó).</p>
-                </div>
-                <div v-if="settings.refSaveMode === 'FOLDER'" class="sm:col-span-3 lg:col-span-4">
-                  <label class="field-label">Thư mục riêng (tự tạo NHAN VAT / BOI CANH / DAO CU bên trong)</label>
-                  <el-input v-model="settings.refSaveDir" placeholder="vd D:\Anh REF\S11_11" clearable />
-                  <p v-if="settingsErrors.refSaveDir" class="mt-1 text-xs text-rose-600">{{ settingsErrors.refSaveDir }}</p>
-                </div>
-              </div>
-              <div class="mt-4 flex flex-wrap items-center gap-4">
-                <el-checkbox v-model="settings.autoApproveImages">Tự duyệt ảnh AI (bỏ qua bước chờ duyệt)</el-checkbox>
-                <el-button type="primary" plain :loading="busy === 'settings'" @click="saveSettings">Lưu cấu hình</el-button>
-                <span class="hint">
-                  Mỗi clip dùng thời lượng ghi trong kịch bản (cột DÀI).
-                  <template v-if="settings.engine === 'VEO'">Veo: “Chạy song song” là số clip của dự án gửi cùng lúc; số clip mỗi tài khoản Google đặt ở trang Veo.</template>
-                  <template v-else-if="settings.provider === 'BOTSD'">BOTSD giới hạn số task chạy cùng lúc theo tài khoản (vượt thì app tự chờ 30s); app gửi lần lượt từng task.</template>
-                  <template v-else-if="settings.provider === 'API888'">888API: nên để song song 3; gặp 429 app chờ đúng thời gian máy chủ yêu cầu.</template>
-                  <template v-else-if="settings.provider === 'BOYESIR'">boyesir: gặp 429 (gửi quá nhanh) app tự chờ rồi gửi lại; hết số dư thì dự án tạm dừng.</template>
-                  <template v-else>Song song nhiều quá dễ bị BytePlus trả 429 – app sẽ tự chờ rồi gửi lại.</template>
-                </span>
-              </div>
+              <RunConfigPanel />
             </el-collapse-item>
           </el-collapse>
         </section>

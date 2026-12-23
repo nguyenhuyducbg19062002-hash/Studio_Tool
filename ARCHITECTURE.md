@@ -138,6 +138,10 @@ Thứ tự đợt: nhân vật, đạo cụ → ảnh 3D không gian `LOC-X.spac
 | `frontend/src/router.js` | Định tuyến các trang |
 | `frontend/src/views/ScriptView.vue` | Màn kịch bản hàng loạt |
 | `frontend/src/views/VeoView.vue` | Tài khoản / captcha Google Flow |
+| `frontend/src/components/script/run-config/` | Cấu hình chạy chia thẻ: `RunConfigPanel` (1 Nền tảng video · 2 Seedance · 3 Ảnh tham chiếu · 4 Thư mục & lưu · 5 Chung), `SeedanceTab`, `FitSummary`, `RefImageTab`, `FoldersTab`, `CommonTab`; dữ liệu qua `provide('runConfig')` của ScriptView |
+| `frontend/src/components/script/run-config/providers/` | Mỗi loại tài khoản Seedance một file: BytePlus / 888API / BOTSD / boyesir / Muse |
+| `frontend/src/composables/useApi888Models.js` | Model video 888API + lọc dòng / độ phân giải / tìm chữ (dùng chung) |
+| `frontend/src/composables/useBoyesirModels.js` | Model + giá boyesir (dùng chung) |
 | `frontend/src/components/veo/VeoRunConfig.vue` | Cấu hình chạy Veo của dự án |
 | `frontend/src/components/RefFolderImport.vue` | Nhập ảnh tham chiếu từ thư mục |
 | `frontend/src/composables/useVeo.js` | Trạng thái Veo dùng chung |
