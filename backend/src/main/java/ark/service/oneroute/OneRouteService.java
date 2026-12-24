@@ -348,6 +348,12 @@ public class OneRouteService {
                     Thread.sleep(wait * 1000L);
                     continue;
                 }
+                // 5xx (vd 524 Cloudflare: 1Route trả lời chậm quá 100s) – có thể 1Route đã nhận; gửi lại cùng Idempotency-Key là an toàn
+                if (e.status() >= 500 && attempt < 6) {
+                    say.accept(what + " – 1Route lỗi máy chủ (" + e.status() + "), gửi lại sau " + 10 * attempt + "s (cùng khoá, không tính tiền 2 lần)…");
+                    Thread.sleep(10_000L * attempt);
+                    continue;
+                }
                 throw e;
             } catch (IOException e) { // mất kết nối: gửi lại cùng Idempotency-Key là an toàn
                 if (attempt >= 4) throw e;
@@ -379,7 +385,19 @@ public class OneRouteService {
             switch (phase) {
                 case "completed" -> {
                     say.accept("1Route đã tạo xong – đang tải ảnh về…");
-                    saveFirstImage(c, c.imageJobResult(jobId), target);
+                    Map<String, Object> result = null;
+                    for (int i = 1; result == null; i++) {
+                        try {
+                            result = c.imageJobResult(jobId);
+                        } catch (OneRouteException e) {
+                            if (e.status() < 500 && e.status() != 429 || i >= 5) throw e;
+                            Thread.sleep(10_000L * i);
+                        } catch (IOException e) {
+                            if (i >= 5) throw e;
+                            Thread.sleep(10_000L * i);
+                        }
+                    }
+                    saveFirstImage(c, result, target);
                     return;
                 }
                 case "failed" -> throw new OneRouteException(422, Json.str(st, "error", "code"),

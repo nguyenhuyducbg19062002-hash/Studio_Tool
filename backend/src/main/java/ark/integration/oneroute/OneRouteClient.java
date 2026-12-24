@@ -142,6 +142,7 @@ public final class OneRouteClient {
         String hint = switch (status) {
             case 401 -> " (key 1Route sai hoặc đã bị xoá)";
             case 403 -> " (hết số dư / hạn mức key, hoặc key không thuộc nhóm này)";
+            case 520, 521, 522, 523, 524 -> " (Cloudflare của 1Route: máy chủ 1Route quá tải / trả lời chậm quá 100 giây)";
             default -> "";
         };
         Integer ra = null;

@@ -877,6 +877,11 @@ public class ScriptImageRunner {
                         + "hết lần thử thì nạp thêm hoặc giảm Luồng tạo ảnh");
                 return;
             }
+            if (oe.status() >= 500) { // 5xx / 524 Cloudflare: 1Route quá tải tạm thời → thử lại
+                if (project != null) cooldown.merge(project.getId(), Instant.now().plusSeconds(60), (a, b) -> a.isAfter(b) ? a : b);
+                retryOrFail(refId, max, "1Route quá tải (" + oe.getMessage() + ") – nghỉ 60s rồi thử lại; hay bị thì giảm Luồng tạo ảnh");
+                return;
+            }
             if (oe.status() == 422 && !oe.moderation()) {
                 // job chạy xong nhưng lỗi phía 1Route (Upstream image request failed / GPT trả chữ thay vì ảnh) – không tính tiền → thử lại
                 retryOrFail(refId, max, oe.getMessage());
