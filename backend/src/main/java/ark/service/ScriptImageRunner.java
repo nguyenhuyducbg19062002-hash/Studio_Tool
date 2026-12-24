@@ -889,7 +889,8 @@ public class ScriptImageRunner {
             }
             fail(refId, "1Route: " + oe.getMessage() + (oe.status() == 401 || oe.status() == 403
                     ? " – kiểm tra key ảnh 1Route ở Tài khoản Seedance › 1Route"
-                    : oe.moderation() ? " → sửa prompt rồi tạo lại" : ""));
+                    : oe.moderation() ? " → OpenAI từ chối prompt này (invalid_prompt): sửa / rút gọn prompt rồi tạo lại,"
+                            + " hoặc đổi nguồn ảnh sang BytePlus / 888API" : ""));
             return;
         }
         if (e instanceof ark.integration.api888.Api888Exception ae) {

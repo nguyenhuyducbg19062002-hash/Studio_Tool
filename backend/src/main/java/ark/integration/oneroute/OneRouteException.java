@@ -41,7 +41,8 @@ public class OneRouteException extends IOException {
     /** Bị chặn vì nội dung (không gửi lại y nguyên). */
     public boolean moderation() {
         String m = (getMessage() + " " + code).toLowerCase(Locale.ROOT);
-        return m.contains("moderation") || m.contains("content_policy") || m.contains("contentmoderation");
+        // invalid_prompt (24/12/2026): OpenAI từ chối prompt "The request could not be processed…" – gửi lại y nguyên vẫn bị từ chối
+        return m.contains("moderation") || m.contains("content_policy") || m.contains("contentmoderation") || m.contains("invalid_prompt");
     }
 
     @Override
