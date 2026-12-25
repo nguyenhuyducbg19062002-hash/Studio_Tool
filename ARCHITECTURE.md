@@ -162,6 +162,9 @@ Thứ tự đợt: nhân vật, đạo cụ → ảnh 3D không gian `LOC-X.spac
 | `frontend/src/api.js` | Cổng gọi backend |
 | `frontend/src/router.js` | Định tuyến các trang |
 | `frontend/src/views/ScriptView.vue` | Màn kịch bản hàng loạt |
+| `frontend/src/components/script/tabs/ClipsTab.vue` | Tab Clip của màn kịch bản: bảng clip, Chi tiết clip (prompt, ảnh tham chiếu, lỗi, phân tích chặn); dữ liệu qua `provide('scriptView')` của ScriptView |
+| `frontend/src/components/script/tabs/RefsTab.vue` | Tab Ảnh tham chiếu: tổng quan mã, lưới ảnh, duyệt / tạo lại / tải lên |
+| `frontend/src/composables/usePolling.js` | Hỏi server định kỳ chỉ khi trang đang mở và cửa sổ đang hiện |
 | `frontend/src/components/script/ClipRefEditor.vue` | Ô Chi tiết clip: thêm / bỏ / đổi thứ tự ảnh tham chiếu, gợi ý mã prompt nhắc tới; `composables/referenceOrder.js` viết lại dòng REFERENCE ORDER |
 | `frontend/src/views/VeoView.vue` | Tài khoản / captcha Google Flow |
 | `frontend/src/components/script/run-config/` | Cấu hình chạy chia thẻ: `RunConfigPanel` (1 Nền tảng video · 2 Seedance · 3 Ảnh tham chiếu · 4 Thư mục & lưu · 5 Chung), `SeedanceTab`, `FitSummary`, `RefImageTab`, `FoldersTab`, `CommonTab`; dữ liệu qua `provide('runConfig')` của ScriptView |

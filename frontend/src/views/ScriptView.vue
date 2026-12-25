@@ -20,6 +20,8 @@ import RefFolderImport from '../components/RefFolderImport.vue'
 import ClipRefEditor from '../components/script/ClipRefEditor.vue'
 import { syncReferenceOrder } from '../composables/referenceOrder'
 import ProjectFolderDialog from '../components/ProjectFolderDialog.vue'
+import ClipsTab from '../components/script/tabs/ClipsTab.vue'
+import RefsTab from '../components/script/tabs/RefsTab.vue'
 
 /**
  * Kịch bản Seedance chạy hàng loạt (luồng như Flow Batch Studio):
@@ -1098,6 +1100,23 @@ provide('runConfig', reactive({
   api888Model, boyesirModel, imageModel, ratioOptions, durationRule, balance, draftFit, draftSpec, specUnsaved, codesHint, maxSeconds,
   veoOverflowNote, AUTO, autoRefFolder, autoVideoFolder, subFolders, folderName, projectRefDir
 }))
+
+/** Dữ liệu dùng chung cho các tab tách riêng (components/script/tabs). */
+// object thường (không reactive): giữ nguyên ref / computed / useAsync để template của tab con dùng y như cũ
+provide('scriptView', {
+  CLIP_STATUS, IMAGE_STATUS, KIND, NEED_IMG_KEY, NEED_KEY, PROVIDER_LABEL, REF_STATE, VEO_SPECS,
+  aiProgress, aiTargets, aiWriteAll, analyzeBlock, api888HostNote, appSettings, approveAll, approveRef,
+  autoMatch, busy, canMakeImages, cancelClip, clearFace, clearSelection, clipTable, clips,
+  codesHint, currentVia, downloadZip, draftFit, draftSpec, drafts, expanded, failedRefs,
+  filter, flashRef, folderImport, folderImportFiles, generateRefs, hasBytePlusKey, imageMaker, isBlockError,
+  isBytePlus, isVeoProject, jumpToRef, matchVpAssets, maxSeconds, onSelect, openPrompt, pickerFor,
+  projMaxImages, projPromptMax, project, promptWriterName, prov, pushCharactersToVp, query, redo,
+  redoDone, refFilter, refGroups, refState, refSummary, refs, rejectRef, rowSummary,
+  rowWarnings, runClip, runPicked, runScenes, runSelectedClips, saveClip, sceneSel, scenes,
+  search, selectedClips, sentSeconds, setDraftRefs, setRef, settings, showVp, sortedRefs,
+  specUnsaved, stopRefs, submitRedo, syncOutfits, taskSource, tick, tiles, toggle,
+  uploadFace, uploadRef, useExcelPrompt, useFixedPrompt, variantsOf, veoOverflowNote, vpPending
+})
 </script>
 
 <template>
@@ -1305,256 +1324,7 @@ provide('runConfig', reactive({
         <el-tabs v-model="tab" class="card px-5 pb-5 pt-2">
           <!-- ===== CLIP ===== -->
           <el-tab-pane name="clips" :label="`Clip (${project.counts.TOTAL})`">
-            <div class="mb-4 grid gap-3 rounded-xl bg-slate-50 p-4 lg:grid-cols-[220px_1fr_auto] dark:bg-zinc-900/50">
-              <el-input v-model="redo.codes" placeholder="Làm lại: 005, 012-015, 019A" clearable />
-              <el-input v-model="redo.note" placeholder="Ghi chú sửa (tuỳ chọn, tiếng Anh) – được ghép vào cuối prompt, vd: keep CHAR_YVO's backpack on her left shoulder" clearable />
-              <el-button type="primary" :disabled="!redo.codes.trim()" :loading="busy === 'redo'" @click="submitRedo">
-                <el-icon><RefreshRight /></el-icon>&nbsp;Làm lại các clip này
-              </el-button>
-            </div>
-
-            <div class="mb-4 flex flex-wrap items-center gap-3 rounded-xl bg-indigo-50/70 p-3 ring-1 ring-inset ring-indigo-100 dark:bg-indigo-500/10 dark:ring-indigo-500/20">
-              <span class="text-sm font-medium text-indigo-700 dark:text-indigo-300">Chạy riêng:</span>
-              <el-select v-model="sceneSel" multiple collapse-tags collapse-tags-tooltip filterable clearable placeholder="Chọn cảnh…" class="!w-80">
-                <el-option v-for="sc in scenes.data.value" :key="sc.scene" :value="sc.scene" :label="sc.scene">
-                  <div class="flex items-center justify-between gap-4">
-                    <span class="truncate">{{ sc.scene }}</span>
-                    <span class="shrink-0 text-xs text-slate-400">{{ sc.done }}/{{ sc.total }} xong{{ sc.failed ? ` · ${sc.failed} lỗi` : '' }}</span>
-                  </div>
-                </el-option>
-              </el-select>
-              <el-button type="primary" :disabled="!sceneSel.length" :loading="busy === 'runPicked'" @click="runScenes">
-                <el-icon><VideoPlay /></el-icon>&nbsp;Chạy {{ sceneSel.length > 1 ? sceneSel.length + ' cảnh' : 'cảnh' }} đã chọn
-              </el-button>
-              <el-divider direction="vertical" />
-              <el-button type="primary" plain :disabled="!selectedClips.length" :loading="busy === 'runPicked'" @click="runSelectedClips">
-                <el-icon><VideoPlay /></el-icon>&nbsp;Chạy {{ selectedClips.length || '' }} clip đã tick
-              </el-button>
-              <el-button v-if="selectedClips.length" text @click="clearSelection">Bỏ chọn</el-button>
-              <el-checkbox v-model="redoDone" title="Mặc định bỏ qua clip đã có video">Tạo lại cả clip đã xong</el-checkbox>
-              <span class="hint w-full">Tick ô đầu dòng (chọn được qua nhiều trang) hoặc chọn cảnh rồi bấm chạy – chỉ những clip đó được gửi, các clip khác giữ nguyên. “Chạy tất cả clip” ở trên mới chạy cả kịch bản.</span>
-            </div>
-
-            <div v-if="draftFit.total" class="mb-3 rounded-lg px-3 py-2 text-xs ring-1 ring-inset"
-                :class="draftFit.ok === draftFit.total ? 'bg-emerald-50 text-emerald-700 ring-emerald-200 dark:bg-emerald-500/10 dark:text-emerald-300 dark:ring-emerald-500/30' : 'bg-amber-50 text-amber-800 ring-amber-200 dark:bg-amber-500/10 dark:text-amber-300 dark:ring-amber-500/30'">
-                <b>Theo {{ draftSpec.label }}</b><template v-if="specUnsaved"> (đang xem thử – bấm <b>Lưu cấu hình</b> để áp dụng)</template>:
-                vừa {{ draftFit.ok }}/{{ draftFit.total }} clip chưa xong<template v-if="draftFit.ok === draftFit.total"> ✓</template>
-                <span v-if="draftFit.cut.length" class="ml-2" :title="codesHint(draftFit.cut)">· {{ draftFit.cut.length }} clip dài hơn {{ maxSeconds(draftSpec) }}s sẽ bị cắt về {{ maxSeconds(draftSpec) }}s</span>
-                <span v-if="draftFit.images.length" class="ml-2" :title="codesHint(draftFit.images)">· {{ draftFit.images.length }} clip quá {{ draftSpec.maxImages }} ảnh<template v-if="draftSpec.veo">{{ veoOverflowNote }}</template></span>
-                <span v-if="draftFit.prompt.length" class="ml-2" :title="codesHint(draftFit.prompt)">· {{ draftFit.prompt.length }} prompt quá {{ draftSpec.promptMax.toLocaleString() }} ký tự</span>
-              </div>
-            <div class="mb-3 flex flex-wrap items-center gap-3">
-              <el-input v-model="query.q" placeholder="Tìm theo STT (2,3,4 · 10-15), mã, cảnh, mã ảnh, nội dung prompt…" clearable class="max-w-md" @keyup.enter="search" @clear="search">
-                <template #prefix><el-icon><Search /></el-icon></template>
-              </el-input>
-              <el-tag v-if="filter" closable @close="filter = ''">Lọc: {{ tiles.find((t) => t.key === filter)?.label }}</el-tag>
-            </div>
-
-            <AsyncState
-              :loading="clips.loading.value && !clips.data.value.items.length"
-              :error="clips.error.value"
-              :empty="!clips.data.value.items.length"
-              :empty-text="filter || query.q ? 'Không có clip nào khớp bộ lọc' : 'Dự án chưa có clip'"
-              empty-icon="Film"
-              @retry="clips.run()"
-            >
-              <el-table
-                ref="clipTable"
-                :data="clips.data.value.items"
-                row-key="id"
-                :expand-row-keys="expanded"
-                class="script-table"
-                @row-click="toggle"
-                @selection-change="onSelect"
-              >
-                <el-table-column type="selection" width="40" reserve-selection :selectable="(row) => row.status !== 'GENERATING'" />
-                <el-table-column type="expand" width="1">
-                  <template #default="{ row }">
-                    <div class="grid gap-5 px-4 py-3 xl:grid-cols-[1fr_380px]" @click.stop>
-                      <div class="space-y-3">
-                        <div>
-                          <label class="field-label">Seedance prompt (gửi nguyên văn)</label>
-                          <el-input v-if="drafts[row.id]" v-model="drafts[row.id].prompt" type="textarea" :autosize="{ minRows: 8, maxRows: 22 }" class="font-mono" />
-                          <div v-if="drafts[row.id] && projPromptMax" class="mt-1 text-right text-xs"
-                            :class="drafts[row.id].prompt.length > projPromptMax ? 'font-semibold text-rose-600' : 'text-slate-400'">
-                            {{ drafts[row.id].prompt.length.toLocaleString() }} / {{ projPromptMax.toLocaleString() }} ký tự ({{ draftSpec.label }})
-                          </div>
-                        </div>
-                        <ClipRefEditor v-if="drafts[row.id]" :model-value="drafts[row.id].refCodes" :references="refs.data.value"
-                          :prompt="drafts[row.id].prompt" :max-images="draftSpec?.maxImages || 0" :disabled="row.status === 'GENERATING'"
-                          @update:model-value="setDraftRefs(row, $event)" />
-                        <p v-if="row.refsEdited || row.promptEdited" class="-mt-1 text-xs text-slate-400">
-                          {{ [row.promptEdited && 'Prompt', row.refsEdited && 'Ảnh tham chiếu'].filter(Boolean).join(' và ') }} đã sửa tay – nhập lại Excel không ghi đè.
-                        </p>
-                        <div v-if="row.excelPrompt" class="flex flex-wrap items-center gap-2 rounded-lg bg-amber-50 p-2 text-xs text-amber-800 ring-1 ring-inset ring-amber-200 dark:bg-amber-500/10 dark:text-amber-200 dark:ring-amber-500/30">
-                          <span>Excel lần nhập gần nhất có prompt khác bản sửa tay.</span>
-                          <details class="w-full"><summary class="cursor-pointer select-none">Xem prompt trong Excel</summary>
-                            <pre class="mt-1 max-h-60 overflow-auto whitespace-pre-wrap font-mono">{{ row.excelPrompt }}</pre></details>
-                          <el-button size="small" :loading="busy === 'clip' + row.id" :disabled="row.status === 'GENERATING'" @click="useExcelPrompt(row)">Dùng prompt trong Excel</el-button>
-                        </div>
-                        <div class="flex flex-wrap items-center gap-3">
-                          <span class="text-sm text-slate-500">Thời lượng</span>
-                          <el-input-number v-if="drafts[row.id]" v-model="drafts[row.id].duration" :min="4" :max="30" size="small" />
-                          <el-button size="small" :loading="busy === 'clip' + row.id" :disabled="row.status === 'GENERATING'" @click="saveClip(row, false)">Lưu</el-button>
-                          <el-button size="small" type="primary" :loading="busy === 'clip' + row.id" :disabled="row.status === 'GENERATING'" @click="saveClip(row, true)">Lưu &amp; tạo lại</el-button>
-                        </div>
-                        <div v-if="row.errorTitle && row.status !== 'GENERATING'" class="space-y-1.5 rounded-xl bg-amber-50 p-3 text-sm ring-1 ring-inset ring-amber-200 dark:bg-amber-500/10 dark:ring-amber-500/30">
-                          <div class="font-semibold text-amber-800 dark:text-amber-200">⚠ {{ row.errorTitle }}</div>
-                          <div class="text-slate-700 dark:text-zinc-200"><b>Cách xử lý:</b> {{ row.errorHint }}</div>
-                          <details class="text-xs text-slate-500">
-                            <summary class="cursor-pointer select-none">Thông tin kỹ thuật (gửi khi cần hỗ trợ)</summary>
-                            <div class="mt-1 break-all font-mono">{{ row.errorCode }} · {{ row.error }}</div>
-                          </details>
-                        </div>
-                        <div v-if="row.blockAnalysis || row.analyzing || isBlockError(row)" class="space-y-2 rounded-xl bg-rose-50 p-3 text-sm ring-1 ring-inset ring-rose-200 dark:bg-rose-500/10 dark:ring-rose-500/30">
-                          <div class="flex flex-wrap items-center justify-between gap-2">
-                            <div class="font-semibold text-rose-700 dark:text-rose-300">
-                              Vì sao bị chặn{{ row.blockAnalysis?.category ? ': ' + row.blockAnalysis.category : '' }}
-                            </div>
-                            <div class="flex gap-2">
-                              <el-button v-if="row.blockAnalysis?.fixedPrompt" size="small" type="primary" plain @click="useFixedPrompt(row)">Dùng prompt đã sửa</el-button>
-                              <el-button v-if="hasBytePlusKey" size="small" :loading="row.analyzing || busy === 'analyze' + row.id" @click="analyzeBlock(row)">
-                                {{ row.analyzing ? 'AI đang phân tích…' : row.blockAnalysis ? 'Phân tích lại' : 'Phân tích vì sao bị chặn' }}
-                              </el-button>
-                            </div>
-                          </div>
-                          <p v-if="row.blockAnalysis?.summary" class="text-slate-700 dark:text-zinc-200">{{ row.blockAnalysis.summary }}</p>
-                          <ol v-if="row.blockAnalysis?.issues?.length" class="space-y-2">
-                            <li v-for="(it, i) in row.blockAnalysis.issues" :key="i" class="rounded-lg bg-white/70 p-2 dark:bg-zinc-900/60">
-                              <div class="text-xs text-slate-400">{{ i + 1 }}. Trong {{ it.where || 'prompt' }}</div>
-                              <mark class="rounded bg-rose-200/70 px-1 font-mono text-xs text-rose-900 dark:bg-rose-500/30 dark:text-rose-100">{{ it.quote }}</mark>
-                              <div v-if="it.vi" class="mt-1 text-xs italic text-slate-500 dark:text-zinc-400">“{{ it.vi }}”</div>
-                              <div v-if="it.reason" class="mt-1 text-xs text-slate-700 dark:text-zinc-200"><b>Lý do:</b> {{ it.reason }}</div>
-                              <div v-if="it.fix" class="mt-1 text-xs text-emerald-700 dark:text-emerald-300"><b>Sửa thành:</b> {{ it.fix }}</div>
-                            </li>
-                          </ol>
-                          <p v-if="!row.blockAnalysis && !row.analyzing" class="hint">
-                            <template v-if="hasBytePlusKey">{{ taskSource(row.taskId) && taskSource(row.taskId) !== 'BytePlus' ? taskSource(row.taskId) : 'BytePlus' }} không nói đoạn nào bị chặn – bấm nút để AI (BytePlus) đọc prompt + lời thoại và chỉ ra bằng tiếng Việt.</template>
-                            <template v-else>Thông báo của máy chủ ở cột Tiến độ / lỗi. Muốn AI phân tích vì sao bị chặn cần API key BytePlus.</template>
-                          </p>
-                        </div>
-                        <ul v-if="rowWarnings(row).length" class="space-y-1 rounded-lg bg-indigo-50 p-3 text-xs text-indigo-700 dark:bg-indigo-500/10 dark:text-indigo-300">
-                          <li v-for="w in rowWarnings(row)" :key="w">• {{ w }}</li>
-                        </ul>
-                        <details v-if="row.promptVi" class="text-sm">
-                          <summary class="cursor-pointer text-slate-500">Prompt tiếng Việt (để đọc kiểm tra)</summary>
-                          <pre class="mt-2 whitespace-pre-wrap font-sans text-slate-600 dark:text-zinc-300">{{ row.promptVi }}</pre>
-                        </details>
-                      </div>
-                      <div class="space-y-3">
-                        <video v-if="row.file" :src="row.file.url" controls preload="metadata" class="w-full rounded-xl bg-black" />
-                        <div v-if="row.dialogue">
-                          <label class="field-label">Lời thoại</label>
-                          <pre class="whitespace-pre-wrap rounded-lg bg-slate-50 p-3 font-sans text-xs text-slate-600 dark:bg-zinc-900/50 dark:text-zinc-300">{{ row.dialogue }}</pre>
-                        </div>
-                        <p v-if="row.note" class="text-xs text-slate-500"><b>Dàn dựng:</b> {{ row.note }}</p>
-                        <p v-if="row.taskId" class="font-mono text-xs text-slate-400">task ({{ taskSource(row.taskId) }}): {{ row.taskId }}</p>
-                      </div>
-                    </div>
-                  </template>
-                </el-table-column>
-                <el-table-column label="STT" width="56" align="right">
-                  <template #default="{ row }"><span class="font-mono text-slate-500" title="Số thứ tự trong danh sách kịch bản – gõ số vào ô tìm để nhảy tới">{{ row.seq }}</span></template>
-                </el-table-column>
-                <el-table-column label="Mã" width="96">
-                  <template #default="{ row }">
-                    <span class="whitespace-nowrap font-mono font-semibold">{{ row.code }}</span>
-                    <div v-if="row.removedFromSource" class="mt-0.5 text-[11px] text-slate-400" title="Lần nhập lại gần nhất Excel không còn clip này – không chạy nữa. Nhập lại file có clip này để chạy.">đã bỏ khỏi Excel</div>
-                  </template>
-                </el-table-column>
-                <el-table-column label="Cảnh" min-width="230">
-                  <template #default="{ row }">
-                    <div v-if="row.sceneTitle" class="text-sm">{{ row.sceneTitle }}</div>
-                    <!-- Tóm tắt: cột "Tóm tắt segment (tiếng Việt)" của Excel, không có thì câu tóm tắt trong prompt (bộ hero-name) -->
-                    <div v-if="rowSummary(row)" class="line-clamp-2 text-xs text-slate-600 dark:text-zinc-300" :title="rowSummary(row)">
-                      {{ rowSummary(row) }}
-                    </div>
-                    <div class="text-xs text-slate-400">{{ [row.timecode, row.duration ? row.duration + 's' : ''].filter(Boolean).join(' · ') }}</div>
-                    <template v-if="row.status !== 'SUCCEEDED' && row.duration">
-                      <div v-if="sentSeconds(row.duration) < row.duration" class="mt-0.5 text-[11px] font-medium text-rose-600"
-                        :title="`${draftSpec.label} không nhận ${row.duration}s – video chỉ dài ${sentSeconds(row.duration)}s, mất ${row.duration - sentSeconds(row.duration)}s cuối`">
-                        gửi {{ sentSeconds(row.duration) }}s – bị cắt {{ row.duration - sentSeconds(row.duration) }}s
-                      </div>
-                      <div v-else-if="sentSeconds(row.duration) > row.duration" class="mt-0.5 text-[11px] text-slate-400">gửi {{ sentSeconds(row.duration) }}s (làm tròn lên)</div>
-                    </template>
-                  </template>
-                </el-table-column>
-                <el-table-column label="Ảnh tham chiếu (theo thứ tự)" min-width="270">
-                  <template #default="{ row }">
-                    <div class="flex flex-wrap gap-1">
-                      <span
-                        v-for="(c, i) in row.refCodes"
-                        :key="c"
-                        class="rounded-md px-1.5 py-0.5 font-mono text-[11px] ring-1 ring-inset"
-                        :class="row.missingRefs.includes(c) ? 'bg-rose-50 text-rose-700 ring-rose-200 dark:bg-rose-500/10 dark:text-rose-300 dark:ring-rose-500/30' : 'bg-slate-50 text-slate-600 ring-slate-200 dark:bg-zinc-900 dark:text-zinc-300 dark:ring-zinc-700'"
-                        :title="row.missingRefs.includes(c) ? 'Chưa gán ảnh' : ''"
-                      >{{ i + 1 }}·{{ c }}</span>
-                    </div>
-                    <div v-if="projMaxImages && row.refCodes.length > projMaxImages" class="mt-1 text-[11px] font-medium text-rose-600">
-                      {{ row.refCodes.length }} ảnh > tối đa {{ projMaxImages }} của {{ draftSpec.label }}<template v-if="draftSpec.veo">{{ veoOverflowNote }}<template v-if="row.refCodes.length <= 10 && settings.veoModel !== 'omi-1.2'"> · Omni 1.2 nhận 10 ảnh</template></template><template v-else> – đổi model hoặc bớt ảnh</template>
-                    </div>
-                  </template>
-                </el-table-column>
-                <el-table-column label="Trạng thái / tiến độ" min-width="200">
-                  <template #default="{ row }">
-                    <StatusBadge v-if="row.status === 'PENDING' && row.missingRefs.length" status="missing" label="Chờ ảnh" />
-                    <StatusBadge v-else :status="CLIP_STATUS[row.status].status" :label="CLIP_STATUS[row.status].label" />
-                    <div v-if="row.attempt" class="mt-1 text-[11px] text-slate-400">lần thử {{ row.attempt }}</div>
-                    <div
-                      v-if="row.sentVia"
-                      class="mt-1 font-mono text-[11px]"
-                      :class="row.sentVia !== currentVia ? 'text-amber-600' : 'text-slate-500 dark:text-zinc-400'"
-                      :title="row.sentVia !== currentVia ? `Clip gửi bằng ${row.sentVia}, khác cấu hình hiện tại (${currentVia}) – lần tạo lại sẽ dùng cấu hình hiện tại` : 'Nguồn · model đã gửi clip này'"
-                    >▸ {{ row.sentVia }}</div>
-                    <div v-else-if="row.taskId && taskSource(row.taskId) !== PROVIDER_LABEL[prov]" class="mt-1 text-[11px] text-amber-600" title="Clip này đã gửi ở nguồn khác với nguồn hiện tại của dự án – app theo dõi tiếp ở đúng nguồn đã gửi">
-                      gửi qua {{ taskSource(row.taskId) }}
-                    </div>
-                    <div v-if="row.runSelected && (row.status === 'PENDING' || row.status === 'GENERATING')" class="mt-1 text-[11px] font-medium text-indigo-500">● trong lượt chạy riêng</div>
-                    <el-icon v-if="rowWarnings(row).length" class="ml-1 text-indigo-500" :title="rowWarnings(row).join('\n')"><WarningFilled /></el-icon>
-                    <!-- tiến độ / lỗi ngay dưới trạng thái (gọn bảng, không cần cuộn ngang để xem lỗi) -->
-                    <div v-if="row.blockAnalysis?.category" class="mt-1 text-xs font-semibold text-rose-700 dark:text-rose-300">⚠ Vi phạm: {{ row.blockAnalysis.category }} – bấm Chi tiết</div>
-                    <div v-else-if="row.analyzing" class="mt-1 text-xs text-amber-600">AI đang phân tích vì sao bị chặn…</div>
-                    <el-tooltip v-if="row.error && row.errorTitle" placement="left" :show-after="150" :append-to="'body'">
-                      <template #content>
-                        <div class="max-w-sm space-y-1 text-xs leading-relaxed">
-                          <div class="font-semibold">{{ row.errorTitle }}</div>
-                          <div><b>Cách xử lý:</b> {{ row.errorHint }}</div>
-                          <div class="opacity-60">Mã lỗi: {{ row.errorCode }}</div>
-                        </div>
-                      </template>
-                      <div class="mt-1 cursor-help text-xs">
-                        <div class="line-clamp-2 font-medium" :class="row.status === 'FAILED' ? 'text-rose-600' : 'text-amber-600'">{{ row.errorTitle }}</div>
-                        <div class="line-clamp-2 text-slate-500 dark:text-zinc-400">{{ row.errorHint }}</div>
-                      </div>
-                    </el-tooltip>
-                    <div v-else-if="row.error" class="mt-1 line-clamp-2 text-xs" :class="row.status === 'FAILED' ? 'text-rose-600' : 'text-slate-500'" :title="row.error">{{ row.error }}</div>
-                  </template>
-                </el-table-column>
-                <el-table-column label="Nền tảng" width="110">
-                  <template #default="{ row }">
-                    <ClipEngineTag :clip="row" :project="project" :veo-max-images="VEO_SPECS[project.veoModel]?.maxImages || VEO_SPECS.veo_3_lite.maxImages" />
-                  </template>
-                </el-table-column>
-                <el-table-column label="Thao tác" width="185" align="left" header-align="left">
-                  <template #default="{ row }">
-                    <!-- các nút luôn chung một dòng -->
-                    <div class="flex flex-nowrap items-center justify-start gap-1 whitespace-nowrap [&_.el-button]:!ml-0 [&_.el-button]:!px-1" @click.stop>
-                      <el-button v-if="row.file" size="small" text type="primary" tag="a" :href="row.file.url" target="_blank"><el-icon><VideoCamera /></el-icon></el-button>
-                      <el-button v-if="row.status === 'GENERATING' || row.status === 'PENDING'" size="small" text :loading="busy === 'clip' + row.id"
-                        :title="row.status === 'GENERATING' && taskSource(row.taskId) !== 'BytePlus' ? 'Nguồn này không có lệnh huỷ – chỉ ngừng theo dõi' : ''" @click="cancelClip(row)">
-                        {{ row.status === 'GENERATING' && taskSource(row.taskId) && taskSource(row.taskId) !== 'BytePlus' ? 'Ngừng theo dõi' : 'Dừng' }}
-                      </el-button>
-                      <el-button v-if="row.status !== 'GENERATING'" size="small" text type="primary" :loading="busy === 'clip' + row.id" title="Chỉ chạy clip này" @click="runClip(row)">{{ row.status === 'PENDING' ? 'Chạy ngay' : 'Tạo lại' }}</el-button>
-                      <el-button size="small" text @click="toggle(row)">Chi tiết</el-button>
-                    </div>
-                  </template>
-                </el-table-column>
-              </el-table>
-              <div class="mt-4 flex items-center justify-between">
-                <p class="hint">Bấm vào một dòng để xem / sửa prompt, xem video. Clip làm lại được ưu tiên chạy trước.</p>
-                <el-pagination v-model:current-page="query.page" v-model:page-size="query.size" :page-sizes="[20, 50, 100]" :total="clips.data.value.total" layout="total, sizes, prev, pager, next" background @change="clips.run()" />
-              </div>
-            </AsyncState>
+            <ClipsTab />
           </el-tab-pane>
 
           <!-- ===== ẢNH THAM CHIẾU ===== -->
@@ -1563,166 +1333,7 @@ provide('runConfig', reactive({
               Ảnh tham chiếu <el-badge v-if="project.refsMissing" :value="project.refsMissing" class="ml-1" type="danger" />
               <el-badge v-if="project.imagesReview" :value="project.imagesReview" class="ml-1" type="primary" title="Chờ duyệt" />
             </template>
-            <div class="mb-4 flex flex-wrap items-center gap-x-6 gap-y-1 rounded-xl px-4 py-3 text-sm ring-1 ring-inset"
-              :class="isVeoProject ? 'bg-sky-50 ring-sky-100 dark:bg-sky-500/5 dark:ring-sky-500/20' : 'bg-emerald-50 ring-emerald-100 dark:bg-emerald-500/5 dark:ring-emerald-500/20'">
-              <span>🖼 Tạo ảnh: <b>{{ imageMaker.model }}</b> <span class="hint">({{ imageMaker.source }}{{ isVeoProject ? ' – tài khoản Google của dự án' : ' – API key' }})</span></span>
-              <span>✍ Viết prompt ảnh: <b>{{ promptWriterName }}</b> <span class="hint">(BytePlus – chỉ viết chữ, không tạo ảnh)</span></span>
-              <span class="hint">Đổi model ở <b>Cấu hình chạy</b> › Chung.</span>
-            </div>
-            <div class="mb-4 flex flex-wrap items-center gap-3">
-              <el-button type="primary" :disabled="!canMakeImages || !project.refsMissing" :title="canMakeImages ? '' : NEED_IMG_KEY" :loading="busy === 'gen'" @click="generateRefs()">
-                <el-icon><MagicStick /></el-icon>&nbsp;Tạo ảnh còn thiếu bằng {{ imageMaker.model }} ({{ project.refsMissing }})
-              </el-button>
-              <el-button v-if="failedRefs.length" type="danger" plain :disabled="!canMakeImages" :title="canMakeImages ? 'Đưa lại mọi mã đang Lỗi vào hàng đợi tạo ảnh: ' + failedRefs.join(', ') : NEED_IMG_KEY" :loading="busy === 'gen' + failedRefs[0]" @click="generateRefs(failedRefs, true)">
-                <el-icon><RefreshRight /></el-icon>&nbsp;Tạo lại ảnh lỗi ({{ failedRefs.length }})
-              </el-button>
-              <el-button v-if="aiTargets.length || busy === 'aiAll'" type="primary" plain :disabled="!hasBytePlusKey" :title="hasBytePlusKey ? '' : NEED_KEY" :loading="busy === 'aiAll'" @click="aiWriteAll">
-                <el-icon><EditPen /></el-icon>&nbsp;{{ busy === 'aiAll' ? `AI đang viết prompt ${aiProgress}` : `Viết prompt ảnh bằng AI (${aiTargets.length})` }}
-              </el-button>
-              <el-button v-if="project.imagesReview" type="success" :loading="busy === 'approveAll'" @click="approveAll">
-                <el-icon><Select /></el-icon>&nbsp;Duyệt tất cả ({{ project.imagesReview }})
-              </el-button>
-              <el-button v-if="project.imagesPending" type="warning" plain :loading="busy === 'stopgen'" @click="stopRefs">Dừng tạo ảnh ({{ project.imagesPending }})</el-button>
-              <el-button v-if="showVp && vpPending.length" type="warning" plain :loading="busy === 'vp'" @click="pushCharactersToVp">
-                <el-icon><UploadFilled /></el-icon>&nbsp;Đẩy {{ vpPending.length }} ảnh nhân vật lên Virtual Portrait
-              </el-button>
-              <el-button plain @click="downloadZip('images')"><el-icon><Download /></el-icon>&nbsp;Tải hết ảnh về (.zip)</el-button>
-              <el-button type="success" plain @click="(folderImportFiles = []), (folderImport = true)"><el-icon><FolderOpened /></el-icon>&nbsp;Nhập thư mục ảnh</el-button>
-              <el-button :loading="busy === 'auto'" @click="autoMatch"><el-icon><Connection /></el-icon>&nbsp;Tự ghép theo tên file</el-button>
-              <el-button v-if="showVp" type="primary" plain :loading="busy === 'vpmatch'" @click="matchVpAssets"><el-icon><Connection /></el-icon>&nbsp;Ghép asset VP theo tên</el-button>
-              <p class="w-full text-xs text-slate-600 dark:text-zinc-300">
-                Thư viện ảnh <b>riêng của dự án này</b>: “Tự ghép theo tên file” và lúc nhập Excel chỉ tìm ảnh của dự án này; chọn ảnh dự án khác trong Thư viện thì app chép thành ảnh riêng.
-                <template v-if="isVeoProject"> · Veo: ảnh gửi thẳng từ máy lên Google Flow (app tự tải lên đúng tài khoản nhận clip), không cần Virtual Portrait.</template>
-                <template v-else-if="prov === 'BOTSD'"> · BOTSD: ảnh gửi thẳng từ máy (jpg / png / webp ≤30MB), không cần Virtual Portrait<template v-if="project.botsdModel === 'muse'">; Muse AI chỉ nhận 1 ảnh</template>.</template>
-                <template v-else-if="prov === 'MUSE'"> · Muse: ảnh gửi thẳng từ máy vào đoạn chat Muse (jpg / png / webp ≤30MB), không cần Virtual Portrait.</template>
-                <template v-else-if="prov === 'API888'"> · 888API: {{ api888HostNote }}<template v-if="project.api888Model?.endsWith('-face')"> Model -face chỉ nhận PNG / JPEG ≤10MB.</template></template>
-                <template v-else-if="prov === 'BOYESIR'"> · boyesir: ảnh trên máy được app tải lên kho tạm của boyesir (giữ 12 giờ), không cần Virtual Portrait<template v-if="!appSettings.settings?.boyesirKeySet"> – ⚠ chưa nhập API key (Cài đặt › boyesir)</template>.</template>
-              </p>
-              <p v-if="isVeoProject" class="hint max-w-3xl">
-                Ảnh tạo bằng AI vào mục <b>chờ duyệt</b> trước: bấm <b>Duyệt</b> để dùng, hoặc <b>Tạo lại</b> / <b>Bỏ</b>. Nhân vật nhiều bộ đồ: ảnh chính (CHAR-X-1) tạo trước,
-                các trang phục lấy mặt từ ảnh chính đã duyệt; bấm <b>🙂 Ảnh mặt</b> ở ảnh chính để tạo theo khuôn mặt bạn chọn, <b>↻ Đồng bộ trang phục</b> để tạo lại các trang phục theo mặt mới.
-                Hoặc đặt tên file đúng mã rồi bấm “Tự ghép”, hoặc tải lên / chọn từ thư viện cho từng mã.
-              </p>
-              <p v-else-if="isBytePlus" class="hint max-w-3xl">
-                Ảnh nhân vật lấy từ máy được app tự đẩy lên Virtual Portrait (asset group riêng của dự án, qua bucket TOS riêng tư) trước khi gửi clip – hoặc bấm nút đẩy trước cho nhanh.
-                Ảnh tạo bằng AI vào mục <b>chờ duyệt</b> trước (<code>_cho-duyet/</code>): bấm <b>Duyệt</b> để đổi tên thành <code>MÃ.jpeg</code> trong thư mục ảnh tham chiếu của dự án (ảnh cũ chuyển vào <code>_cu/</code>; nếu chọn “thư mục riêng” trong Cấu hình chạy thì chép thêm vào đó theo loại), hoặc <b>Tạo lại</b> / <b>Bỏ</b>. Việc đẩy Virtual Portrait do phần chạy video tự làm khi gửi clip.
-                Prompt ảnh được viết sẵn từ mô tả nhân vật / bối cảnh / đạo cụ trong Excel (bấm “Prompt” để xem, sửa). Nhân vật nhiều bộ đồ:
-                bộ đầu được tạo trước và dùng làm tham chiếu khuôn mặt cho các bộ sau. Hoặc đặt tên file đúng mã (vd <code>CHAR_YVO_NAVYTEE_01.png</code>) rồi bấm “Tự ghép”, hoặc tải lên / chọn từ thư viện cho từng mã.
-                Ảnh nhân vật là người thật nên đẩy vào <b>Virtual Portrait</b> trước – khi ảnh đã có asset Active, app gửi <code>asset://</code> để Seedance không chặn mặt người.
-              </p>
-              <p v-else class="hint max-w-3xl">
-                Ảnh tạo bằng AI vào mục <b>chờ duyệt</b> trước: bấm <b>Duyệt</b> để dùng, hoặc <b>Tạo lại</b> / <b>Bỏ</b>. Hoặc đặt tên file đúng mã
-                (vd <code>CHAR_YVO_NAVYTEE_01.png</code>) rồi bấm “Tự ghép”, hoặc tải lên / chọn từ thư viện cho từng mã. Ảnh gửi đi đúng thứ tự Ảnh 1, 2… của clip.
-              </p>
-            </div>
-            <!-- dải tổng quan ảnh tham chiếu: theo loại, mã thiếu xếp đầu, bấm mã để nhảy tới thẻ ảnh -->
-            <div v-if="refSummary.total" class="mb-5 rounded-xl bg-slate-50 p-4 ring-1 ring-slate-200/70 dark:bg-zinc-900/50 dark:ring-zinc-700/60">
-              <div class="mb-3 flex flex-wrap items-center gap-x-4 gap-y-2 text-sm">
-                <span class="font-semibold">{{ refSummary.ok + refSummary.blocked }}/{{ refSummary.total }} mã đã có ảnh</span>
-                <span v-if="refSummary.missing" class="text-rose-600 dark:text-rose-400">· {{ refSummary.missing }} thiếu</span>
-                <span v-if="refSummary.blocked" class="text-rose-600 dark:text-rose-400">· {{ refSummary.blocked }} bị chặn</span>
-                <span v-if="refSummary.review" class="text-indigo-600 dark:text-indigo-400">· {{ refSummary.review }} chờ duyệt</span>
-                <span v-if="refSummary.generating" class="text-amber-600 dark:text-amber-400">· {{ refSummary.generating }} đang tạo</span>
-                <span v-if="refSummary.queued" class="text-slate-500 dark:text-zinc-400" title="Đã bấm tạo, đang xếp hàng chờ tới lượt (số ảnh tạo cùng lúc có giới hạn)">· {{ refSummary.queued }} chờ lượt</span>
-                <el-radio-group v-model="refFilter" size="small" class="ml-auto">
-                  <el-radio-button value="">Tất cả ({{ refSummary.total }})</el-radio-button>
-                  <el-radio-button value="missing">Thiếu ({{ refSummary.missing + refSummary.blocked }})</el-radio-button>
-                  <el-radio-button value="review">Chờ duyệt ({{ refSummary.review }})</el-radio-button>
-                </el-radio-group>
-              </div>
-              <div class="space-y-2">
-                <div v-for="g in refGroups" :key="g.kind" class="flex gap-3">
-                  <div class="w-20 shrink-0 pt-0.5 text-xs font-medium text-slate-500 dark:text-zinc-400">{{ g.label }} ({{ g.items.length }})</div>
-                  <div class="flex flex-wrap gap-1">
-                    <button
-                      v-for="r in g.items"
-                      :key="r.code"
-                      type="button"
-                      class="rounded-md px-1.5 py-0.5 font-mono text-[11px] ring-1 ring-inset transition hover:brightness-95"
-                      :class="REF_STATE[refState(r)].chip"
-                      :title="`${r.code} – ${REF_STATE[refState(r)].label}${r.name ? ' · ' + r.name : ''} · ${r.usedBy} clip dùng`"
-                      @click="jumpToRef(r.code)"
-                    >{{ r.code }}</button>
-                  </div>
-                </div>
-              </div>
-            </div>
-            <AsyncState :loading="refs.loading.value && !refs.data.value.length" :error="refs.error.value" :empty="!refs.data.value.length" empty-text="Dự án chưa có mã ảnh tham chiếu" @retry="refs.run()">
-              <p v-if="!sortedRefs.length" class="hint py-6 text-center">Không có mã nào trong mục này.</p>
-              <div class="grid grid-cols-[repeat(auto-fill,minmax(250px,1fr))] gap-4">
-                <div
-                  v-for="r in sortedRefs"
-                  :id="'ref-' + r.code"
-                  :key="r.code"
-                  class="scroll-mt-48 overflow-hidden rounded-xl bg-slate-50 ring-1 transition-shadow dark:bg-zinc-900/50"
-                  :class="flashRef === r.code ? 'ring-4 ring-amber-400' : r.pendingFile ? 'ring-2 ring-indigo-400 dark:ring-indigo-500/60' : r.file && !r.blockedReason ? 'ring-slate-200/70 dark:ring-zinc-700/60' : 'ring-2 ring-rose-400 dark:ring-rose-500/60'"
-                >
-                  <div class="relative aspect-video bg-slate-100 dark:bg-zinc-800">
-                    <el-image
-                      v-if="r.pendingFile"
-                      :src="r.pendingFile.thumbUrl || r.pendingFile.url"
-                      :preview-src-list="r.file ? [r.pendingFile.url, r.file.url] : [r.pendingFile.url]"
-                      preview-teleported
-                      fit="cover"
-                      class="h-full w-full"
-                    />
-                    <img v-else-if="r.file" :src="r.file.thumbUrl || r.file.url" loading="lazy" decoding="async" class="h-full w-full object-cover" />
-                    <div v-else class="grid h-full place-items-center text-sm text-rose-500"><span><el-icon><Picture /></el-icon> Chưa có ảnh</span></div>
-                    <div v-if="r.pendingFile && r.file" class="absolute bottom-2 right-2 overflow-hidden rounded-md ring-2 ring-white/90 dark:ring-zinc-900/90" title="Ảnh hiện tại (sẽ chuyển vào _cu/ khi duyệt ảnh mới)">
-                      <img :src="r.file.thumbUrl || r.file.url" loading="lazy" decoding="async" class="h-12 w-20 object-cover" />
-                      <span class="absolute inset-x-0 bottom-0 bg-black/55 text-center text-[10px] text-white">ảnh cũ</span>
-                    </div>
-                    <span class="absolute left-2 top-2 rounded-full bg-white/90 px-2 py-0.5 text-[11px] font-medium text-slate-600 dark:bg-zinc-900/90 dark:text-zinc-300">{{ KIND[r.kind] }} · {{ r.usedBy }} clip</span>
-                    <span v-if="IMAGE_STATUS[r.imageStatus] && r.imageStatus !== 'SUCCEEDED'" class="absolute bottom-2 left-2"><StatusBadge :status="IMAGE_STATUS[r.imageStatus].status" :label="IMAGE_STATUS[r.imageStatus].label" /></span>
-                    <span v-if="showVp && r.file?.assetId" class="absolute right-2 top-2"><StatusBadge :status="r.file.assetStatus" :label="'VP ' + (r.file.assetStatus || '')" /></span>
-                  </div>
-                  <div class="space-y-1 p-3">
-                    <div class="font-mono text-xs font-semibold">{{ r.code }}</div>
-                    <div class="line-clamp-1 text-sm" :title="r.name">{{ r.name }}</div>
-                    <div class="line-clamp-2 text-xs text-slate-500" :title="r.description">{{ r.description }}</div>
-                    <div v-if="r.blockedReason" class="rounded-md bg-rose-50 px-2 py-1 text-[11px] text-rose-700 dark:bg-rose-500/10 dark:text-rose-300">
-                      ⛔ {{ r.blockedReason }}. Đẩy ảnh này lên Virtual Portrait (khi VP Active app gửi asset://) hoặc bấm “Tạo lại AI”.
-                    </div>
-                    <div v-if="r.file && r.file.projectId !== project.id" class="rounded-md bg-rose-50 px-2 py-1 text-[11px] text-rose-700 dark:bg-rose-500/10 dark:text-rose-300">
-                      ⚠ Ảnh này {{ r.file.projectId ? 'thuộc dự án khác' : 'không thuộc dự án nào' }} – bấm “Thư viện” / “Tải lên” chọn lại ảnh cho dự án này.
-                    </div>
-                    <div v-if="r.identityCode" class="text-[11px] text-indigo-600 dark:text-indigo-400">{{ r.kind === 'LOCATION' ? '🏠 Sửa từ ảnh bối cảnh' : '👤 Mặt theo ảnh chính' }} {{ r.identityCode }}</div>
-                    <div v-else-if="r.faceFile" class="flex items-center gap-2 rounded-md bg-amber-50 px-2 py-1 text-[11px] text-amber-800 dark:bg-amber-500/10 dark:text-amber-300">
-                      <a :href="r.faceFile.url" target="_blank" title="Ảnh mặt tham chiếu"><img :src="r.faceFile.thumbUrl || r.faceFile.url" loading="lazy" class="h-9 w-9 rounded object-cover ring-1 ring-amber-200" alt=""></a>
-                      <span class="flex-1">🙂 Ảnh mặt tham chiếu<template v-if="variantsOf(r.code).length"> · {{ variantsOf(r.code).length }} trang phục lấy mặt từ ảnh này</template></span>
-                      <el-upload :show-file-list="false" accept="image/png,image/jpeg,image/webp" :auto-upload="false" :on-change="(f) => uploadFace(r, f.raw)">
-                        <a class="cursor-pointer underline">Đổi</a>
-                      </el-upload>
-                      <a class="cursor-pointer underline" @click="clearFace(r)">Bỏ mặt</a>
-                    </div>
-                    <div v-else-if="variantsOf(r.code).length" class="text-[11px] text-slate-500">👤 Ảnh chính của {{ variantsOf(r.code).length }} trang phục: {{ variantsOf(r.code).join(', ') }}</div>
-                    <div v-if="r.imageError" class="line-clamp-2 text-[11px]" :class="r.imageStatus === 'FAILED' ? 'text-rose-600' : 'text-slate-500'" :title="r.imageError">{{ r.imageError }}</div>
-                    <div v-if="r.imageStatus === 'REVIEW'" class="flex flex-wrap gap-1 rounded-lg bg-indigo-50 p-2 dark:bg-indigo-500/10">
-                      <el-button size="small" type="success" :loading="busy === 'approve' + r.code" @click="approveRef(r)"><el-icon><Select /></el-icon>&nbsp;Duyệt</el-button>
-                      <el-button size="small" type="primary" plain :disabled="!canMakeImages" :title="canMakeImages ? '' : NEED_IMG_KEY" :loading="busy === 'gen' + r.code" @click="generateRefs([r.code], true)"><el-icon><RefreshRight /></el-icon>&nbsp;Tạo lại</el-button>
-                      <el-button size="small" text type="danger" :loading="busy === 'reject' + r.code" @click="rejectRef(r)">Bỏ ảnh mới</el-button>
-                    </div>
-                    <div class="flex flex-wrap gap-1 pt-2">
-                      <el-upload :show-file-list="false" accept="image/*" :auto-upload="false" :on-change="(f) => uploadRef(r.code, f.raw)">
-                        <el-button size="small" :loading="busy === 'ref' + r.code"><el-icon><Upload /></el-icon>&nbsp;Tải lên</el-button>
-                      </el-upload>
-                      <el-button size="small" @click="pickerFor = r.code"><el-icon><Files /></el-icon>&nbsp;Thư viện</el-button>
-                      <el-button v-if="r.imageStatus !== 'REVIEW'" size="small" type="primary" plain :disabled="!canMakeImages || r.imageStatus === 'PENDING' || r.imageStatus === 'GENERATING'" :title="canMakeImages ? '' : NEED_IMG_KEY" :loading="busy === 'gen' + r.code" @click="generateRefs([r.code], true)">
-                        <el-icon><MagicStick /></el-icon>&nbsp;{{ r.file ? 'Tạo lại AI' : 'Tạo AI' }}
-                      </el-button>
-                      <el-button size="small" text @click="openPrompt(r)">Prompt</el-button>
-                      <el-upload v-if="r.kind === 'CHARACTER' && !r.identityCode && !r.faceFile" :show-file-list="false" accept="image/png,image/jpeg,image/webp"
-                        :auto-upload="false" :on-change="(f) => uploadFace(r, f.raw)">
-                        <el-button size="small" text :loading="busy === 'face' + r.code" title="Chọn ảnh khuôn mặt bạn thích làm tham chiếu khi tạo ảnh chính của nhân vật">🙂 Ảnh mặt</el-button>
-                      </el-upload>
-                      <el-button v-if="variantsOf(r.code).length && r.file" size="small" text :disabled="!canMakeImages" @click="syncOutfits(r)"
-                        title="Tạo lại các trang phục theo mặt hiện tại của ảnh này">↻ Đồng bộ trang phục ({{ variantsOf(r.code).length }})</el-button>
-                      <el-button v-if="r.file" size="small" text type="danger" @click="setRef(r.code, null)">Bỏ</el-button>
-                    </div>
-                  </div>
-                </div>
-              </div>
-            </AsyncState>
+            <RefsTab />
           </el-tab-pane>
         </el-tabs>
       </template>
@@ -1750,12 +1361,3 @@ provide('runConfig', reactive({
     <LibraryPicker :model-value="!!pickerFor" kind="image" :multiple="false" :project-id="project?.id" @update:model-value="(v) => !v && (pickerFor = null)" @pick="onPicked" />
   </div>
 </template>
-
-<style scoped>
-.script-table :deep(.el-table__expand-column .cell) {
-  display: none;
-}
-.script-table :deep(.el-table__row) {
-  cursor: pointer;
-}
-</style>
