@@ -35,7 +35,8 @@ if ($Stop) {
             Invoke-WebRequest 'http://127.0.0.1:18090/api/v1/app/quit' -Method Post -Headers @{ 'X-Studio-Installer' = '1' } `
                 -UseBasicParsing -TimeoutSec 3 | Out-Null
         } catch { }
-        for ($i = 0; $i -lt 20 -and @(Get-AppProcesses).Count; $i++) { Start-Sleep -Seconds 1 }
+        # chờ tới 60s cho app tự thoát gọn (đóng DB, Chrome) – 20s cũ hay phải tắt cứng giữa lúc đang ghi DB (25/12/2026)
+        for ($i = 0; $i -lt 60 -and @(Get-AppProcesses).Count; $i++) { Start-Sleep -Seconds 1 }
         foreach ($p in @(Get-AppProcesses)) { Stop-Process -Id $p.ProcessId -Force -ErrorAction SilentlyContinue }
         Start-Sleep -Seconds 1
     }

@@ -48,10 +48,31 @@ public final class DesktopLauncher {
         if (redirectToInstalledCopy(args)) System.exit(0);
         Path home = home();
         if (!acquireInstanceLock(home)) {
-            // Đã có Studio Tool: chạy xong rồi → mở thêm cửa sổ; đang khởi động → nó sẽ tự mở cửa sổ, bản này chỉ thoát
+            // Đã có Studio Tool: chạy xong rồi → mở thêm cửa sổ
             String running = runningBuild();
-            if (running != null) openOrWarn(running);
-            System.exit(0);
+            if (running != null) {
+                openOrWarn(running);
+                System.exit(0);
+            }
+            // 25/12/2026: bản kia không trả lời – đang khởi động (sẽ tự mở cửa sổ) hoặc đang tắt (vừa bấm Thoát). Trước đây thoát
+            // luôn không báo gì → bấm icon không thấy gì. Chờ tối đa 20s: bản kia tắt xong (lấy được khoá) thì chạy tiếp bình thường.
+            boolean got = false;
+            for (int i = 0; i < 20 && !got; i++) {
+                try {
+                    Thread.sleep(1000);
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                    break;
+                }
+                if (runningBuild() != null) System.exit(0); // bản kia vừa khởi động xong – nó tự mở cửa sổ
+                got = acquireInstanceLock(home);
+            }
+            if (!got) {
+                JOptionPane.showMessageDialog(null, "Studio Tool đang khởi động hoặc đang tắt nhưng chưa trả lời.\n\n"
+                        + "Chờ ít giây rồi mở lại. Nếu vẫn vậy: mở Task Manager, tắt tiến trình javaw (Studio Tool) rồi mở lại.",
+                        "Studio Tool", JOptionPane.INFORMATION_MESSAGE);
+                System.exit(0);
+            }
         }
         String running = runningBuild();
         if (running != null) { // bản cũ (trước khi có khoá) đang chạy
@@ -195,6 +216,10 @@ public final class DesktopLauncher {
             lockChannel = java.nio.channels.FileChannel.open(home.resolve("app.lock"),
                     java.nio.file.StandardOpenOption.CREATE, java.nio.file.StandardOpenOption.WRITE);
             instanceLock = lockChannel.tryLock();
+            if (instanceLock == null) { // thử lại nhiều lần khi chờ bản kia tắt: không để rò file handle
+                lockChannel.close();
+                lockChannel = null;
+            }
             return instanceLock != null;
         } catch (java.nio.channels.OverlappingFileLockException e) {
             return false;

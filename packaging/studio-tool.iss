@@ -72,10 +72,9 @@ Source: "..\docs\HuongDan-StudioTool.pdf"; DestDir: "{app}"; DestName: "Huong da
 Source: "cleanup-old-installs.ps1"; Flags: dontcopy
 Source: "cleanup-old-installs.ps1"; DestDir: "{app}"; Flags: ignoreversion
 
-[InstallDelete]
-; cập nhật: xoá Java cũ để không lẫn file của bản trước. KHÔNG xoá {app}\app: jar cũ giữ nguyên tới khi InstallJar chép đè
-; được jar mới – chép lỗi (diệt virus giữ file quá lâu) thì vẫn còn bản cũ chạy được, không mất app.
-Type: filesandordirs; Name: "{app}\runtime"
+; 25/12/2026: KHÔNG xoá {app}\runtime trước khi cài nữa. Trước đây Java cũ bị xoá ngay đầu bước cài; nếu Setup bị huỷ / diệt
+; virus chặn lúc chép runtime mới thì không còn javaw.exe → bấm icon không mở được app. Giờ chép đè từng file (ignoreversion):
+; lỗi giữa chừng thì vẫn còn Java cũ chạy được. File thừa của Java cũ (nếu có) không ảnh hưởng.
 
 #ifndef TestBuild
 [Icons]

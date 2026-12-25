@@ -11,6 +11,11 @@ import org.springframework.scheduling.annotation.EnableScheduling;
 @EnableScheduling
 public class ArkStudioApplication {
     public static void main(String[] args) {
+        // Proxy có user:pass (Veo / Flow qua HTTPS): JDK mặc định tắt Basic khi CONNECT → 407. Bật lại (25/12/2026) – phải đặt
+        // trước khi dùng HttpClient lần đầu.
+        if (System.getProperty("jdk.http.auth.tunneling.disabledSchemes") == null) {
+            System.setProperty("jdk.http.auth.tunneling.disabledSchemes", "");
+        }
         // Bản app desktop (jpackage truyền -Dark.desktop=true): cửa sổ riêng + khay hệ thống, dữ liệu ở %USERPROFILE%\.studio-tool
         if (Boolean.getBoolean("ark.desktop") || java.util.Arrays.asList(args).contains("--desktop")) {
             ark.desktop.DesktopLauncher.launch(args);

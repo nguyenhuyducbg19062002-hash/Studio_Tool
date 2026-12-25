@@ -113,8 +113,18 @@ public class DesktopShell {
         lastBeat = Instant.now().minusSeconds(STALE_SECONDS - 5);
     }
 
+    /** Lần watch() gần nhất – cách quá xa (máy vừa ngủ / ngủ đông) thì chưa kết luận cửa sổ đã đóng. */
+    private Instant lastWatch;
+
     @Scheduled(fixedDelay = 5000, initialDelay = 30000)
     public void watch() {
+        Instant now = Instant.now();
+        boolean wokeUp = lastWatch != null && lastWatch.isBefore(now.minusSeconds(60));
+        lastWatch = now;
+        if (wokeUp && windowOpen) { // 25/12/2026: máy thức dậy sau sleep, trang chưa kịp gửi nhịp → trước đây app tự thoát
+            lastBeat = now;
+            return;
+        }
         if (windowOpen && lastBeat != null && lastBeat.isBefore(Instant.now().minusSeconds(STALE_SECONDS))) {
             windowClosed();
         }
