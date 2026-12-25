@@ -96,19 +96,40 @@ Thứ tự đợt: nhân vật, đạo cụ → ảnh 3D không gian `LOC-X.spac
 | `backend/src/main/java/ark/exception/GlobalExceptionHandler.java` | Lỗi → `ApiError` JSON |
 | `backend/src/main/java/ark/service/ProjectFolderService.java` | Dự án theo thư mục: đọc Excel PAM, đồng bộ `Ảnh tham chiếu/`, `Videos/` |
 | `backend/src/main/java/ark/service/ScriptImportService.java` | Excel → ScriptClip / ScriptReference |
+| `backend/src/main/java/ark/service/ScriptExcelReaders.java` | Đọc từng loại sheet Excel (KỊCH BẢN, NHÂN VẬT, BỐI CẢNH / ĐẠO CỤ, bộ KET QUA); `ScriptImportService` chỉ ghi DB |
 | `backend/src/main/java/ark/service/ClipRefEdit.java` | Sửa tay ảnh tham chiếu của clip (thứ tự Ảnh 1, 2…, tạo mã mới, `ScriptClip.refsEdited` → quét lại Excel không ghi đè) |
 | `backend/src/main/java/ark/service/ScriptFileMatcher.java` | Ghép file ảnh với mã tham chiếu (chấm điểm) |
 | `backend/src/main/java/ark/service/ReferencesJson.java` | Đọc `references.json` (bộ hero-name) |
 | `backend/src/main/java/ark/service/ScriptService.java` | Nghiệp vụ dự án: cấu hình, ảnh, chạy / dừng, làm lại |
+| `backend/src/main/java/ark/service/ScriptRunChecks.java` | Kiểm tra key / tài khoản / model trước khi chạy dự án |
+| `backend/src/main/java/ark/service/ScriptCodes.java` | Chọn clip theo mã / STT / khoảng, tên cảnh, so tên file với mã ảnh |
+| `backend/src/main/java/ark/service/ScriptDtoParts.java` | Phần phụ đổi clip sang dữ liệu giao diện (nguồn đã gửi, phân tích kiểm duyệt) |
 | `backend/src/main/java/ark/service/ScriptRunner.java` | Hàng đợi clip, gửi Veo / Seedance, thử lại, tải video |
+| `backend/src/main/java/ark/service/ClipRunnerVeo.java` | Clip chạy Veo + chuyển dự phòng sang Seedance |
+| `backend/src/main/java/ark/service/ClipRunnerBotsd.java` | Clip chạy BOTSD |
+| `backend/src/main/java/ark/service/ClipRunnerMuse.java` | Clip chạy Muse |
+| `backend/src/main/java/ark/service/ClipRunnerOneRoute.java` | Clip chạy video 1Route |
+| `backend/src/main/java/ark/service/ClipRunnerBoyesir.java` | Clip chạy boyesir |
+| `backend/src/main/java/ark/service/ClipRunnerApi888.java` | Clip chạy 888API (gửi, đổi link ảnh, theo dõi, lỗi riêng) |
+| `backend/src/main/java/ark/service/ClipErrorPolicy.java` | Phân loại lỗi clip: thử lại / chờ / tạm dừng dự án / kiểm duyệt |
 | `backend/src/main/java/ark/service/ScriptImageRunner.java` | Hàng đợi tạo ảnh tham chiếu Seedream |
+| `backend/src/main/java/ark/service/ImageErrorPolicy.java` | Phân loại lỗi tạo ảnh (mạng, kiểm duyệt, thử lại) |
+| `backend/src/main/java/ark/service/PamBoardMaker.java` | Bảng bối cảnh PAM ghép bằng máy |
+| `backend/src/main/java/ark/service/ReferenceFiles.java` | File ảnh tham chiếu trên máy: chép, cất bản cũ, đặt tên |
+| `backend/src/main/java/ark/service/ImageJobMemo.java` | Nhớ job ảnh đã gửi (1Route / 888API) để thử lại theo dõi tiếp, không tính tiền 2 lần |
 | `backend/src/main/java/ark/service/ScriptPromptBuilder.java` | Prompt Seedream từ mô tả Excel |
 | `backend/src/main/java/ark/service/ModelCatalogService.java` | Tải `models/catalog.json` tự cập nhật |
 | `backend/src/main/java/ark/service/FileLibraryService.java` | Thư viện file đầu ra; xoá lẻ / hàng loạt theo dự án (`POST /api/v1/files/delete`, file trong thư mục dự án chỉ bỏ khỏi thư viện) |
 | `backend/src/main/java/ark/service/UpdateService.java` | Tự cập nhật qua GitHub Releases |
 | `backend/src/main/java/ark/service/Api888Service.java` | 888API: model, tạo ảnh (lấy luồng qua `Api888Pool`), tải ảnh lên link công khai |
+| `backend/src/main/java/ark/service/Api888ImageHosts.java` | Link ảnh công khai cho 888API (Litterbox, pomf, TOS), thứ tự thử |
+| `backend/src/main/java/ark/service/Api888ImageTasks.java` | Task ảnh bất đồng bộ 888API: gửi, tìm theo khoá, theo dõi tiếp |
+| `backend/src/main/java/ark/service/Api888ModelSpecs.java` | Đọc bảng giá / thông số model 888API |
 | `backend/src/main/java/ark/service/api888/` | Nhiều tài khoản 888API: `Api888Accounts` (`~/.studio-tool/api888-accounts.json`, tổng luồng), `Api888Pool` (chia luồng, hết tiền / lỗi key thì chia lại, kiểm số dư 5 phút) |
 | `backend/src/main/java/ark/service/MuseService.java` | Muse (muse.ai): Chrome theo tài khoản, VPN / proxy, đăng nhập, tạo video |
+| `backend/src/main/java/ark/service/MusePage.java` | Các bước trên trang muse.ai (gắn ảnh, gửi prompt, chờ, tải video) |
+| `backend/src/main/java/ark/service/MuseLoginSteps.java` | Đăng nhập Muse: OTP, cookie, gõ / bấm trên trang |
+| `backend/src/main/java/ark/service/MuseAccountPicker.java` | Chọn tài khoản Muse cho clip, ghi IP, kiểm nước IP |
 | `backend/src/main/java/ark/service/MuseAccounts.java` | Danh sách tài khoản Muse (`~/.studio-tool/muse-accounts.json`), nhập dòng tài khoản |
 | `backend/src/main/java/ark/service/muse/` | Muse tách nhỏ: hộp thư nhận mã (`OtpMailbox`, `TempMailInbox` tuan89, `TempMailPlusInbox` tempmail.plus, `LikemmoInbox`, `MuseMailboxes`), hồ sơ Chrome (`MuseProfiles`: tạo / xoá / chép VPN / dọn hồ sơ thừa) |
 | `backend/src/main/java/ark/integration/likemmo/LikemmoClient.java` | API likemmo đọc mã Hotmail/Outlook (gom lô, giữ dưới 60 lần/phút, graph → oauth) |
