@@ -165,10 +165,10 @@ class HeroNameFolderImportTest {
 
     @Test
     void sceneFromSegmentId() {
-        assertEquals("Tập 1 · Cảnh 1", ScriptImportService.sceneOf("EP01-S1-A"));
-        assertEquals("Tập 11 · Cảnh 2", ScriptImportService.sceneOf("EP11-S2-A"));
-        assertEquals("Tập 3 · Cảnh 4", ScriptImportService.sceneOf("ep03-s4"));
-        assertNull(ScriptImportService.sceneOf("001"));
+        assertEquals("Tập 1 · Cảnh 1", ScriptExcelReaders.sceneOf("EP01-S1-A"));
+        assertEquals("Tập 11 · Cảnh 2", ScriptExcelReaders.sceneOf("EP11-S2-A"));
+        assertEquals("Tập 3 · Cảnh 4", ScriptExcelReaders.sceneOf("ep03-s4"));
+        assertNull(ScriptExcelReaders.sceneOf("001"));
     }
 
     private static void row(Sheet s, int i, String... v) {

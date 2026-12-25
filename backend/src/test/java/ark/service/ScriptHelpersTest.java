@@ -71,10 +71,10 @@ class ScriptHelpersTest {
 
     @Test
     void ketQuaFormatHelpers() {
-        assertEquals("001", ScriptImportService.segmentCode("1"));
-        assertEquals("029", ScriptImportService.segmentCode("29.0"));
-        assertEquals("207", ScriptImportService.segmentCode("207"));
-        assertEquals("Bitsy Hollister – society cocktail dress", ScriptImportService.annotationName(
+        assertEquals("001", ScriptExcelReaders.segmentCode("1"));
+        assertEquals("029", ScriptExcelReaders.segmentCode("29.0"));
+        assertEquals("207", ScriptExcelReaders.segmentCode("207"));
+        assertEquals("Bitsy Hollister – society cocktail dress", ScriptExcelReaders.annotationName(
                 "Bitsy Hollister · trang phục: society cocktail dress · màu: dress: fuchsia silk · mã cũ: CHAR-BITSY"));
         assertEquals(ark.entity.ScriptReference.Kind.CHARACTER, ark.entity.ScriptReference.kindOf("CHAR-DANIEL-2"));
         assertEquals(ark.entity.ScriptReference.Kind.LOCATION, ark.entity.ScriptReference.kindOf("LOC-8"));
@@ -83,15 +83,15 @@ class ScriptHelpersTest {
 
     @Test
     void voiceOnlyCharacterNeedsNoImage() {
-        assertTrue(ScriptImportService.onlyVoice("CHAR_ELI's voice over the phone says: {Coming.}", "CHAR_ELI"));
-        assertTrue(ScriptImportService.onlyVoice("The voice of CHAR_LOR continues.", "CHAR_LOR"));
-        assertFalse(ScriptImportService.onlyVoice("CHAR_LOR's voice says hi. CHAR_LOR walks in.", "CHAR_LOR"));
-        assertFalse(ScriptImportService.onlyVoice("Walk down the CHAR_STR at night", "CHAR_STR"));
+        assertTrue(ScriptExcelReaders.onlyVoice("CHAR_ELI's voice over the phone says: {Coming.}", "CHAR_ELI"));
+        assertTrue(ScriptExcelReaders.onlyVoice("The voice of CHAR_LOR continues.", "CHAR_LOR"));
+        assertFalse(ScriptExcelReaders.onlyVoice("CHAR_LOR's voice says hi. CHAR_LOR walks in.", "CHAR_LOR"));
+        assertFalse(ScriptExcelReaders.onlyVoice("Walk down the CHAR_STR at night", "CHAR_STR"));
         // Kịch bản S12_10: giọng ngoài khung ghi "An off-screen voice (CHAR_X) says:"
-        assertTrue(ScriptImportService.onlyVoice("An off-screen voice (CHAR_WAL) says: {Merry Christmas.}", "CHAR_WAL"));
-        assertTrue(ScriptImportService.onlyVoice("An off-screen voice (CHAR_DR) says: {A.} Then an off-screen voice ( CHAR_DR ) says: {B.}",
+        assertTrue(ScriptExcelReaders.onlyVoice("An off-screen voice (CHAR_WAL) says: {Merry Christmas.}", "CHAR_WAL"));
+        assertTrue(ScriptExcelReaders.onlyVoice("An off-screen voice (CHAR_DR) says: {A.} Then an off-screen voice ( CHAR_DR ) says: {B.}",
                 "CHAR_DR"));
-        assertFalse(ScriptImportService.onlyVoice("An off-screen voice (CHAR_DR) says: {A.} CHAR_ISA turns toward CHAR_DR.", "CHAR_DR"));
+        assertFalse(ScriptExcelReaders.onlyVoice("An off-screen voice (CHAR_DR) says: {A.} CHAR_ISA turns toward CHAR_DR.", "CHAR_DR"));
     }
 
     @Test
