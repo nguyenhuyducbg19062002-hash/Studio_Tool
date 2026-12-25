@@ -202,4 +202,23 @@ class ScriptSelectedRunTest {
         keep.setPrompt("prompt lần 2");
         assertEquals(List.of("CHAR-LEO-1", "CHAR-MIA-1", "LOC-SHOP"), service.updateClip(c.getId(), keep).refCodes());
     }
+
+    @Autowired org.springframework.transaction.PlatformTransactionManager txm;
+
+    /** Trong giao dịch: clip đọc lúc PENDING, bộ chạy (luồng khác) nhận clip, rồi lưu → không đè trạng thái GENERATING. */
+    @Test
+    void staleSaveKeepsGeneratingStatus() throws Exception {
+        Long id = clips.findAll().stream().filter(x -> x.getCode().equals("001")).findFirst().orElseThrow().getId();
+        new org.springframework.transaction.support.TransactionTemplate(txm).executeWithoutResult(tx -> {
+            ScriptClip stale = clips.findById(id).orElseThrow();
+            Thread t = new Thread(() -> clips.claim(id, java.time.Instant.now()));
+            t.start();
+            try { t.join(); } catch (InterruptedException e) { throw new RuntimeException(e); }
+            stale.setRunPriority(99);
+            clips.save(stale);
+        });
+        ScriptClip now = clips.findById(id).orElseThrow();
+        assertEquals(ScriptClip.Status.GENERATING, now.getStatus());
+        assertEquals(99, now.getRunPriority());
+    }
 }

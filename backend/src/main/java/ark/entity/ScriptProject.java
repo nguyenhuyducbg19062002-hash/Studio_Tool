@@ -20,6 +20,8 @@ import lombok.Setter;
  * DRAFT = chưa chạy, RUNNING = đang tự gửi clip, PAUSED = dừng (có lý do), DONE = mọi clip đã xong.
  */
 @Entity
+// Chỉ ghi cột đã đổi: lưu một bản đọc cũ không đè trạng thái / taskId bộ chạy vừa ghi (25/12/2026)
+@org.hibernate.annotations.DynamicUpdate
 @Table(name = "script_project")
 @Getter
 @Setter

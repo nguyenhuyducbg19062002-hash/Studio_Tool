@@ -23,6 +23,8 @@ import lombok.Setter;
  * PENDING → GENERATING → SUCCEEDED, hoặc FAILED / CANCELLED. Lỗi tạm thời được đưa lại PENDING cho tới maxAttempts.
  */
 @Entity
+// Chỉ ghi cột đã đổi: lưu một bản đọc cũ không đè trạng thái / taskId bộ chạy vừa ghi (25/12/2026)
+@org.hibernate.annotations.DynamicUpdate
 @Table(name = "script_clip", indexes = {
         @Index(name = "ux_script_clip_code", columnList = "projectId, code", unique = true),
         @Index(name = "ix_script_clip_status", columnList = "projectId, status")

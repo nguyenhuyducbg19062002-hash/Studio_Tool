@@ -19,6 +19,8 @@ import lombok.Setter;
  * và file ảnh trong thư viện được gán cho mã đó.
  */
 @Entity
+// Chỉ ghi cột đã đổi: lưu một bản đọc cũ không đè trạng thái / taskId bộ chạy vừa ghi (25/12/2026)
+@org.hibernate.annotations.DynamicUpdate
 @Table(name = "script_reference", indexes = @Index(name = "ux_script_ref_code", columnList = "projectId, code", unique = true))
 @Getter
 @Setter
