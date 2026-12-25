@@ -563,6 +563,7 @@ public class ScriptService {
         if (c.getStatus() == ScriptClip.Status.GENERATING) throw new IllegalStateException("Clip đang tạo – dừng trước khi sửa");
         c.setPrompt(req.getPrompt().trim());
         if (req.getDuration() != null) c.setDuration(req.getDuration());
+        if (req.getRefCodes() != null) ClipRefEdit.apply(c, req.getRefCodes(), references);
         clips.saveAndFlush(c);
         if (req.isRun()) { // chỉ chạy clip này
             int prio = clips.maxPriority(c.getProjectId()) + 1;
@@ -1005,7 +1006,7 @@ public class ScriptService {
                 .blockAnalysis(parseAnalysis(c.getBlockAnalysis())).analyzing(blockAnalyzer.isAnalyzing(c.getId()))
                 .runSelected(c.isRunSelected())
                 .engine(runner.engineOf(c)).fallbackReason(c.getFallbackReason())
-                .sentVia(sentVia(c)).build();
+                .sentVia(sentVia(c)).refsEdited(c.isRefsEdited()).build();
     }
 
     /** Nguồn + model đã gửi clip lần gần nhất; clip làm trước khi có ghi nhận này thì suy từ model của file video. */

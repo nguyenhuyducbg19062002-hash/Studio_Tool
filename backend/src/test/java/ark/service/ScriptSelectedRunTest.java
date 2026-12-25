@@ -178,4 +178,28 @@ class ScriptSelectedRunTest {
         assertEquals(1, sc.get(1).get("done"));
         assertEquals(1, sc.get(1).get("failed"));
     }
+
+    @Autowired ark.repository.ScriptReferenceRepository references;
+
+    /** Sửa ảnh tham chiếu ở ô Chi tiết clip: lưu đúng thứ tự, bỏ trùng, mã mới hiện ở tab Ảnh tham chiếu, đánh dấu sửa tay. */
+    @Test
+    void editClipRefs() {
+        ScriptClip c = clips.findAll().stream().filter(x -> x.getCode().equals("001")).findFirst().orElseThrow();
+        c.setRefCodes("CHAR-MIA-1");
+        clips.save(c);
+        ark.dto.ScriptClipUpdateRequest req = new ark.dto.ScriptClipUpdateRequest();
+        req.setPrompt("prompt mới có CHAR-LEO-1");
+        req.setRefCodes(List.of("CHAR-LEO-1", " CHAR-MIA-1 ", "CHAR-LEO-1", "LOC-SHOP"));
+        var dto = service.updateClip(c.getId(), req);
+        assertEquals(List.of("CHAR-LEO-1", "CHAR-MIA-1", "LOC-SHOP"), dto.refCodes());
+        assertTrue(dto.refsEdited());
+        assertTrue(references.findByProjectIdAndCode(projectId, "LOC-SHOP").isPresent());
+        assertEquals(ark.entity.ScriptReference.Kind.LOCATION,
+                references.findByProjectIdAndCode(projectId, "LOC-SHOP").get().getKind());
+
+        // refCodes null = giữ nguyên
+        ark.dto.ScriptClipUpdateRequest keep = new ark.dto.ScriptClipUpdateRequest();
+        keep.setPrompt("prompt lần 2");
+        assertEquals(List.of("CHAR-LEO-1", "CHAR-MIA-1", "LOC-SHOP"), service.updateClip(c.getId(), keep).refCodes());
+    }
 }

@@ -20,4 +20,6 @@ public record ScriptClipDto(Long id, String code, int seq, String sceneTitle, St
                             /** Nền tảng đang dùng cho clip (VEO / SEEDANCE) và lý do đã chuyển từ Veo sang Seedance. */
                             String engine, String fallbackReason,
                             /** Nguồn + model đã gửi clip lần gần nhất, vd "888API · seedance2.0-933" (null = chưa gửi). */
-                            String sentVia) {}
+                            String sentVia,
+                            /** Danh sách ảnh tham chiếu đã sửa tay (quét lại Excel không ghi đè). */
+                            boolean refsEdited) {}

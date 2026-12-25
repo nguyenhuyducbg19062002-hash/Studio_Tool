@@ -87,6 +87,13 @@ public class ScriptClip {
     /** Clip nằm trong lượt "chỉ chạy clip đã chọn" của dự án (ScriptProject.onlySelected). null = false. */
     private Boolean runSelected;
 
+    /** Người dùng đã sửa tay danh sách ảnh tham chiếu (ô Chi tiết clip) – quét lại Excel giữ nguyên, không ghi đè. null = false. */
+    private Boolean refsEdited;
+
+    public boolean isRefsEdited() {
+        return Boolean.TRUE.equals(refsEdited);
+    }
+
     public boolean isRunSelected() {
         return Boolean.TRUE.equals(runSelected);
     }

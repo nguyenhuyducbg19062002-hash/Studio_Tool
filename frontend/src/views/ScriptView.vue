@@ -17,6 +17,8 @@ import RunConfigPanel from '../components/script/run-config/RunConfigPanel.vue'
 import VeoProjectSummary from '../components/veo/VeoProjectSummary.vue'
 import ClipEngineTag from '../components/veo/ClipEngineTag.vue'
 import RefFolderImport from '../components/RefFolderImport.vue'
+import ClipRefEditor from '../components/script/ClipRefEditor.vue'
+import { syncReferenceOrder } from '../composables/referenceOrder'
 import ProjectFolderDialog from '../components/ProjectFolderDialog.vue'
 
 /**
@@ -803,12 +805,22 @@ function toggle(row, column) {
   if (i >= 0) expanded.value.splice(i, 1)
   else {
     expanded.value.push(row.id)
-    drafts[row.id] = { prompt: row.prompt, duration: row.duration }
+    drafts[row.id] = { prompt: row.prompt, duration: row.duration, refCodes: [...(row.refCodes || [])] }
+    if (!refs.data.value?.length) refs.run() // danh sách mã của dự án cho ô thêm ảnh tham chiếu
   }
 }
+/** Đổi ảnh tham chiếu của clip: cập nhật luôn dòng REFERENCE ORDER trong prompt đang soạn (nếu có). */
+function setDraftRefs(row, codes) {
+  const d = drafts[row.id]
+  d.refCodes = codes
+  d.prompt = syncReferenceOrder(d.prompt, codes)
+}
 async function saveClip(row, run) {
-  await act('clip' + row.id, () => api.put(`/script-clips/${row.id}`, { ...drafts[row.id], run }))
-  ElMessage.success(run ? `Đã lưu và chạy riêng clip ${row.code}` : 'Đã lưu prompt')
+  const d = drafts[row.id]
+  const refsChanged = d.refCodes && d.refCodes.join(',') !== (row.refCodes || []).join(',')
+  await act('clip' + row.id, () => api.put(`/script-clips/${row.id}`, { ...d, refCodes: refsChanged ? d.refCodes : null, run }))
+  if (refsChanged) refs.run() // mã mới hiện ở tab Ảnh tham chiếu
+  ElMessage.success(run ? `Đã lưu và chạy riêng clip ${row.code}` : refsChanged ? 'Đã lưu prompt và ảnh tham chiếu' : 'Đã lưu prompt')
 }
 const runClip = (row) => act('clip' + row.id, () => api.post(`/script-clips/${row.id}/run`))
 async function cancelClip(row) {
@@ -826,8 +838,8 @@ async function analyzeBlock(row) {
 }
 /** Đưa prompt AI đã sửa vào ô soạn – xem lại rồi bấm “Lưu & tạo lại”. */
 function useFixedPrompt(row) {
-  if (!drafts[row.id]) drafts[row.id] = { prompt: row.prompt, duration: row.duration }
-  drafts[row.id].prompt = row.blockAnalysis.fixedPrompt
+  if (!drafts[row.id]) drafts[row.id] = { prompt: row.prompt, duration: row.duration, refCodes: [...(row.refCodes || [])] }
+  drafts[row.id].prompt = syncReferenceOrder(row.blockAnalysis.fixedPrompt, drafts[row.id].refCodes || row.refCodes || [])
   ElMessage.success('Đã đưa prompt đã sửa vào ô soạn – xem lại rồi bấm “Lưu & tạo lại”')
 }
 const isBlockError = (row) => row.status === 'FAILED' && /SensitiveContent|kiểm duyệt|Bị từ chối/i.test(row.error || '')
@@ -1326,6 +1338,10 @@ provide('runConfig', reactive({
                             {{ drafts[row.id].prompt.length.toLocaleString() }} / {{ projPromptMax.toLocaleString() }} ký tự ({{ draftSpec.label }})
                           </div>
                         </div>
+                        <ClipRefEditor v-if="drafts[row.id]" :model-value="drafts[row.id].refCodes" :references="refs.data.value"
+                          :prompt="drafts[row.id].prompt" :max-images="draftSpec?.maxImages || 0" :disabled="row.status === 'GENERATING'"
+                          @update:model-value="setDraftRefs(row, $event)" />
+                        <p v-if="row.refsEdited" class="-mt-1 text-xs text-slate-400">Ảnh tham chiếu đã sửa tay – quét lại Excel không ghi đè.</p>
                         <div class="flex flex-wrap items-center gap-3">
                           <span class="text-sm text-slate-500">Thời lượng</span>
                           <el-input-number v-if="drafts[row.id]" v-model="drafts[row.id].duration" :min="4" :max="30" size="small" />

@@ -96,6 +96,7 @@ Thứ tự đợt: nhân vật, đạo cụ → ảnh 3D không gian `LOC-X.spac
 | `backend/src/main/java/ark/exception/GlobalExceptionHandler.java` | Lỗi → `ApiError` JSON |
 | `backend/src/main/java/ark/service/ProjectFolderService.java` | Dự án theo thư mục: đọc Excel PAM, đồng bộ `Ảnh tham chiếu/`, `Videos/` |
 | `backend/src/main/java/ark/service/ScriptImportService.java` | Excel → ScriptClip / ScriptReference |
+| `backend/src/main/java/ark/service/ClipRefEdit.java` | Sửa tay ảnh tham chiếu của clip (thứ tự Ảnh 1, 2…, tạo mã mới, `ScriptClip.refsEdited` → quét lại Excel không ghi đè) |
 | `backend/src/main/java/ark/service/ScriptFileMatcher.java` | Ghép file ảnh với mã tham chiếu (chấm điểm) |
 | `backend/src/main/java/ark/service/ReferencesJson.java` | Đọc `references.json` (bộ hero-name) |
 | `backend/src/main/java/ark/service/ScriptService.java` | Nghiệp vụ dự án: cấu hình, ảnh, chạy / dừng, làm lại |
@@ -140,6 +141,7 @@ Thứ tự đợt: nhân vật, đạo cụ → ảnh 3D không gian `LOC-X.spac
 | `frontend/src/api.js` | Cổng gọi backend |
 | `frontend/src/router.js` | Định tuyến các trang |
 | `frontend/src/views/ScriptView.vue` | Màn kịch bản hàng loạt |
+| `frontend/src/components/script/ClipRefEditor.vue` | Ô Chi tiết clip: thêm / bỏ / đổi thứ tự ảnh tham chiếu, gợi ý mã prompt nhắc tới; `composables/referenceOrder.js` viết lại dòng REFERENCE ORDER |
 | `frontend/src/views/VeoView.vue` | Tài khoản / captcha Google Flow |
 | `frontend/src/components/script/run-config/` | Cấu hình chạy chia thẻ: `RunConfigPanel` (1 Nền tảng video · 2 Seedance · 3 Ảnh tham chiếu · 4 Thư mục & lưu · 5 Chung), `SeedanceTab`, `FitSummary`, `RefImageTab`, `FoldersTab`, `CommonTab`; dữ liệu qua `provide('runConfig')` của ScriptView |
 | `frontend/src/components/script/run-config/providers/` | Mỗi loại tài khoản Seedance một file: BytePlus / 888API / BOTSD / boyesir / Muse |

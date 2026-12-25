@@ -339,6 +339,8 @@ public class ScriptImportService {
             seq++;
             ScriptClip e = clips.findByProjectIdAndCode(project.getId(), c.code()).orElse(null);
             String refCodes = String.join(",", c.refs());
+            // Ảnh tham chiếu đã sửa tay trong app: quét lại Excel giữ nguyên danh sách người dùng chọn
+            if (e != null && e.isRefsEdited()) refCodes = e.getRefCodes();
             String warn = cut(String.join("\n", c.warnings()), 4000);
             if (e == null) {
                 e = new ScriptClip();
