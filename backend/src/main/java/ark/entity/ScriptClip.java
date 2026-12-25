@@ -94,6 +94,25 @@ public class ScriptClip {
         return Boolean.TRUE.equals(refsEdited);
     }
 
+    /** Prompt đã sửa tay trong app (Lưu prompt / Làm lại kèm ghi chú) – nhập lại Excel giữ bản sửa tay. null = false. */
+    private Boolean promptEdited;
+
+    public boolean isPromptEdited() {
+        return Boolean.TRUE.equals(promptEdited);
+    }
+
+    /** Prompt trong Excel lần nhập gần nhất khác bản đã sửa tay (null = không khác) – để người dùng chọn lấy lại. */
+    @Lob
+    @Column(columnDefinition = "CLOB")
+    private String excelPrompt;
+
+    /** Lần nhập lại gần nhất không còn clip này trong Excel: không chạy nữa (giữ video đã có). null = false. */
+    private Boolean removedFromSource;
+
+    public boolean isRemovedFromSource() {
+        return Boolean.TRUE.equals(removedFromSource);
+    }
+
     public boolean isRunSelected() {
         return Boolean.TRUE.equals(runSelected);
     }

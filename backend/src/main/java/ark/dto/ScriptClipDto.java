@@ -22,4 +22,8 @@ public record ScriptClipDto(Long id, String code, int seq, String sceneTitle, St
                             /** Nguồn + model đã gửi clip lần gần nhất, vd "888API · seedance2.0-933" (null = chưa gửi). */
                             String sentVia,
                             /** Danh sách ảnh tham chiếu đã sửa tay (quét lại Excel không ghi đè). */
-                            boolean refsEdited) {}
+                            boolean refsEdited,
+                            /** Prompt sửa tay; excelPrompt = bản Excel khác bản sửa tay (null = giống / chưa nhập lại). */
+                            boolean promptEdited, String excelPrompt,
+                            /** Lần nhập lại gần nhất Excel không còn clip này – không chạy nữa. */
+                            boolean removedFromSource) {}

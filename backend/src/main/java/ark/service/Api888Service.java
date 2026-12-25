@@ -291,9 +291,16 @@ public class Api888Service {
      */
     public void makeImage(String modelId, String prompt, String ratio, String level, List<Path> refs, Path target,
                           Consumer<String> say) throws IOException, InterruptedException {
+        makeImage(modelId, prompt, ratio, level, refs, target, say, ImageJobMemo.NONE);
+    }
+
+    public void makeImage(String modelId, String prompt, String ratio, String level, List<Path> refs, Path target,
+                          Consumer<String> say, ImageJobMemo memo) throws IOException, InterruptedException {
         String id = modelId.startsWith(IMAGE_PREFIX) ? modelId.substring(IMAGE_PREFIX.length()) : modelId;
         String size = imageSize(modelId, ratio, level);
         String what = "888API " + id + (size == null ? "" : " " + size) + (refs.isEmpty() ? "" : " · " + refs.size() + " ảnh tham chiếu");
+        String fp = ImageJobMemo.fingerprint(id, prompt, String.valueOf(size), refs);
+        if (resumeImage(memo, fp, what, target, say)) return;
         List<Path> temps = new ArrayList<>();
         try {
             List<Path> send = new ArrayList<>();
@@ -314,7 +321,7 @@ public class Api888Service {
                     Api888Client c = lease.client();
                     Map<String, Object> receipt;
                     try {
-                        receipt = submitTask(lease, c, id, prompt, size, send, body, tag, say);
+                        receipt = submitTask(lease, c, id, prompt, size, send, body, tag, say, memo, fp);
                     } catch (ark.integration.api888.Api888Exception e) {
                         // hết tiền / key sai lúc gửi: 888API chưa nhận ảnh → tài khoản nghỉ, gửi bằng tài khoản khác
                         if (pool.failed(lease, e) && pool.hasOtherActive(lease.accountId())) {
@@ -331,10 +338,12 @@ public class Api888Service {
                         String task = Api888Client.taskId(receipt);
                         if (task == null) throw new IOException("888API nhận ảnh nhưng không trả mã task: " + Json.write(receipt));
                         log.info("888API ảnh: task {} ({})", task, tag);
-                        res = waitTask(c, task, tag, say);
+                        memo.remember("888-task", fp, lease.accountId() + "|" + task);
+                        res = waitTaskRemembered(c, task, tag, say, memo);
                     }
                     say.accept("888API đã tạo xong – đang tải ảnh về…");
                     c.saveImage(res, target);
+                    memo.forget();
                     return;
                 }
             }
@@ -343,9 +352,58 @@ public class Api888Service {
         }
     }
 
+    /**
+     * Lần trước đã gửi ảnh này (cùng vân tay) mà chưa lấy được kết quả: theo dõi tiếp task cũ trên đúng tài khoản, hoặc tìm
+     * task theo khoá đã gửi. true = đã lưu ảnh xong; false = không có gì để theo dõi → gửi mới.
+     */
+    private boolean resumeImage(ImageJobMemo memo, String fp, String what, Path target, Consumer<String> say)
+            throws IOException, InterruptedException {
+        String task = memo.payload("888-task", fp);
+        String sentKey = task == null ? memo.payload("888-key", fp) : null;
+        String data = task != null ? task : sentKey;
+        if (data == null || !data.contains("|")) return false;
+        String acct = data.substring(0, data.indexOf('|'));
+        String value = data.substring(data.indexOf('|') + 1);
+        try (Api888Pool.Lease lease = pool.attach(Api888Pool.Kind.IMAGE, acct)) {
+            Api888Client c = lease.client();
+            String tag = what + " · " + lease.name();
+            if (task == null) {
+                Map<String, Object> found = findByKey(c, value, say);
+                String id = found == null ? null : Api888Client.taskId(found);
+                if (id == null) { // 888API chưa nhận lần gửi đó → gửi mới
+                    memo.forget();
+                    return false;
+                }
+                task = id;
+                memo.remember("888-task", fp, acct + "|" + task);
+            } else {
+                task = value;
+            }
+            say.accept(tag + " – theo dõi tiếp task đã gửi " + task + " (không gửi lại, không tính tiền 2 lần)…");
+            log.info("888API ảnh: theo dõi tiếp task {} ({})", task, tag);
+            Map<String, Object> res = waitTaskRemembered(c, task, tag, say, memo);
+            say.accept("888API đã tạo xong – đang tải ảnh về…");
+            c.saveImage(res, target);
+            memo.forget();
+            return true;
+        }
+    }
+
+    /** waitTask; task hỏng / hết hạn hẳn thì quên task (lần sau được gửi mới), lỗi mạng thì giữ để theo dõi tiếp. */
+    private static Map<String, Object> waitTaskRemembered(Api888Client c, String task, String what, Consumer<String> say, ImageJobMemo memo)
+            throws IOException, InterruptedException {
+        try {
+            return waitTask(c, task, what, say);
+        } catch (ark.integration.api888.Api888Exception e) {
+            if (e.status() == 422 || TASK_EXPIRED.equals(e.code()) || e.status() == 404) memo.forget();
+            throw e;
+        }
+    }
+
     /** Gửi task (giãn cách và chờ 429 theo từng tài khoản). null = máy chủ chưa có /v1/images/tasks. */
     private Map<String, Object> submitTask(Api888Pool.Lease lease, Api888Client c, String id, String prompt, String size, List<Path> send,
-                                           Map<String, Object> body, String what, Consumer<String> say) throws IOException, InterruptedException {
+                                           Map<String, Object> body, String what, Consumer<String> say, ImageJobMemo memo, String fp)
+            throws IOException, InterruptedException {
         Instant giveUp = Instant.now().plus(Duration.ofMinutes(BUSY_GIVE_UP_MINUTES));
         int streak = 0;
         for (int attempt = 0; ; attempt++) {
@@ -357,6 +415,7 @@ public class Api888Service {
             pool.gap(lease);
             say.accept(what + " – đang gửi…");
             String key = UUID.randomUUID().toString().replace("-", ""); // mỗi lần gửi một khoá mới (429 = máy chủ chưa nhận)
+            memo.remember("888-key", fp, lease.accountId() + "|" + key); // mất phản hồi → lần thử sau tìm lại task theo khoá này
             try {
                 return send.isEmpty() ? c.submitImageTask(key, body) : c.submitImageEditTask(key, id, prompt, size, send);
             } catch (ark.integration.api888.Api888Exception e) {

@@ -175,4 +175,63 @@ class HeroNameFolderImportTest {
         Row r = s.createRow(i);
         for (int c = 0; c < v.length; c++) r.createCell(c).setCellValue(v[c]);
     }
+
+    @Autowired ScriptImportService importer;
+
+    private static byte[] segments(String[][] rows) throws Exception {
+        try (XSSFWorkbook wb = new XSSFWorkbook(); java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream()) {
+            Sheet s = wb.createSheet("seedance");
+            row(s, 0, "STT", "Clip ID", "Thời lượng", "ID reference", "Prompt Seedance");
+            for (int i = 0; i < rows.length; i++) row(s, i + 1, rows[i]);
+            wb.write(out);
+            return out.toByteArray();
+        }
+    }
+
+    private ScriptClip clip(Long projectId, String code) {
+        return clips.findByProjectIdAndCode(projectId, code).orElseThrow();
+    }
+
+    /**
+     * 25/12/2026: prompt sửa bằng AI bên ngoài + ảnh gắn tay giữ nguyên khi nhập lại Excel; clip đã xong không bị tạo lại;
+     * clip không còn trong Excel thì không chạy nữa, có lại thì chạy được.
+     */
+    @Test
+    void reimportKeepsHandEditsAndMarksRemoved() throws Exception {
+        String[][] v1 = {
+                {"1", "EP01-S1-A", "10", "@Image 1 = CHAR-MIA", "1. A gốc."},
+                {"2", "EP01-S1-B", "10", "@Image 1 = CHAR-MIA", "2. B gốc."},
+                {"3", "EP01-S1-C", "10", "@Image 1 = CHAR-MIA", "3. C gốc."}};
+        var r = importer.importFiles(List.of(new ScriptImportService.Source(new java.io.ByteArrayInputStream(segments(v1)), "all-video-prompts.xlsx")), null, "Reimport");
+        Long pid = r.project().id();
+
+        ScriptClip a = clip(pid, "EP01-S1-A");
+        a.setStatus(ScriptClip.Status.SUCCEEDED);
+        clips.save(a);
+        ark.dto.ScriptClipUpdateRequest edit = new ark.dto.ScriptClipUpdateRequest();
+        edit.setPrompt("B sửa bằng AI bên ngoài, có @Image 2 là LOC-SHOP.");
+        edit.setRefCodes(List.of("CHAR-MIA", "LOC-SHOP"));
+        service.updateClip(clip(pid, "EP01-S1-B").getId(), edit);
+
+        String[][] v2 = {
+                {"1", "EP01-S1-A", "10", "@Image 1 = CHAR-MIA", "1. A gốc."},
+                {"2", "EP01-S1-B", "10", "@Image 1 = CHAR-MIA", "2. B bản Excel mới."}};
+        var r2 = importer.importFiles(List.of(new ScriptImportService.Source(new java.io.ByteArrayInputStream(segments(v2)), "all-video-prompts.xlsx")), pid, null);
+
+        ScriptClip b = clip(pid, "EP01-S1-B");
+        assertEquals("B sửa bằng AI bên ngoài, có @Image 2 là LOC-SHOP.", b.getPrompt());
+        assertEquals("CHAR-MIA,LOC-SHOP", b.getRefCodes());
+        assertTrue(b.getExcelPrompt().contains("B bản Excel mới"));
+        assertEquals(ScriptClip.Status.SUCCEEDED, clip(pid, "EP01-S1-A").getStatus());
+        ScriptClip c = clip(pid, "EP01-S1-C");
+        assertTrue(c.isRemovedFromSource());
+        assertEquals(ScriptClip.Status.CANCELLED, c.getStatus());
+        assertTrue(r2.warnings().stream().anyMatch(w -> w.contains("không còn trong Excel")), r2.warnings().toString());
+
+        importer.importFiles(List.of(new ScriptImportService.Source(new java.io.ByteArrayInputStream(segments(v1)), "all-video-prompts.xlsx")), pid, null);
+        c = clip(pid, "EP01-S1-C");
+        assertEquals(ScriptClip.Status.PENDING, c.getStatus());
+        assertTrue(!c.isRemovedFromSource());
+        assertEquals("B sửa bằng AI bên ngoài, có @Image 2 là LOC-SHOP.", clip(pid, "EP01-S1-B").getPrompt());
+    }
 }

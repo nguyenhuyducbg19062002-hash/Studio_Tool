@@ -22,4 +22,7 @@ public class ScriptClipUpdateRequest {
     /** Mã ảnh tham chiếu theo thứ tự Ảnh 1, 2…; null = giữ nguyên. Mã chưa có trong dự án được thêm vào tab Ảnh tham chiếu. */
     @Size(max = 30, message = "Tối đa 30 ảnh tham chiếu mỗi clip")
     private java.util.List<String> refCodes;
+
+    /** true = bỏ bản sửa tay, lấy lại prompt trong Excel lần nhập gần nhất. */
+    private Boolean useExcelPrompt;
 }

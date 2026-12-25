@@ -479,6 +479,7 @@ public class ScriptService {
         return startSelected(id, picked.stream().map(ScriptClip::getId).toList(), c -> {
             if (!note.isEmpty()) {
                 c.setPrompt(c.getPrompt() + "\n\nREVISION NOTE FROM THE DIRECTOR (apply this change, keep everything else unchanged): " + note);
+                c.setPromptEdited(true);
             }
             resetForRun(c, prio);
         });
@@ -561,7 +562,16 @@ public class ScriptService {
     public ScriptClipDto updateClip(Long clipId, ScriptClipUpdateRequest req) {
         ScriptClip c = clip(clipId);
         if (c.getStatus() == ScriptClip.Status.GENERATING) throw new IllegalStateException("Clip đang tạo – dừng trước khi sửa");
-        c.setPrompt(req.getPrompt().trim());
+        String prompt = req.getPrompt().trim();
+        if (!prompt.equals(c.getPrompt())) {
+            c.setPrompt(prompt);
+            c.setPromptEdited(true);
+        }
+        if (Boolean.TRUE.equals(req.getUseExcelPrompt()) && c.getExcelPrompt() != null) { // lấy lại prompt Excel, bỏ đánh dấu sửa tay
+            c.setPrompt(c.getExcelPrompt());
+            c.setPromptEdited(false);
+        }
+        if (!c.isPromptEdited() || prompt.equals(c.getExcelPrompt())) c.setExcelPrompt(null);
         if (req.getDuration() != null) c.setDuration(req.getDuration());
         if (req.getRefCodes() != null) ClipRefEdit.apply(c, req.getRefCodes(), references);
         clips.saveAndFlush(c);
@@ -1006,7 +1016,8 @@ public class ScriptService {
                 .blockAnalysis(parseAnalysis(c.getBlockAnalysis())).analyzing(blockAnalyzer.isAnalyzing(c.getId()))
                 .runSelected(c.isRunSelected())
                 .engine(runner.engineOf(c)).fallbackReason(c.getFallbackReason())
-                .sentVia(sentVia(c)).refsEdited(c.isRefsEdited()).build();
+                .sentVia(sentVia(c)).refsEdited(c.isRefsEdited())
+                .promptEdited(c.isPromptEdited()).excelPrompt(c.getExcelPrompt()).removedFromSource(c.isRemovedFromSource()).build();
     }
 
     /** Nguồn + model đã gửi clip lần gần nhất; clip làm trước khi có ghi nhận này thì suy từ model của file video. */

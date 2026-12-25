@@ -83,6 +83,10 @@ public class ScriptReference {
     @Column(length = 2000)
     private String imageError;
 
+    /** Job tạo ảnh đang chờ ở nhà cung cấp (ImageJobMemo) – thử lại thì theo dõi tiếp, không gửi job mới. */
+    @Column(length = 400)
+    private String remoteJob;
+
     private Integer imageAttempt;
 
     /** BytePlus từ chối ảnh này (vd mặt người thật) → clip dùng mã này đứng chờ tới khi đổi ảnh / đẩy Virtual Portrait. */

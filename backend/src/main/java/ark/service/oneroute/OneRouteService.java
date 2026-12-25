@@ -133,6 +133,8 @@ public class OneRouteService {
     // ---------- cấu hình ----------
 
     private final Config config;
+    /** Địa chỉ API ảnh (test đổi sang máy chủ giả). */
+    String imageBaseUrl = OneRouteClient.IMAGE_BASE;
 
     public boolean videoConfigured() {
         return !config.onerouteVideoKey().isEmpty();
@@ -149,7 +151,7 @@ public class OneRouteService {
 
     public OneRouteClient imageClient() {
         if (!imageConfigured()) throw new IllegalStateException("Chưa nhập API key ảnh 1Route – vào Tài khoản Seedance › 1Route");
-        return new OneRouteClient(OneRouteClient.IMAGE_BASE, config.onerouteImageKey());
+        return new OneRouteClient(imageBaseUrl, config.onerouteImageKey());
     }
 
     /** Lưu key (trống / dạng che "…" = giữ key cũ). */
@@ -320,6 +322,11 @@ public class OneRouteService {
 
     public void makeImage(String modelId, String prompt, String ratio, String level, List<Path> refs, Path target, Consumer<String> say)
             throws IOException, InterruptedException {
+        makeImage(modelId, prompt, ratio, level, refs, target, say, ark.service.ImageJobMemo.NONE);
+    }
+
+    public void makeImage(String modelId, String prompt, String ratio, String level, List<Path> refs, Path target, Consumer<String> say,
+                          ark.service.ImageJobMemo memo) throws IOException, InterruptedException {
         String model = modelId.startsWith(IMAGE_PREFIX) ? modelId.substring(IMAGE_PREFIX.length()) : modelId;
         OneRouteClient c = imageClient();
         Map<String, Object> body = new LinkedHashMap<>();
@@ -330,6 +337,14 @@ public class OneRouteService {
             body.put("aspect_ratio", ratio);
         } else {
             body.put("size", openAiSize(ratio, level));
+        }
+        String fp = ark.service.ImageJobMemo.fingerprint(model, prompt, String.valueOf(body.get(model.startsWith("google/") ? "resolution" : "size")), refs);
+        String oldJob = memo.payload("1r-job", fp);
+        if (oldJob != null) { // job đã gửi ở lần trước (đã giữ tiền) – theo dõi tiếp, không gửi mới
+            say.accept("1Route: theo dõi tiếp job ảnh đã gửi " + oldJob + " (không gửi lại, không tính tiền 2 lần)…");
+            log.info("1Route ảnh: theo dõi tiếp job {}", oldJob);
+            pollImage(c, oldJob, "1Route " + model, target, say, memo);
+            return;
         }
         if (!refs.isEmpty()) {
             // 25/12/2026: ảnh tham chiếu PNG ~2 MB gửi nguyên dạng base64 × ~56 luồng → 1Route không nhận kịp 100s → 524 hàng loạt.
@@ -346,7 +361,9 @@ public class OneRouteService {
             body.put("images", images);
         }
         String what = "1Route " + model + (refs.isEmpty() ? "" : " · " + refs.size() + " ảnh tham chiếu");
-        String key = UUID.randomUUID().toString().replace("-", "");
+        String oldKey = memo.payload("1r-key", fp); // lần trước gửi chưa rõ kết quả → gửi lại cùng khoá, 1Route không tạo job thứ 2
+        String key = oldKey != null ? oldKey : UUID.randomUUID().toString().replace("-", "");
+        memo.remember("1r-key", fp, key);
         Map<String, Object> job = null;
         Instant giveUp = Instant.now().plus(Duration.ofMinutes(30));
         for (int attempt = 1; job == null; attempt++) {
@@ -381,6 +398,13 @@ public class OneRouteService {
         String jobId = Json.str(job, "jobId");
         if (jobId == null) throw new IOException("1Route nhận ảnh nhưng không trả jobId: " + Json.write(job));
         log.info("1Route ảnh: job {} ({})", jobId, what);
+        memo.remember("1r-job", fp, jobId);
+        pollImage(c, jobId, what, target, say, memo);
+    }
+
+    /** Hỏi tiến độ job ảnh tới khi xong rồi lưu ảnh; job hỏng / bị huỷ thì quên job (lần sau được gửi mới). */
+    private void pollImage(OneRouteClient c, String jobId, String what, Path target, Consumer<String> say, ark.service.ImageJobMemo memo)
+            throws IOException, InterruptedException {
         Instant start = Instant.now();
         Instant deadline = start.plus(Duration.ofMinutes(40));
         int errors = 0;
@@ -415,11 +439,18 @@ public class OneRouteService {
                         }
                     }
                     saveFirstImage(c, result, target);
+                    memo.forget();
                     return;
                 }
-                case "failed" -> throw new OneRouteException(422, Json.str(st, "error", "code"),
+                case "failed" -> {
+                    memo.forget();
+                    throw new OneRouteException(422, Json.str(st, "error", "code"),
                         "1Route tạo ảnh thất bại: " + String.valueOf(Json.str(st, "error", "message")), null);
-                case "cancelled" -> throw new OneRouteException(409, "cancelled", "1Route đã huỷ job ảnh " + jobId, null);
+                }
+                case "cancelled" -> {
+                    memo.forget();
+                    throw new OneRouteException(409, "cancelled", "1Route đã huỷ job ảnh " + jobId, null);
+                }
                 default -> say.accept(what + " – " + ("running".equals(phase) ? "đang tạo ảnh" : "đang xếp hàng") + " · "
                         + sec / 60 + ":" + String.format("%02d", sec % 60));
             }

@@ -335,19 +335,38 @@ public class ScriptImportService {
 
         // Upsert clip theo mã
         int created = 0, updated = 0, unchanged = 0, seq = 0;
+        Set<String> seen = new java.util.HashSet<>();
         for (ParsedClip c : parsed) {
             seq++;
             ScriptClip e = clips.findByProjectIdAndCode(project.getId(), c.code()).orElse(null);
             String refCodes = String.join(",", c.refs());
             // Ảnh tham chiếu đã sửa tay trong app: quét lại Excel giữ nguyên danh sách người dùng chọn
             if (e != null && e.isRefsEdited()) refCodes = e.getRefCodes();
+            // Clip đang tạo: không đổi prompt / ảnh / thời lượng giữa chừng (video đang tạo theo bản cũ)
+            if (e != null && e.getStatus() == ScriptClip.Status.GENERATING) {
+                seen.add(c.code());
+                if (!Objects.equals(e.getPrompt(), c.prompt()) || !Objects.equals(e.getRefCodes(), refCodes) || e.getDuration() != c.duration()) {
+                    warnings.add(c.code() + ": đang tạo video – giữ bản cũ, nhập lại sau khi clip xong để lấy bản mới");
+                }
+                unchanged++;
+                continue;
+            }
+            // Prompt đã sửa tay trong app: giữ bản sửa tay, nhớ bản Excel khác để người dùng chọn lấy lại
+            String prompt = c.prompt();
+            if (e != null && e.isPromptEdited()) {
+                prompt = e.getPrompt();
+                e.setExcelPrompt(Objects.equals(prompt, c.prompt()) ? null : c.prompt());
+                if (e.getExcelPrompt() != null) warnings.add(c.code() + ": prompt đã sửa tay trong app – giữ bản sửa tay (Excel có bản khác, xem ở Chi tiết clip)");
+            }
+            seen.add(c.code());
+            boolean back = e != null && e.isRemovedFromSource(); // clip từng bị bỏ khỏi Excel nay có lại
             String warn = cut(String.join("\n", c.warnings()), 4000);
             if (e == null) {
                 e = new ScriptClip();
                 e.setProjectId(project.getId());
                 e.setCode(c.code());
                 created++;
-            } else if (Objects.equals(e.getPrompt(), c.prompt()) && Objects.equals(e.getRefCodes(), refCodes)
+            } else if (Objects.equals(e.getPrompt(), prompt) && Objects.equals(e.getRefCodes(), refCodes)
                     && e.getDuration() == c.duration()) {
                 unchanged++;
             } else {
@@ -364,13 +383,37 @@ public class ScriptImportService {
             e.setTimecode(cut(c.timecode(), 40));
             e.setDuration(c.duration());
             e.setRefCodes(refCodes);
-            e.setPrompt(c.prompt());
+            e.setPrompt(prompt);
+            e.setRemovedFromSource(null);
+            if (back && e.getStatus() == ScriptClip.Status.CANCELLED) { // bị huỷ vì bỏ khỏi Excel, nay có lại → chạy được
+                e.setStatus(ScriptClip.Status.PENDING);
+                e.setError(null);
+            }
             e.setPromptVi(c.promptVi());
             e.setDialogue(c.dialogue());
             e.setNote(cut(c.note(), 2000));
             e.setWarnings(warn.isEmpty() ? null : warn);
             clips.save(e);
             for (String w : c.warnings()) warnings.add(c.code() + ": " + w);
+        }
+
+        // Clip không còn trong Excel: không chạy nữa (giữ video đã có), xếp cuối danh sách để STT không trùng
+        if (!parsed.isEmpty()) {
+            int removed = 0;
+            for (ScriptClip e : clips.findByProjectIdOrderBySeq(project.getId())) {
+                if (seen.contains(e.getCode()) || e.getStatus() == ScriptClip.Status.GENERATING) continue;
+                e.setSeq(++seq);
+                if (!e.isRemovedFromSource()) {
+                    e.setRemovedFromSource(true);
+                    if (e.getStatus() == ScriptClip.Status.PENDING || e.getStatus() == ScriptClip.Status.FAILED) {
+                        e.setStatus(ScriptClip.Status.CANCELLED);
+                        e.setError("Đã bỏ khỏi Excel – không chạy nữa (nhập lại file có clip này để chạy)");
+                    }
+                    removed++;
+                }
+                clips.save(e);
+            }
+            if (removed > 0) warnings.add(removed + " clip không còn trong Excel – đánh dấu đã bỏ khỏi Excel, không chạy nữa (video đã có vẫn giữ)");
         }
 
         // Thoại tạo ngoài (voice-overlay.xlsx): ghi vào ghi chú clip theo số segment

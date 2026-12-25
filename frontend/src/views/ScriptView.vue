@@ -822,6 +822,12 @@ async function saveClip(row, run) {
   if (refsChanged) refs.run() // mã mới hiện ở tab Ảnh tham chiếu
   ElMessage.success(run ? `Đã lưu và chạy riêng clip ${row.code}` : refsChanged ? 'Đã lưu prompt và ảnh tham chiếu' : 'Đã lưu prompt')
 }
+/** Bỏ bản sửa tay, lấy lại prompt trong Excel lần nhập gần nhất. */
+async function useExcelPrompt(row) {
+  await act('clip' + row.id, () => api.put(`/script-clips/${row.id}`, { prompt: row.prompt, duration: row.duration, useExcelPrompt: true }))
+  if (drafts[row.id]) drafts[row.id].prompt = row.excelPrompt
+  ElMessage.success('Đã lấy lại prompt trong Excel')
+}
 const runClip = (row) => act('clip' + row.id, () => api.post(`/script-clips/${row.id}/run`))
 async function cancelClip(row) {
   const src = taskSource(row.taskId)
@@ -1341,7 +1347,15 @@ provide('runConfig', reactive({
                         <ClipRefEditor v-if="drafts[row.id]" :model-value="drafts[row.id].refCodes" :references="refs.data.value"
                           :prompt="drafts[row.id].prompt" :max-images="draftSpec?.maxImages || 0" :disabled="row.status === 'GENERATING'"
                           @update:model-value="setDraftRefs(row, $event)" />
-                        <p v-if="row.refsEdited" class="-mt-1 text-xs text-slate-400">Ảnh tham chiếu đã sửa tay – quét lại Excel không ghi đè.</p>
+                        <p v-if="row.refsEdited || row.promptEdited" class="-mt-1 text-xs text-slate-400">
+                          {{ [row.promptEdited && 'Prompt', row.refsEdited && 'Ảnh tham chiếu'].filter(Boolean).join(' và ') }} đã sửa tay – nhập lại Excel không ghi đè.
+                        </p>
+                        <div v-if="row.excelPrompt" class="flex flex-wrap items-center gap-2 rounded-lg bg-amber-50 p-2 text-xs text-amber-800 ring-1 ring-inset ring-amber-200 dark:bg-amber-500/10 dark:text-amber-200 dark:ring-amber-500/30">
+                          <span>Excel lần nhập gần nhất có prompt khác bản sửa tay.</span>
+                          <details class="w-full"><summary class="cursor-pointer select-none">Xem prompt trong Excel</summary>
+                            <pre class="mt-1 max-h-60 overflow-auto whitespace-pre-wrap font-mono">{{ row.excelPrompt }}</pre></details>
+                          <el-button size="small" :loading="busy === 'clip' + row.id" :disabled="row.status === 'GENERATING'" @click="useExcelPrompt(row)">Dùng prompt trong Excel</el-button>
+                        </div>
                         <div class="flex flex-wrap items-center gap-3">
                           <span class="text-sm text-slate-500">Thời lượng</span>
                           <el-input-number v-if="drafts[row.id]" v-model="drafts[row.id].duration" :min="4" :max="30" size="small" />
@@ -1407,7 +1421,10 @@ provide('runConfig', reactive({
                   <template #default="{ row }"><span class="font-mono text-slate-500" title="Số thứ tự trong danh sách kịch bản – gõ số vào ô tìm để nhảy tới">{{ row.seq }}</span></template>
                 </el-table-column>
                 <el-table-column label="Mã" width="96">
-                  <template #default="{ row }"><span class="whitespace-nowrap font-mono font-semibold">{{ row.code }}</span></template>
+                  <template #default="{ row }">
+                    <span class="whitespace-nowrap font-mono font-semibold">{{ row.code }}</span>
+                    <div v-if="row.removedFromSource" class="mt-0.5 text-[11px] text-slate-400" title="Lần nhập lại gần nhất Excel không còn clip này – không chạy nữa. Nhập lại file có clip này để chạy.">đã bỏ khỏi Excel</div>
+                  </template>
                 </el-table-column>
                 <el-table-column label="Cảnh" min-width="230">
                   <template #default="{ row }">

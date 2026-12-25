@@ -371,8 +371,13 @@ public class ScriptImageRunner {
         String level = project.getImageSize() != null && m.sizes().contains(project.getImageSize()) ? project.getImageSize() : m.defaultSize();
         // ảnh tham chiếu (bảng nhân vật / bối cảnh) luôn ngang 16:9 như bố cục trong prompt ảnh
         Path target = unique(pendingDir(project), r.getCode() + "_" + java.time.LocalDateTime.now().format(STAMP), "png");
-        if (ark.service.oneroute.OneRouteService.isImageModel(m.id())) oneroute.makeImage(m.id(), prompt, "16:9", level, refs, target, say);
-        else api888.makeImage(m.id(), prompt, "16:9", level, refs, target, say);
+        Long refId = r.getId();
+        ImageJobMemo memo = new ImageJobMemo() { // nhớ job đã gửi vào DB: thử lại thì theo dõi tiếp, không tính tiền 2 lần
+            public String get() { return references.findById(refId).map(ScriptReference::getRemoteJob).orElse(null); }
+            public void set(String v) { update(refId, x -> x.setRemoteJob(v)); }
+        };
+        if (ark.service.oneroute.OneRouteService.isImageModel(m.id())) oneroute.makeImage(m.id(), prompt, "16:9", level, refs, target, say, memo);
+        else api888.makeImage(m.id(), prompt, "16:9", level, refs, target, say, memo);
         String real = imageExt(target); // 888API có thể trả JPEG / WebP dù đặt tên .png
         if (!"png".equals(real)) {
             Path fixed = unique(target.getParent(), target.getFileName().toString().replaceAll("\\.png$", ""), real);
