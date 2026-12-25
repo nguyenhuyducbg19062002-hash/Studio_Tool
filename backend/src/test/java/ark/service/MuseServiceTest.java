@@ -16,12 +16,12 @@ class MuseServiceTest {
 
     @Test
     void wrapTellsMuseLengthRatioAndImageOrder() {
-        String w = MuseService.wrap("BRIEF TEXT", 3, 26, "16:9");
+        String w = MusePage.wrap("BRIEF TEXT", 3, 26, "16:9");
         assertTrue(w.contains("26 seconds"));
         assertTrue(w.contains("16:9"));
         assertTrue(w.contains("@Image 1 to @Image 3"));
         assertTrue(w.endsWith("BRIEF TEXT"));
-        assertTrue(!MuseService.wrap("x", 0, 10, null).contains("@Image"));
+        assertTrue(!MusePage.wrap("x", 0, 10, null).contains("@Image"));
     }
 
     @Test

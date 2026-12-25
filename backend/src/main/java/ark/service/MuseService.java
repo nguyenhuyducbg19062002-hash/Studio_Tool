@@ -39,20 +39,25 @@ public class MuseService {
     public static final String HOME = "https://muse.ai/";
     public static final String NEW_THREAD = "https://muse.ai/thread/new";
     /** Chờ tối đa cho một clip (Muse làm bản 25s mất ~5 phút). */
-    private static final long MAX_WAIT_MS = 30 * 60_000L;
+    static final long MAX_WAIT_MS = 30 * 60_000L;
     /** Đã có video nhưng ngắn hơn yêu cầu (bản nháp) → chờ thêm bản đầy đủ tối đa chừng này. */
-    private static final long DRAFT_GRACE_MS = 12 * 60_000L;
+    static final long DRAFT_GRACE_MS = 12 * 60_000L;
     /** Không thấy video sau chừng này → nhắc Muse làm luôn (một lần). */
-    private static final long NUDGE_AFTER_MS = 4 * 60_000L;
-    private static final int CHUNK = 2 * 1024 * 1024;
+    static final long NUDGE_AFTER_MS = 4 * 60_000L;
+    static final int CHUNK = 2 * 1024 * 1024;
 
-    private final Config config;
-    private final MuseAccounts accounts;
+    final Config config;
+    final MuseAccounts accounts;
     private final ark.service.muse.MuseMailboxes mailboxes;
     /** Chrome của từng tài khoản (id → Chrome). */
     private final Map<String, ChromeCdp> chromes = new ConcurrentHashMap<>();
+
+    // các phần tách riêng (25/12/2026)
+    final MusePage pageSteps = new MusePage(this);
+    private final MuseLoginSteps loginSteps = new MuseLoginSteps(this);
+    private final MuseAccountPicker picker = new MuseAccountPicker(this);
     /** Số clip đang chạy trên từng tài khoản. */
-    private final Map<String, Integer> inFlight = new HashMap<>();
+    final Map<String, Integer> inFlight = new HashMap<>();
 
     // ---------- Chrome theo tài khoản ----------
 
@@ -122,11 +127,11 @@ public class MuseService {
             Thread.sleep(800);
             browser(acct);
             String c;
-            String tab = openTab(acct, "about:blank");
-            try (ChromeCdp.Session s = page(acct, tab)) {
-                c = exitCountry(acct, s, steps::add, label);
+            String tab = pageSteps.openTab(acct, "about:blank");
+            try (ChromeCdp.Session s = pageSteps.page(acct, tab)) {
+                c = picker.exitCountry(acct, s, steps::add, label);
             } finally {
-                closeTarget(acct, tab);
+                pageSteps.closeTarget(acct, tab);
             }
             String want = config.museCountry();
             netOk = c != null && (want.isEmpty() || want.equalsIgnoreCase(c));
@@ -360,15 +365,6 @@ public class MuseService {
     /** Trang popup của Urban VPN (có nút nối). */
     private static final String VPN_POPUP = "chrome-extension://" + MuseProfiles.VPN_EXT + "/popup/index.html";
 
-    /** Quốc gia IP hiện tại của hồ sơ (qua extension) đọc từ một session bất kỳ của hồ sơ đó. */
-    private static boolean egressIs(ChromeCdp.Session s, String want) {
-        try {
-            Object c = s.evalStrict("fetch('https://ipinfo.io/json', {cache: 'no-store'}).then(r => r.json()).then(j => j.country || '').catch(() => '')", 20);
-            return want.equalsIgnoreCase(String.valueOf(c));
-        } catch (Exception e) {
-            return false;
-        }
-    }
 
     /**
      * Bật Urban VPN (nối US) cho tài khoản: mở popup extension, bấm nút nối, chờ IP đúng nước (mặc định US).
@@ -382,11 +378,11 @@ public class MuseService {
         browser(acct);
         String tab = null;
         try {
-            tab = openTab(acct, VPN_POPUP);
-            try (ChromeCdp.Session s = page(acct, tab)) {
-                keepActive(s);
-                if (egressIs(s, want)) { noteIp(acct, s); return true; } // đã nối sẵn
-                waitEval(s, "document.querySelector('.play-button')", 20_000);
+            tab = pageSteps.openTab(acct, VPN_POPUP);
+            try (ChromeCdp.Session s = pageSteps.page(acct, tab)) {
+                MusePage.keepActive(s);
+                if (MuseLoginSteps.egressIs(s, want)) { picker.noteIp(acct, s); return true; } // đã nối sẵn
+                MuseLoginSteps.waitEval(s, "document.querySelector('.play-button')", 20_000);
                 for (int k = 0; k < 4; k++) {
                     String st = String.valueOf(s.eval("(document.querySelector('.connection-state__status-text') || {}).textContent"));
                     if (st == null || st.isBlank() || st.equalsIgnoreCase("Not connected")) {
@@ -394,16 +390,16 @@ public class MuseService {
                     }
                     long end = System.currentTimeMillis() + 15_000L;
                     while (System.currentTimeMillis() < end) {
-                        if (egressIs(s, want)) { noteIp(acct, s); return true; }
+                        if (MuseLoginSteps.egressIs(s, want)) { picker.noteIp(acct, s); return true; }
                         Thread.sleep(2500);
                     }
                 }
-                boolean ok = egressIs(s, want);
-                if (ok) noteIp(acct, s);
+                boolean ok = MuseLoginSteps.egressIs(s, want);
+                if (ok) picker.noteIp(acct, s);
                 return ok;
             }
         } finally {
-            closeTarget(acct, tab);
+            pageSteps.closeTarget(acct, tab);
         }
     }
 
@@ -441,25 +437,25 @@ public class MuseService {
      * @return true nếu muse.ai nhận đăng nhập
      */
     public boolean applyCookie(String acct, String cookieStr) throws Exception {
-        List<Map<String, Object>> cookies = parseCookies(cookieStr);
+        List<Map<String, Object>> cookies = MuseLoginSteps.parseCookies(cookieStr);
         if (cookies.isEmpty()) throw new IllegalArgumentException("Không đọc được cookie (cần chuỗi dạng hatch_sess=…)");
         ensureOwnProfile(acct);
         cloneVpn(acct); // hồ sơ mới: tự cài Urban VPN trước khi mở
         ChromeCdp c = browser(acct);
         String tab = null;
         try {
-            tab = openTab(acct, HOME);
-            try (ChromeCdp.Session s = page(acct, tab)) {
-                keepActive(s);
+            tab = pageSteps.openTab(acct, HOME);
+            try (ChromeCdp.Session s = pageSteps.page(acct, tab)) {
+                MusePage.keepActive(s);
                 s.send("Network.enable", Map.of());
                 for (Map<String, Object> ck : cookies) s.send("Network.setCookie", ck);
                 s.send("Page.navigate", Map.of("url", HOME), 30);
-                boolean ok = waitComposer(s, 45_000) != null;
-                if (ok) reloadMuseTabs(acct, tab); // các tab muse.ai mở từ trước (lúc chưa có cookie) → tải lại cho hiện đăng nhập
+                boolean ok = MusePage.waitComposer(s, 45_000) != null;
+                if (ok) loginSteps.reloadMuseTabs(acct, tab); // các tab muse.ai mở từ trước (lúc chưa có cookie) → tải lại cho hiện đăng nhập
                 return ok;
             }
         } finally {
-            closeTarget(acct, tab);
+            pageSteps.closeTarget(acct, tab);
         }
     }
 
@@ -472,16 +468,16 @@ public class MuseService {
         if (a == null) throw new IllegalArgumentException("Không có tài khoản Muse " + acct);
         String email = a.email;
         if (email == null || email.isBlank()) throw new IllegalArgumentException("Thiếu email để đăng nhập bằng mã");
-        ark.service.muse.OtpMailbox inbox = mailboxes.forAccount(a, url -> readJsonInChrome(acct, url));
+        ark.service.muse.OtpMailbox inbox = mailboxes.forAccount(a, url -> loginSteps.readJsonInChrome(acct, url));
         ensureOwnProfile(acct);
         if (inbox == null) throw new IllegalArgumentException("Tài khoản chưa có hộp thư đọc mã (link hộp thư tạm, hoặc Hotmail email|pass|refresh_token|client_id)");
         cloneVpn(acct); // hồ sơ mới: tự cài Urban VPN trước khi mở
         ChromeCdp c = browser(acct);
         String tab = null;
         try {
-            tab = openTab(acct, HOME);
-            try (ChromeCdp.Session s = page(acct, tab)) {
-                keepActive(s);
+            tab = pageSteps.openTab(acct, HOME);
+            try (ChromeCdp.Session s = pageSteps.page(acct, tab)) {
+                MusePage.keepActive(s);
                 IOException last = null;
                 for (int attempt = 1; attempt <= 3; attempt++) { // Muse hay báo "login session expired" → tải lại rồi làm lại
                     if (attempt > 1) {
@@ -489,8 +485,8 @@ public class MuseService {
                         Thread.sleep(3000);
                     }
                     try {
-                        if (otpAttempt(acct, s, email, inbox)) {
-                            reloadMuseTabs(acct, tab);
+                        if (loginSteps.otpAttempt(acct, s, email, inbox)) {
+                            loginSteps.reloadMuseTabs(acct, tab);
                             return true;
                         }
                         return false;
@@ -502,157 +498,27 @@ public class MuseService {
                 throw last != null ? last : new IOException("Đăng nhập OTP không xong");
             }
         } finally {
-            closeTarget(acct, tab);
+            pageSteps.closeTarget(acct, tab);
         }
     }
 
     /** muse.ai báo phiên đăng nhập hết hạn, phải tải lại trang. */
-    private static final class SessionExpired extends IOException {
+    static final class SessionExpired extends IOException {
         SessionExpired() {
             super("Muse: phiên đăng nhập hết hạn");
         }
     }
 
     /** Trang đăng nhập Muse báo hết phiên ("Your login session expired. Refresh the page…"). */
-    private static final String EXPIRED_JS = "/login session (has )?expired|session (has )?expired|refresh the page to try again"
+    static final String EXPIRED_JS = "/login session (has )?expired|session (has )?expired|refresh the page to try again"
             + "|phiên (đăng nhập )?(đã )?hết hạn|tải lại trang/i.test(document.body.innerText)";
 
-    /** Một lượt đăng nhập OTP; ném {@link SessionExpired} nếu Muse đòi tải lại. */
-    private boolean otpAttempt(String acct, ChromeCdp.Session s, String email, ark.service.muse.OtpMailbox inbox) throws Exception {
-        if (waitEval(s, "!!document.querySelector('textarea')", 8_000)) return true; // đã đăng nhập sẵn
-        if (Boolean.TRUE.equals(s.eval(EXPIRED_JS))) throw new SessionExpired();
-        if (!waitEval(s, "!!document.querySelector('input')", 40_000)) throw new IOException("Trang đăng nhập Muse không hiện ô email");
-        // mail đã có TRƯỚC khi gửi email (mã cũ) – chụp trước khi bấm Continue: mail mã mới tới rất nhanh, chụp sau thì mã mới
-        // bị coi là cũ và chờ hết 150s (21/12/2026: 2/10 tài khoản)
-        java.util.Set<String> before = inbox.snapshot();
-        // 1) nhập email rồi Continue
-        s.eval("(() => { const i = document.querySelector('input[aria-label=\"Mobile number or email\"]') || document.querySelector('input[type=text]'); if (i) i.focus(); })()");
-        type(s, email);
-        Thread.sleep(600);
-        clickByText(s, "continue");
-        // 2) chờ ô nhập mã (hoặc báo hết phiên)
-        String codeSel = "document.querySelector('input[aria-label=\"6-digit security code\"]') || [...document.querySelectorAll('input')].find(x => x.type !== 'checkbox' && x !== document.querySelector('input[aria-label=\"Mobile number or email\"]'))";
-        long codeEnd = System.currentTimeMillis() + 40_000L;
-        while (!Boolean.TRUE.equals(s.eval("!!(" + codeSel + ")"))) {
-            if (Boolean.TRUE.equals(s.eval(EXPIRED_JS))) throw new SessionExpired();
-            if (System.currentTimeMillis() > codeEnd) throw new IOException("Muse không chuyển sang bước nhập mã – email có thể sai hoặc bị chặn");
-            Thread.sleep(800);
-        }
-        // 3) đọc mã OTP mới từ hộp thư
-        String code = null;
-        long end = System.currentTimeMillis() + 150_000L;
-        while (System.currentTimeMillis() < end) {
-            code = inbox.newCode(before);
-            if (code != null) break;
-            if (Boolean.TRUE.equals(s.eval(EXPIRED_JS))) throw new SessionExpired();
-            Thread.sleep(3000);
-        }
-        if (code == null) {
-            String why = inbox.lastError();
-            throw new IOException("Không nhận được mã sau 150s (" + inbox.describe() + ")" + (why != null ? ": " + why : ""));
-        }
-        // 4) nhập mã + nhớ thiết bị + Next (tab đăng nhập lên trước: có thể vừa mở tab đọc hộp thư)
-        try {
-            s.send("Page.bringToFront", Map.of());
-        } catch (Exception ignored) {
-            // không quan trọng
-        }
-        s.eval("(" + codeSel + ").focus()");
-        type(s, code);
-        Thread.sleep(400);
-        s.eval("document.querySelector('input[type=checkbox]') && document.querySelector('input[type=checkbox]').click()");
-        clickByText(s, "next");
-        long okEnd = System.currentTimeMillis() + 45_000L;
-        while (System.currentTimeMillis() < okEnd) {
-            if (Boolean.TRUE.equals(s.eval("!!document.querySelector('textarea')"))) return true;
-            if (Boolean.TRUE.equals(s.eval(EXPIRED_JS))) throw new SessionExpired();
-            Thread.sleep(1000);
-        }
-        return false;
-    }
 
-    /** Gõ chữ bằng phím thật (khung đăng nhập nhận value qua sự kiện bàn phím). */
-    private static void type(ChromeCdp.Session s, String text) throws Exception {
-        s.send("Input.insertText", Map.of("text", text));
-    }
 
-    /** Bấm nút / link có nội dung đúng {@code text} (không phân biệt hoa thường). */
-    private static void clickByText(ChromeCdp.Session s, String text) throws Exception {
-        s.eval("[...document.querySelectorAll('button,a')].find(b => b.textContent.trim().toLowerCase() === " + Json.write(text)
-                + " && b.offsetParent)?.click()");
-    }
 
-    private static boolean waitEval(ChromeCdp.Session s, String js, long ms) throws Exception {
-        long end = System.currentTimeMillis() + ms;
-        while (System.currentTimeMillis() < end) {
-            if (Boolean.TRUE.equals(s.eval("!!(" + js + ")"))) return true;
-            Thread.sleep(800);
-        }
-        return false;
-    }
 
-    /** Đọc một trang JSON bằng Chrome của tài khoản (Chrome đi qua VPN / proxy, phân giải tên miền phía máy chủ VPN). */
-    private Object readJsonInChrome(String acct, String url) throws Exception {
-        String tab = openTab(acct, url);
-        try (ChromeCdp.Session s = page(acct, tab)) {
-            for (int i = 0; i < 20; i++) {
-                Object t = s.eval("document.readyState === 'complete' && document.body ? document.body.innerText : null");
-                if (t instanceof String str && str.indexOf('{') >= 0 && str.lastIndexOf('}') > str.indexOf('{')) {
-                    return Json.parse(str.substring(str.indexOf('{'), str.lastIndexOf('}') + 1));
-                }
-                Thread.sleep(500);
-            }
-            throw new IOException("Không đọc được hộp thư qua Chrome");
-        } finally {
-            closeTarget(acct, tab);
-        }
-    }
 
-    /** Tải lại các tab muse.ai khác của hồ sơ (trừ tab {@code except}) để chúng nhận cookie vừa chèn. */
-    private void reloadMuseTabs(String acct, String except) {
-        try {
-            for (Map<String, Object> p : browser(acct).pages()) {
-                if (except != null && except.equals(p.get("id"))) continue;
-                if (!String.valueOf(p.get("url")).startsWith(HOME)) continue;
-                try (ChromeCdp.Session s = ChromeCdp.Session.connect(String.valueOf(p.get("ws")))) {
-                    s.send("Page.navigate", Map.of("url", HOME), 15);
-                } catch (Exception ignored) {
-                    // tab đang bận
-                }
-            }
-        } catch (Exception e) {
-            log.debug("reloadMuseTabs: {}", e.toString());
-        }
-    }
 
-    /** Tách chuỗi cookie dán vào thành các cookie đặt cho muse.ai (giữ nguyên value đã URL-encode). */
-    static List<Map<String, Object>> parseCookies(String cookieStr) {
-        List<Map<String, Object>> out = new ArrayList<>();
-        if (cookieStr == null) return out;
-        String s = cookieStr.trim();
-        // bỏ tiền tố "Cookie:" nếu có, rồi tách theo ';'
-        s = s.replaceFirst("(?i)^cookie:\\s*", "");
-        for (String part : s.split(";")) {
-            String p = part.trim();
-            int eq = p.indexOf('=');
-            if (eq <= 0) continue;
-            String name = p.substring(0, eq).trim();
-            String value = p.substring(eq + 1).trim();
-            if (name.isEmpty() || value.isEmpty()) continue;
-            Map<String, Object> ck = new LinkedHashMap<>();
-            ck.put("url", HOME);
-            ck.put("name", name);
-            ck.put("value", value);
-            ck.put("domain", ".muse.ai");
-            ck.put("path", "/");
-            ck.put("secure", true);
-            ck.put("httpOnly", true);
-            ck.put("sameSite", "Lax");
-            ck.put("expires", System.currentTimeMillis() / 1000.0 + 180L * 24 * 3600);
-            out.add(ck);
-        }
-        return out;
-    }
 
     /** Đã đăng nhập chưa (null = Chrome của tài khoản chưa mở). */
     public Boolean loggedIn(String acct) throws Exception {
@@ -668,12 +534,12 @@ public class MuseService {
         }
         String target = null;
         try {
-            target = openTab(acct, HOME);
-            try (ChromeCdp.Session s = page(acct, target)) {
-                return waitComposer(s, 45_000) != null;
+            target = pageSteps.openTab(acct, HOME);
+            try (ChromeCdp.Session s = pageSteps.page(acct, target)) {
+                return MusePage.waitComposer(s, 45_000) != null;
             }
         } finally {
-            closeTarget(acct, target);
+            pageSteps.closeTarget(acct, target);
         }
     }
 
@@ -749,74 +615,8 @@ public class MuseService {
         }
     }
 
-    /**
-     * Chọn tài khoản còn lượt và còn chỗ chạy, giữ chỗ (inFlight+1). Chờ khi các tài khoản còn lượt đều đang bận;
-     * ném {@link Exhausted} khi không tài khoản nào còn lượt.
-     */
-    private String acquire(java.util.Set<String> skip, Consumer<String> say, BooleanSupplier cancelled) throws Exception {
-        int limit = config.museVideoLimit();
-        int per = config.museMaxParallel();
-        while (true) {
-            String best = null;
-            int bestLeft = -1;
-            boolean anyLeft = false;
-            synchronized (inFlight) {
-                for (MuseAccounts.Account a : accounts.all()) {
-                    if (!a.enabled || MuseAccounts.exhausted(a) || skip.contains(a.id)) continue;
-                    // tài khoản nhập hàng loạt (cookie / email+OTP) mà chưa đăng nhập xong thì chưa chia clip
-                    boolean hasCreds = (a.cookie != null && !a.cookie.isBlank()) || (a.email != null && a.otpUrl != null && !a.otpUrl.isBlank());
-                    if (hasCreds && !a.cookieApplied) continue;
-                    int busy = inFlight.getOrDefault(a.id, 0);
-                    int left = (limit > 0 ? limit - a.used : 1000) - busy; // giữ chỗ cho clip đang chạy
-                    if (left <= 0) continue;
-                    anyLeft = true;
-                    if (busy >= per) continue;
-                    if (left > bestLeft) {
-                        best = a.id;
-                        bestLeft = left;
-                    }
-                }
-                if (best != null) {
-                    inFlight.merge(best, 1, Integer::sum);
-                    return best;
-                }
-            }
-            if (!anyLeft) {
-                boolean someBusy;
-                synchronized (inFlight) {
-                    someBusy = inFlight.values().stream().anyMatch(n -> n > 0);
-                }
-                if (!someBusy) throw new Exhausted(exhaustedMessage(limit));
-            }
-            say.accept(anyLeft ? "Chờ tài khoản Muse rảnh (mỗi tài khoản tối đa " + per + " clip cùng lúc)…"
-                    : "Các tài khoản Muse còn lượt đang bận, chờ…");
-            sleepUnlessCancelled(5000, cancelled);
-        }
-    }
 
-    private void release(String acct) {
-        synchronized (inFlight) {
-            inFlight.merge(acct, -1, Integer::sum);
-            if (inFlight.get(acct) <= 0) inFlight.remove(acct);
-        }
-    }
 
-    private String exhaustedMessage(int limit) {
-        StringBuilder b = new StringBuilder("Hết lượt Muse ở mọi tài khoản");
-        long soonest = Long.MAX_VALUE;
-        int on = 0;
-        for (MuseAccounts.Account a : accounts.all()) {
-            if (!a.enabled) continue;
-            on++;
-            if (MuseAccounts.exhausted(a)) soonest = Math.min(soonest, a.exhaustedUntil);
-        }
-        b.append(" (").append(on).append(" tài khoản, mỗi tài khoản ").append(limit).append(" video)");
-        if (soonest != Long.MAX_VALUE) {
-            b.append(" – sớm nhất có lượt lại lúc ").append(java.time.format.DateTimeFormatter.ofPattern("HH:mm dd/MM")
-                    .format(java.time.Instant.ofEpochMilli(soonest).atZone(java.time.ZoneId.systemDefault())));
-        }
-        return b.append(". Thêm tài khoản ở Cài đặt › Muse (hoặc bấm \"Đặt lại\" nếu Muse đã cho lượt mới) rồi bấm Chạy").toString();
-    }
 
     // ---------- tạo video ----------
 
@@ -851,64 +651,64 @@ public class MuseService {
         int regionTries = 0;
         while (true) {
             if (acct == null) {
-                acct = acquire(skip, say, cancelled);
+                acct = picker.acquire(skip, say, cancelled);
                 threadUrl = null;
             }
             MuseAccounts.Account info = accounts.get(acct);
             String label = info == null ? "Muse " + acct : info.name;
             String tab = null;
             try {
-                tab = openTab(acct, threadUrl != null ? threadUrl : NEW_THREAD);
-                try (ChromeCdp.Session s = page(acct, tab)) {
-                    keepActive(s);
-                    if (waitComposer(s, 60_000) == null) {
+                tab = pageSteps.openTab(acct, threadUrl != null ? threadUrl : NEW_THREAD);
+                try (ChromeCdp.Session s = pageSteps.page(acct, tab)) {
+                    MusePage.keepActive(s);
+                    if (MusePage.waitComposer(s, 60_000) == null) {
                         accounts.setNote(acct, "Chưa đăng nhập");
                         throw new NotLoggedIn(label);
                     }
                     if (threadUrl == null) {
-                        requireCountry(acct, s, label, say, cancelled);
-                        if (small == null) small = images.isEmpty() ? List.of() : shrink(images, say);
-                        if (!small.isEmpty()) attach(s, small, say);
+                        picker.requireCountry(acct, s, label, say, cancelled);
+                        if (small == null) small = images.isEmpty() ? List.of() : MusePage.shrink(images, say);
+                        if (!small.isEmpty()) MusePage.attach(s, small, say);
                         say.accept("Đang gửi prompt lên " + label + (regionTries > 0 ? " (lần " + (regionTries + 1) + ")" : "") + "…");
-                        send(s, wrap(prompt, images.size(), seconds, ratio));
-                        waitDelivered(s, say);
+                        MusePage.send(s, MusePage.wrap(prompt, images.size(), seconds, ratio));
+                        MusePage.waitDelivered(s, say);
                         threadUrl = String.valueOf(s.eval("location.href"));
                         onSent.accept(token(acct, threadUrl));
                     } else {
                         say.accept("Theo dõi tiếp đoạn chat " + label + ": " + threadUrl);
                     }
-                    Result r = waitAndDownload(acct, tab, s, seconds, target, say, cancelled, threadUrl);
+                    Result r = pageSteps.waitAndDownload(acct, tab, s, seconds, target, say, cancelled, threadUrl);
                     accounts.countVideo(acct, config.museVideoLimit(), config.museCooldownMs());
                     if (info != null && "Chưa đăng nhập".equals(info.note)) accounts.setNote(acct, null);
-                    release(acct);
+                    picker.release(acct);
                     return r;
                 }
             } catch (QuotaReached e) {
                 accounts.markExhausted(acct, config.museCooldownMs(), "Hết lượt: Muse báo hết lượt tạo video của tuần");
                 say.accept(label + " hết lượt tạo video của tuần – nghỉ tài khoản này, chuyển sang tài khoản khác…");
                 skip.add(acct);
-                release(acct);
+                picker.release(acct);
                 acct = null;
             } catch (NotLoggedIn e) {
                 say.accept(e.getMessage() + " – thử tài khoản khác…");
                 skip.add(acct);
-                release(acct);
+                picker.release(acct);
                 acct = null;
             } catch (RegionBlocked e) {
                 // Muse chặn theo khu vực (IP VPN lúc đó không được nhận là Mỹ): gửi lại ở đoạn chat mới sau 1 phút
                 if (++regionTries >= REGION_RETRIES) {
-                    release(acct);
+                    picker.release(acct);
                     throw new IOException("Muse chặn tạo video theo khu vực " + regionTries + " lần liền (IP VPN không được nhận là Mỹ) – đổi server Urban VPN "
                             + "(chọn United States khác) trong Chrome của " + label + " rồi chạy lại clip. Đoạn chat cuối: " + threadUrl);
                 }
                 say.accept(label + ": Muse báo không khả dụng ở khu vực này (lần " + regionTries + ") – 60s sau gửi lại ở đoạn chat mới…");
                 threadUrl = null;
-                sleepUnlessCancelled(60_000, cancelled);
+                MusePage.sleepUnlessCancelled(60_000, cancelled);
             } catch (Exception e) {
-                release(acct);
+                picker.release(acct);
                 throw e;
             } finally {
-                closeTarget(acct, tab);
+                pageSteps.closeTarget(acct, tab);
             }
         }
     }
@@ -934,7 +734,7 @@ public class MuseService {
             + "|(video|generation|daily) (limit|quota)[^.]{0,30}(reached|hit|exceeded|used)|no (more )?(video )?generations left"
             + "|hết lượt|đạt (tới )?giới hạn|vượt (quá )?giới hạn|hết hạn mức|hết số lượt|giới hạn (tạo|số) video/i";
     /** Hết lượt là của cả tài khoản và có thể hiện thành banner ngoài khung chat → đọc cả trang. */
-    private static final String QUOTA_JS = "(() => { const t = document.body.innerText;"
+    static final String QUOTA_JS = "(() => { const t = document.body.innerText;"
             + " return " + QUOTA_RE + ".test(t) })()";
 
     /** Số lần gửi lại khi Muse chặn theo khu vực. */
@@ -950,424 +750,52 @@ public class MuseService {
     static final String REGION_BLOCKED_RE = "/(not|isn.t|is not|unavailable)[^.]{0,60}(your|this) (region|country|area|location)"
             + "|không khả dụng[^.]{0,60}khu vực|khu vực của bạn[^.]{0,40}(chặn|không)/i";
     /** Chỉ đọc khung đoạn chat (role=log), không đọc danh sách việc bên phải (có tóm tắt của các clip khác). */
-    private static final String REGION_BLOCKED_JS = "(() => { const t = (document.querySelector('[role=log]') || document.body).innerText.slice(-2500);"
+    static final String REGION_BLOCKED_JS = "(() => { const t = (document.querySelector('[role=log]') || document.body).innerText.slice(-2500);"
             + " return " + REGION_BLOCKED_RE + ".test(t) })()";
 
-    /** Ghi IP hiện tại của hồ sơ (sau khi bấm "Bật US") để bảng tài khoản hiện IP và báo trùng. */
-    private void noteIp(String acct, ChromeCdp.Session s) {
-        MuseAccounts.Account a = accounts.get(acct);
-        exitCountry(acct, s, null, a != null && a.name != null ? a.name : acct);
-    }
 
-    /** Quốc gia của IP mà Chrome Muse đang đi ra (qua extension VPN); null nếu không đọc được. Ghi luôn IP vào tài khoản. */
-    private String exitCountry(String acct, ChromeCdp.Session s, Consumer<String> say, String label) {
-        try {
-            Object c = s.evalStrict("fetch('https://ipinfo.io/json', {cache: 'no-store'}).then(r => r.json())"
-                    + ".then(j => (j.country || '') + '|' + (j.ip || '') + '|' + (j.city || '')).catch(() => null)", 20);
-            if (!(c instanceof String str) || str.isBlank()) return null;
-            String[] p = str.split("\\|", -1);
-            String country = p[0].isBlank() ? null : p[0];
-            String ip = p.length > 1 && !p[1].isBlank() ? p[1] : null;
-            if (ip != null && country != null) {
-                String where = p.length > 2 && !p[2].isBlank() ? country + " · " + p[2] : country;
-                List<String> same = accounts.setIp(acct, ip, where);
-                if (!same.isEmpty() && say != null) {
-                    say.accept("⚠ " + label + " đang ra cùng IP " + ip + " với " + String.join(", ", same)
-                            + " – Urban VPN cấp trùng máy chủ; nên bấm nối lại VPN ở một hồ sơ để đổi IP");
-                }
-                log.info("Muse {}: IP {} ({}){}", label, ip, where, same.isEmpty() ? "" : " – TRÙNG với " + same);
-            }
-            return country;
-        } catch (Exception e) {
-            return null;
-        }
-    }
 
-    /** Trước khi gửi: Chrome Muse phải ra IP đúng nước (mặc định US). Sai nước thì tự bật Urban VPN; không được thì chờ người dùng. */
-    private void requireCountry(String acct, ChromeCdp.Session s, String label, Consumer<String> say, BooleanSupplier cancelled) throws Exception {
-        String want = config.museCountry();
-        if (want.isEmpty()) return;
-        boolean tried = false;
-        long end = System.currentTimeMillis() + 5 * 60_000L;
-        while (true) {
-            String c = exitCountry(acct, s, say, label);
-            if (c == null || want.equalsIgnoreCase(c)) return; // không đọc được IP thì cứ gửi (Muse sẽ tự báo nếu bị chặn)
-            if (!tried && hasVpnExtension(acct) && !hasProxy(acct)) { // tự bật VPN một lần (tài khoản dùng proxy riêng thì không)
-                tried = true;
-                say.accept("Đang tự bật Urban VPN (US) cho " + label + "…");
-                try {
-                    if (connectVpn(acct)) continue;
-                } catch (Exception e) {
-                    log.debug("connectVpn {}: {}", acct, e.toString());
-                }
-            }
-            if (System.currentTimeMillis() > end) {
-                throw new IOException("Chrome của " + label + " đang ra IP " + c + " (cần " + want + ") – bật Urban VPN chọn United States rồi chạy lại");
-            }
-            say.accept("⚠ Chrome của " + label + " đang ra IP " + c + ", cần " + want + " – bật Urban VPN (United States); app chờ…");
-            sleepUnlessCancelled(15_000, cancelled);
-        }
-    }
 
-    private static void sleepUnlessCancelled(long ms, BooleanSupplier cancelled) throws InterruptedException {
-        long end = System.currentTimeMillis() + ms;
-        while (System.currentTimeMillis() < end) {
-            if (cancelled.getAsBoolean()) throw new InterruptedException("Đã dừng");
-            Thread.sleep(1000);
-        }
-    }
 
-    /** Câu dẫn để Muse làm đúng một video theo brief, không hỏi lại, không làm bản nháp. */
-    static String wrap(String prompt, int images, int seconds, String ratio) {
-        StringBuilder b = new StringBuilder();
-        b.append("Make exactly ONE video from the brief below, right now. Do not ask questions and do not make a simpler or draft version first. ");
-        b.append("Length: ").append(seconds).append(" seconds. Aspect ratio: ").append(ratio == null ? "16:9" : ratio).append(". ");
-        if (images > 0) {
-            b.append("The ").append(images).append(" attached images are @Image 1 to @Image ").append(images)
-                    .append(", in the order they were attached; use them exactly as the brief says. ");
-        }
-        b.append("Follow the brief exactly (shots, timing, dialogue, sound).\n\nBRIEF:\n").append(prompt);
-        return b.toString();
-    }
 
     // ---------- các bước trên trang ----------
 
-    private ChromeCdp.Session page(String acct, String targetId) throws Exception {
-        for (int i = 0; i < 50; i++) {
-            for (Map<String, Object> p : browser(acct).pages()) {
-                if (targetId.equals(p.get("id"))) return ChromeCdp.Session.connect(String.valueOf(p.get("ws")));
-            }
-            Thread.sleep(200);
-        }
-        throw new IOException("Không kết nối được tab Muse");
-    }
 
-    private void closeTarget(String acct, String targetId) {
-        if (targetId == null || acct == null) return;
-        try (ChromeCdp.Session b = browser(acct).browser()) {
-            b.send("Target.closeTarget", Map.of("targetId", targetId));
-        } catch (Exception e) {
-            log.debug("Không đóng được tab Muse: {}", e.toString());
-        }
-    }
 
-    /**
-     * Mở tab hiển thị rồi điều hướng tới {@code url}. Tab nền bị Chrome giảm tốc / không dựng trang (Muse báo "Delivery not
-     * confirmed", ô nhắn tin không hiện); tạo tab thẳng với url đôi khi kẹt ở about:blank nên điều hướng bằng Page.navigate.
-     */
-    private String openTab(String acct, String url) throws Exception {
-        String tab;
-        try (ChromeCdp.Session b = browser(acct).browser()) {
-            tab = Json.str(b.send("Target.createTarget", Map.of("url", "about:blank")), "targetId");
-        }
-        if (tab == null) throw new IOException("Không mở được tab Muse");
-        try (ChromeCdp.Session s = page(acct, tab)) {
-            keepActive(s);
-            s.send("Page.navigate", Map.of("url", url), 30);
-        }
-        return tab;
-    }
 
     /** Cạnh dài tối đa của ảnh gửi Muse (ảnh gốc 5–10 MB qua VPN tải rất chậm → "Still sending"). */
-    private static final int MAX_SIDE = 1600;
+    static final int MAX_SIDE = 1600;
 
-    /** Thu nhỏ ảnh tham chiếu về JPEG cạnh dài ≤1600px vào thư mục tạm (giữ thứ tự, tên theo mã ảnh). */
-    static List<Path> shrink(List<Path> images, Consumer<String> say) throws IOException {
-        Path dir = Files.createTempDirectory("muse-refs-");
-        List<Path> out = new ArrayList<>();
-        long before = 0, after = 0;
-        for (Path p : images) {
-            before += Files.size(p);
-            java.awt.image.BufferedImage src = javax.imageio.ImageIO.read(p.toFile());
-            if (src == null) throw new IOException("Không đọc được ảnh " + p.getFileName());
-            double k = Math.min(1.0, (double) MAX_SIDE / Math.max(src.getWidth(), src.getHeight()));
-            int w = (int) Math.round(src.getWidth() * k), h = (int) Math.round(src.getHeight() * k);
-            java.awt.image.BufferedImage dst = new java.awt.image.BufferedImage(w, h, java.awt.image.BufferedImage.TYPE_INT_RGB);
-            java.awt.Graphics2D g = dst.createGraphics();
-            g.setRenderingHint(java.awt.RenderingHints.KEY_INTERPOLATION, java.awt.RenderingHints.VALUE_INTERPOLATION_BICUBIC);
-            g.setRenderingHint(java.awt.RenderingHints.KEY_RENDERING, java.awt.RenderingHints.VALUE_RENDER_QUALITY);
-            g.setColor(java.awt.Color.WHITE);
-            g.fillRect(0, 0, w, h);
-            g.drawImage(src, 0, 0, w, h, null);
-            g.dispose();
-            String base = p.getFileName().toString().replaceFirst("\\.[^.]+$", "");
-            Path f = dir.resolve(String.format("%02d-%s.jpg", out.size() + 1, base));
-            javax.imageio.ImageWriter wr = javax.imageio.ImageIO.getImageWritersByFormatName("jpg").next();
-            javax.imageio.ImageWriteParam prm = wr.getDefaultWriteParam();
-            prm.setCompressionMode(javax.imageio.ImageWriteParam.MODE_EXPLICIT);
-            prm.setCompressionQuality(0.88f);
-            try (javax.imageio.stream.ImageOutputStream ios = javax.imageio.ImageIO.createImageOutputStream(f.toFile())) {
-                wr.setOutput(ios);
-                wr.write(null, new javax.imageio.IIOImage(dst, null, null), prm);
-            } finally {
-                wr.dispose();
-            }
-            after += Files.size(f);
-            out.add(f);
-        }
-        say.accept("Đã thu nhỏ " + out.size() + " ảnh: " + before / 1_048_576 + " MB → " + Math.max(1, after / 1_048_576) + " MB");
-        return out;
-    }
 
-    /** Chờ tin nhắn (kèm ảnh) tới máy chủ Muse: hết dòng "Still sending / Đang gửi" (VPN chậm có thể mất vài phút). */
-    private static void waitDelivered(ChromeCdp.Session s, Consumer<String> say) throws Exception {
-        long start = System.currentTimeMillis();
-        while (System.currentTimeMillis() - start < 10 * 60_000L) {
-            Thread.sleep(3000);
-            Object sending = s.eval("/still sending|sending…|đang gửi/i.test((document.querySelector('[role=log]') || document.body).innerText.slice(-2500))");
-            if (!Boolean.TRUE.equals(sending)) return;
-            if (Boolean.TRUE.equals(s.eval(UNDELIVERED))) break;
-            say.accept("Muse đang nhận tin nhắn + ảnh (" + (System.currentTimeMillis() - start) / 1000 + "s)…");
-        }
-        throw new IOException("Muse chưa nhận được tin nhắn (vẫn \"Still sending\" / Delivery not confirmed) – VPN / mạng của Chrome Muse quá chậm, thử server VPN khác rồi chạy lại");
-    }
 
-    /** Báo trang luôn được xem / đang focus để Chrome không giảm tốc hay đóng băng tab Muse khi cửa sổ bị che. */
-    private static void keepActive(ChromeCdp.Session s) {
-        try {
-            s.send("Emulation.setFocusEmulationEnabled", Map.of("enabled", true));
-            s.send("Page.enable", Map.of());
-            s.send("Page.setWebLifecycleState", Map.of("state", "active"));
-        } catch (Exception e) {
-            log.debug("keepActive: {}", e.toString());
-        }
-    }
 
     /** Muse báo tin nhắn chưa tới máy chủ ("Delivery not confirmed" / "chưa gửi được"). */
-    private static final String UNDELIVERED = "/delivery not confirmed|not delivered|couldn.t send|failed to send|chưa gửi được|không gửi được|gửi không thành công/i"
+    static final String UNDELIVERED = "/delivery not confirmed|not delivered|couldn.t send|failed to send|chưa gửi được|không gửi được|gửi không thành công/i"
             + ".test((document.querySelector('[role=log]') || document.body).innerText.slice(-2500))";
 
     /** JS tìm ô nhắn tin (textarea đang hiện, không nằm trong hộp thoại). */
-    private static final String COMPOSER = "[...document.querySelectorAll('textarea')].find(t => t.offsetParent && !t.closest('[role=dialog]'))";
+    static final String COMPOSER = "[...document.querySelectorAll('textarea')].find(t => t.offsetParent && !t.closest('[role=dialog]'))";
 
-    /** Chờ ô nhắn tin hiện ra; null nếu hết giờ (thường là chưa đăng nhập). */
-    private static Object waitComposer(ChromeCdp.Session s, long ms) throws Exception {
-        long end = System.currentTimeMillis() + ms;
-        while (System.currentTimeMillis() < end) {
-            Object ok = s.eval("!!(" + COMPOSER + ")");
-            if (Boolean.TRUE.equals(ok)) return Boolean.TRUE;
-            Thread.sleep(1000);
-        }
-        return null;
-    }
 
-    /** Gắn ảnh vào ô file của khung chat (CDP DOM.setFileInputFiles – không giới hạn dung lượng như kéo thả). */
-    private static void attach(ChromeCdp.Session s, List<Path> images, Consumer<String> say) throws Exception {
-        say.accept("Đang gắn " + images.size() + " ảnh tham chiếu vào Muse…");
-        Object doc = s.send("DOM.getDocument", Map.of("depth", 0));
-        Object root = Json.path(doc, "root", "nodeId");
-        Object q = s.send("DOM.querySelector", Map.of("nodeId", root, "selector", "input[type=file]"));
-        Object node = Json.path(q, "nodeId");
-        if (!(node instanceof Number n) || n.intValue() == 0) throw new IOException("Không thấy ô đính kèm ảnh trên Muse (giao diện đã đổi?)");
-        List<String> files = new ArrayList<>();
-        for (Path p : images) files.add(p.toAbsolutePath().toString());
-        s.send("DOM.setFileInputFiles", Map.of("nodeId", node, "files", files), 30);
-        // chờ Muse tải ảnh lên (mỗi ảnh vài giây)
-        Thread.sleep(3000L + 1500L * images.size());
-    }
 
-    /** Dán chữ vào ô nhắn tin rồi Enter; ô chưa trống thì bấm nút gửi. */
-    private static void send(ChromeCdp.Session s, String text) throws Exception {
-        s.eval("(" + COMPOSER + ")?.focus()");
-        s.send("Input.insertText", Map.of("text", text), 30);
-        Thread.sleep(800);
-        key(s, "Enter", 13);
-        for (int i = 0; i < 10; i++) {
-            Thread.sleep(1000);
-            Object left = s.eval("((" + COMPOSER + ")?.value || '').length");
-            if (left instanceof Number n && n.intValue() == 0) return;
-            if (i == 4) {
-                s.eval("[...document.querySelectorAll('button')].find(b => /gửi|send/i.test(b.getAttribute('aria-label') || '') && !b.disabled)?.click()");
-            }
-        }
-        throw new IOException("Muse chưa nhận tin nhắn (ô nhắn tin vẫn còn chữ) – có thể ảnh chưa tải xong hoặc prompt quá dài");
-    }
 
-    private static void key(ChromeCdp.Session s, String key, int code) throws Exception {
-        Map<String, Object> down = new LinkedHashMap<>();
-        down.put("type", "keyDown");
-        down.put("key", key);
-        down.put("code", key);
-        down.put("windowsVirtualKeyCode", code);
-        if ("Enter".equals(key)) down.put("text", "\r");
-        s.send("Input.dispatchKeyEvent", down);
-        Map<String, Object> up = new LinkedHashMap<>(down);
-        up.put("type", "keyUp");
-        up.remove("text");
-        s.send("Input.dispatchKeyEvent", up);
-    }
 
     /** Tên các file .mp4 Muse đã gửi trong đoạn chat (theo nhãn nút video). */
-    private static final String VIDEO_NAMES = "[...new Set([...document.querySelectorAll('[aria-label*=\".mp4\"]')]"
+    static final String VIDEO_NAMES = "[...new Set([...document.querySelectorAll('[aria-label*=\".mp4\"]')]"
             + ".map(b => (b.getAttribute('aria-label').match(/([^\\s\\/]+\\.mp4)/) || [])[1]).filter(Boolean))]";
 
-    private Result waitAndDownload(String acct, String tab, ChromeCdp.Session first, int seconds, Path target, Consumer<String> say,
-                                   BooleanSupplier cancelled, String threadUrl) throws Exception {
-        ChromeCdp.Session s = first;
-        int drops = 0;
-        long start = System.currentTimeMillis();
-        long firstVideoAt = 0;
-        boolean nudged = false;
-        Map<String, double[]> seen = new LinkedHashMap<>(); // tên file → [giây, rộng, cao]
-        while (true) {
-            if (cancelled.getAsBoolean()) throw new InterruptedException("Đã dừng – video Muse (nếu có) vẫn ở đoạn chat " + threadUrl);
-            long now = System.currentTimeMillis();
-            Object names;
-            try {
-                names = s.eval(VIDEO_NAMES);
-                if (seen.isEmpty() && Boolean.TRUE.equals(s.eval(REGION_BLOCKED_JS))) throw new RegionBlocked();
-                if (seen.isEmpty() && Boolean.TRUE.equals(s.eval(QUOTA_JS))) throw new QuotaReached();
-                if (seen.isEmpty() && Boolean.TRUE.equals(s.eval(EXPIRED_JS))) throw new IOException(
-                        "Muse báo phiên đăng nhập hết hạn khi tạo video – đăng nhập lại tài khoản này (cookie mới hoặc đăng nhập OTP) rồi chạy lại. Đoạn chat: " + threadUrl);
-                if (now - start > 60_000 && now - start < 5 * 60_000 && Boolean.TRUE.equals(s.eval(UNDELIVERED))) {
-                    throw new IOException("Muse báo tin nhắn chưa gửi tới máy chủ (Delivery not confirmed) – kiểm tra VPN / mạng của Chrome Muse rồi chạy lại clip");
-                }
-            } catch (java.util.concurrent.ExecutionException | java.util.concurrent.TimeoutException e) {
-                // kết nối DevTools tới tab bị ngắt (tab chuyển tiến trình / Chrome bận) → nối lại đúng tab
-                if (++drops > 5) throw new IOException("Mất kết nối tới tab Muse – xem đoạn chat " + threadUrl, e);
-                say.accept("Mất kết nối tab Muse, nối lại (" + drops + ")…");
-                if (s != first) s.close();
-                Thread.sleep(3000);
-                s = page(acct, tab);
-                keepActive(s);
-                continue;
-            }
-            if (names instanceof List<?> list) {
-                for (Object o : list) {
-                    String name = String.valueOf(o);
-                    if (seen.containsKey(name)) continue;
-                    double[] info = probe(s, name);
-                    if (info == null) continue; // trình xem chưa mở được, thử vòng sau
-                    seen.put(name, info);
-                    if (firstVideoAt == 0) firstVideoAt = now;
-                    say.accept("Muse đã gửi " + name + " (" + Math.round(info[0]) + "s, " + (int) info[1] + "×" + (int) info[2] + ")");
-                }
-            }
-            // Mở lại đoạn chat: Muse hiện video thành trình phát ngay trong trang (không có nút tên .mp4) → lấy theo src
-            if (s.eval(INLINE_VIDEOS) instanceof List<?> inl) {
-                for (Object o : inl) {
-                    if (!(o instanceof List<?> v) || v.size() != 4) continue;
-                    String key = "src:" + v.get(0);
-                    if (seen.containsKey(key)) continue;
-                    double[] info = {((Number) v.get(1)).doubleValue(), ((Number) v.get(2)).doubleValue(), ((Number) v.get(3)).doubleValue()};
-                    seen.put(key, info);
-                    if (firstVideoAt == 0) firstVideoAt = now;
-                    say.accept("Thấy video Muse trong trang (" + Math.round(info[0]) + "s, " + (int) info[1] + "×" + (int) info[2] + ")");
-                }
-            }
-            String best = longest(seen);
-            if (best != null) {
-                double got = seen.get(best)[0];
-                boolean full = got >= seconds - 3;
-                if (full || now - firstVideoAt > DRAFT_GRACE_MS || now - start > MAX_WAIT_MS) {
-                    say.accept("Đang tải " + best + " từ Muse…");
-                    download(s, best, target);
-                    double[] i = seen.get(best);
-                    return new Result(acct, threadUrl, i[0], (int) i[1], (int) i[2]);
-                }
-                say.accept("Muse gửi bản ngắn " + Math.round(got) + "s, chờ bản " + seconds + "s…");
-            } else {
-                if (now - start > MAX_WAIT_MS) throw new IOException("Muse không trả video sau " + MAX_WAIT_MS / 60_000 + " phút – xem đoạn chat " + threadUrl);
-                if (!nudged && now - start > NUDGE_AFTER_MS && !busy(s)) {
-                    nudged = true;
-                    say.accept("Muse chưa làm video – nhắc làm luôn…");
-                    send(s, "Please make the video now exactly as the brief says, no questions.");
-                } else {
-                    say.accept("Muse đang làm video (" + (now - start) / 1000 + "s)…");
-                }
-            }
-            Thread.sleep(10_000);
-        }
-    }
 
-    /** Muse còn đang làm (có dòng trạng thái "Tạo video" / "đang"…) – chỉ để quyết định có nhắc hay không. */
-    private static boolean busy(ChromeCdp.Session s) throws Exception {
-        Object r = s.eval("/tạo video|tạo nhạc|đang làm|generating|creating/i.test((document.querySelector('[role=log]') || document.body).innerText.slice(-2500))");
-        return Boolean.TRUE.equals(r);
-    }
 
-    private static String longest(Map<String, double[]> seen) {
-        String best = null;
-        for (var e : seen.entrySet()) if (best == null || e.getValue()[0] > seen.get(best)[0]) best = e.getKey();
-        return best;
-    }
 
-    /** JS mở trình xem video theo tên file. */
-    private static String openViewer(String name) {
-        // nút đang hiện trước; không có thì nút nào cũng được (cuộn tới rồi bấm)
-        return "(() => { const all = [...document.querySelectorAll('[aria-label*=' + JSON.stringify(" + Json.write(name) + ") + ']')];"
-                + " const b = all.find(x => x.offsetParent) || all[0]; if (!b) return false; b.scrollIntoView({block: 'center'}); b.click();"
-                + " return true; })()";
-    }
 
-    /** Mở trình xem video, thử lại vài lần (ngay sau khi đóng trình xem, nút video có thể chưa bấm được). */
-    private static boolean openViewerRetry(ChromeCdp.Session s, String name) throws Exception {
-        for (int i = 0; i < 10; i++) {
-            Object big = s.eval("(() => { const v = " + BIG_VIDEO + "; return !!(v && v.videoWidth >= 640) })()");
-            if (Boolean.TRUE.equals(big)) return true; // trình xem đang mở sẵn
-            if (Boolean.TRUE.equals(s.eval(openViewer(name)))) return true;
-            Thread.sleep(1000);
-        }
-        return false;
-    }
 
     /** JS: các video ≥640px đã tải xong trên trang: [src, giây, rộng, cao]. */
-    private static final String INLINE_VIDEOS = "[...document.querySelectorAll('video')].filter(v => v.videoWidth >= 640 && isFinite(v.duration)"
+    static final String INLINE_VIDEOS = "[...document.querySelectorAll('video')].filter(v => v.videoWidth >= 640 && isFinite(v.duration)"
             + " && v.duration > 0 && (v.currentSrc || v.src)).map(v => [v.currentSrc || v.src, v.duration, v.videoWidth, v.videoHeight])";
 
     /** JS tìm video lớn nhất đang có trên trang (trình xem), bỏ ảnh động avatar. */
-    private static final String BIG_VIDEO = "[...document.querySelectorAll('video')].filter(v => v.videoWidth > 0 && (v.currentSrc || v.src))"
+    static final String BIG_VIDEO = "[...document.querySelectorAll('video')].filter(v => v.videoWidth > 0 && (v.currentSrc || v.src))"
             + ".sort((a, b) => b.videoWidth * b.videoHeight - a.videoWidth * a.videoHeight || b.duration - a.duration)[0]";
 
-    /** Mở trình xem để đọc thời lượng / kích thước video; null nếu chưa đọc được. */
-    private static double[] probe(ChromeCdp.Session s, String name) throws Exception {
-        if (!Boolean.TRUE.equals(s.eval(openViewer(name)))) return null;
-        try {
-            for (int i = 0; i < 20; i++) {
-                Thread.sleep(500);
-                Object r = s.eval("(() => { const v = " + BIG_VIDEO + "; return v && v.videoWidth >= 640 && isFinite(v.duration)"
-                        + " ? [v.duration, v.videoWidth, v.videoHeight] : null })()");
-                if (r instanceof List<?> l && l.size() == 3) {
-                    return new double[] {((Number) l.get(0)).doubleValue(), ((Number) l.get(1)).doubleValue(), ((Number) l.get(2)).doubleValue()};
-                }
-            }
-            return null;
-        } finally {
-            key(s, "Escape", 27);
-            Thread.sleep(500);
-        }
-    }
 
-    /** Mở trình xem, đọc blob video theo từng khúc base64 rồi ghi ra file (ghi file tạm rồi đổi tên). */
-    private static void download(ChromeCdp.Session s, String name, Path target) throws Exception {
-        boolean inline = name.startsWith("src:"); // video phát ngay trong trang: tải thẳng theo src, không mở trình xem
-        if (!inline && !openViewerRetry(s, name)) throw new IOException("Không mở được video " + name + " trên Muse");
-        try {
-            Object size = null;
-            for (int i = 0; i < 40 && !(size instanceof Number); i++) {
-                Thread.sleep(500);
-                String src = inline ? Json.write(name.substring(4)) : "(() => { const v = " + BIG_VIDEO + "; return v && v.videoWidth >= 640 ? (v.currentSrc || v.src) : null })()";
-                size = s.evalStrict("(async () => { const src = " + src + "; if (!src) return null;"
-                        + " window.__museBlob = await fetch(src).then(r => r.blob()); return window.__museBlob.size })()", 120);
-            }
-            if (!(size instanceof Number n) || n.longValue() == 0) throw new IOException("Không đọc được file video " + name + " trên Muse");
-            long total = n.longValue();
-            Files.createDirectories(target.getParent());
-            Path tmp = target.resolveSibling(target.getFileName() + ".part");
-            try (OutputStream out = Files.newOutputStream(tmp)) {
-                for (long off = 0; off < total; off += CHUNK) {
-                    long end = Math.min(total, off + CHUNK);
-                    Object b64 = s.evalStrict("new Promise((res, rej) => { const fr = new FileReader(); fr.onload = () => res(fr.result.split(',')[1]);"
-                            + " fr.onerror = rej; fr.readAsDataURL(window.__museBlob.slice(" + off + ", " + end + ")) })", 60);
-                    if (!(b64 instanceof String str)) throw new IOException("Đọc video Muse bị ngắt ở byte " + off);
-                    out.write(Base64.getDecoder().decode(str));
-                }
-            }
-            if (Files.size(tmp) != total) throw new IOException("File video Muse thiếu dữ liệu (" + Files.size(tmp) + "/" + total + " byte)");
-            Files.move(tmp, target, StandardCopyOption.REPLACE_EXISTING);
-            s.eval("window.__museBlob = null");
-        } finally {
-            key(s, "Escape", 27);
-        }
-    }
 }

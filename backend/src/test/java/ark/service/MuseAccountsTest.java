@@ -104,13 +104,13 @@ class MuseAccountsTest {
 
     @Test
     void parseCookiesBuildsMuseCookies() {
-        var cks = MuseService.parseCookies("hatch_sess=abc%3Adef; other=xyz");
+        var cks = MuseLoginSteps.parseCookies("hatch_sess=abc%3Adef; other=xyz");
         assertEquals(2, cks.size());
         assertEquals("hatch_sess", cks.get(0).get("name"));
         assertEquals("abc%3Adef", cks.get(0).get("value")); // giữ nguyên URL-encode
         assertEquals(".muse.ai", cks.get(0).get("domain"));
         assertEquals(Boolean.TRUE, cks.get(0).get("secure"));
-        assertTrue(MuseService.parseCookies("  ").isEmpty());
+        assertTrue(MuseLoginSteps.parseCookies("  ").isEmpty());
     }
 
     @Test
