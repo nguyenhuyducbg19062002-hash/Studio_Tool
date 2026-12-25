@@ -1,5 +1,6 @@
 <script setup>
-import { ref, onMounted, onUnmounted } from 'vue'
+import { ref, onMounted } from 'vue'
+import { usePolling } from '../composables/usePolling'
 import PageHeader from '../components/PageHeader.vue'
 import MuseAccountsTable from '../components/muse/MuseAccountsTable.vue'
 import MuseLoginAllPanel from '../components/muse/MuseLoginAllPanel.vue'
@@ -13,13 +14,8 @@ import { useMuse } from '../composables/useMuse'
  */
 const { busy, loading, load, addOne } = useMuse()
 const tab = ref('login')
-let timer = null
-
-onMounted(() => {
-  load(false)
-  timer = setInterval(() => { if (!busy.value) load(false) }, 15000)
-})
-onUnmounted(() => clearInterval(timer))
+onMounted(() => load(false))
+usePolling(() => { if (!busy.value) load(false) }, 15000)
 </script>
 
 <template>

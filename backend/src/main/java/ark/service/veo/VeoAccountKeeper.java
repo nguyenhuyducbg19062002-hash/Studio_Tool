@@ -56,8 +56,39 @@ public class VeoAccountKeeper {
         soon.add(id);
     }
 
+    /**
+     * Kiểm tra tài khoản gọi mạng Google (mỗi bước chờ tới cả phút) – chạy ở luồng riêng (25/12/2026). Trước đây chạy ngay trên
+     * luồng hẹn giờ duy nhất của app nên lúc Google chậm / proxy chết thì việc chia clip, chia ảnh của mọi dự án đứng theo.
+     */
+    private final java.util.concurrent.ExecutorService worker = java.util.concurrent.Executors.newSingleThreadExecutor(r -> {
+        Thread t = new Thread(r, "veo-keeper");
+        t.setDaemon(true);
+        return t;
+    });
+    private final java.util.concurrent.atomic.AtomicBoolean ticking = new java.util.concurrent.atomic.AtomicBoolean();
+
     @Scheduled(fixedDelay = 5000, initialDelay = 12000)
     public void tick() {
+        if (!enabled || !ticking.compareAndSet(false, true)) return; // lượt trước chưa xong thì bỏ lượt này
+        try {
+            worker.submit(() -> {
+                try {
+                    runTick();
+                } finally {
+                    ticking.set(false);
+                }
+            });
+        } catch (java.util.concurrent.RejectedExecutionException e) {
+            ticking.set(false);
+        }
+    }
+
+    @jakarta.annotation.PreDestroy
+    void stopWorker() {
+        worker.shutdownNow();
+    }
+
+    void runTick() {
         if (!enabled) return;
         recheckBenched();
         resumeWaitingProjects();

@@ -191,7 +191,15 @@ public class FileLibraryService {
     }
 
     public Path pathOf(GeneratedFile f) {
-        return resolve(f.getPath());
+        try {
+            return resolve(f.getPath());
+        } catch (IllegalArgumentException e) {
+            // 25/12/2026: file do app ghi vào thư mục của một dự án đã bị xoá (giữ video / ảnh): đường dẫn đầy đủ không còn thuộc
+            // dự án nào → trước đây cả trang Thư viện báo lỗi 400. Bản ghi do app tạo nên dùng đúng đường dẫn đã lưu.
+            String r = f.getPath() == null ? "" : f.getPath().replace('\\', '/');
+            if (isAbsolute(r)) return Path.of(r).toAbsolutePath().normalize();
+            throw e;
+        }
     }
 
     public GeneratedFileDto toDto(GeneratedFile f) {

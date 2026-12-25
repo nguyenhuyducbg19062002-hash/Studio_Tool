@@ -141,7 +141,7 @@ class FlowSessionServiceTest {
         try {
             VeoAccountDto a = add("auto", "SID=GOOD");
             assertNull(accounts.list().get(0).credits());
-            keeper.tick(); // chưa kiểm tra lần nào → kiểm tra ngay
+            keeper.runTick(); // chưa kiểm tra lần nào → kiểm tra ngay
             VeoAccountDto now = accounts.list().get(0);
             assertEquals(VeoAccount.Status.ACTIVE, now.status());
             assertEquals(730, now.credits());
@@ -149,10 +149,10 @@ class FlowSessionServiceTest {
             assertTrue(now.cookieUpdatedAt() != null && now.lastCheckedAt() != null);
 
             RPCS.clear();
-            keeper.tick(); // vừa kiểm tra → chưa tới chu kỳ, không gọi Flow
+            keeper.runTick(); // vừa kiểm tra → chưa tới chu kỳ, không gọi Flow
             assertTrue(RPCS.isEmpty(), RPCS.toString());
             keeper.refreshSoon(a.id()); // bấm "làm mới ngay" / vừa dán cookie
-            keeper.tick();
+            keeper.runTick();
             assertEquals(List.of("nzlxg"), RPCS);
         } finally {
             org.springframework.test.util.ReflectionTestUtils.setField(keeper, "enabled", false);

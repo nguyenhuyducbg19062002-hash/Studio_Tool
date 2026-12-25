@@ -116,6 +116,25 @@ public class ScriptRunner {
     final ClipRunnerApi888 api888Part = new ClipRunnerApi888(this);
     final ClipErrorPolicy errors = new ClipErrorPolicy(this);
 
+    /** Mỗi phút xem lại clip "đang tạo" mà không còn luồng nào chạy. */
+    static final long ORPHAN_CHECK_MS = 60_000;
+    private long lastOrphanCheck = System.currentTimeMillis();
+
+    /**
+     * Clip kẹt GENERATING (25/12/2026): luồng chạy clip bị lỗi ngay lúc ghi kết quả (khoá DB hết giờ…) thì thoát mà clip vẫn
+     * "đang tạo" mãi, không ai chạy tiếp (trước đây chỉ khởi động lại app mới gỡ được). Đưa về hàng chờ, GIỮ taskId → lần chạy
+     * sau theo dõi tiếp task cũ, không gửi lại (không tính tiền 2 lần).
+     */
+    void requeueOrphans() {
+        for (ScriptClip c : clips.findByStatus(ScriptClip.Status.GENERATING)) {
+            if (active.containsKey(c.getId())) continue;
+            if (clips.moveIf(c.getId(), ScriptClip.Status.GENERATING, ScriptClip.Status.PENDING,
+                    "Bộ chạy mất dấu clip – tự xếp lại" + (c.getTaskId() == null ? "" : ", theo dõi tiếp task " + c.getTaskId()), null, null) > 0) {
+                log.warn("Clip {} ({}) kẹt đang tạo không có luồng chạy – đưa về hàng chờ (task {})", c.getId(), c.getCode(), c.getTaskId());
+            }
+        }
+    }
+
     /** Backend khởi động lại: clip đang tạo dở quay về hàng đợi (giữ taskId → chỉ theo dõi tiếp, không gửi lại). */
     @EventListener(ApplicationReadyEvent.class)
     public void recover() {
@@ -161,6 +180,14 @@ public class ScriptRunner {
 
     @Scheduled(fixedDelay = 1500, initialDelay = 5000)
     public synchronized void dispatch() {
+        if (System.currentTimeMillis() - lastOrphanCheck > ORPHAN_CHECK_MS) {
+            lastOrphanCheck = System.currentTimeMillis();
+            try {
+                requeueOrphans();
+            } catch (Exception e) {
+                log.warn("Kiểm tra clip mất dấu lỗi: {}", e.toString());
+            }
+        }
         for (ScriptProject p : projects.findByStatus(ScriptProject.Status.RUNNING)) {
             try {
                 dispatch(p);
@@ -203,8 +230,11 @@ public class ScriptRunner {
         // Không còn gì để chạy
         ScriptProject fresh = projects.findById(p.getId()).orElse(null);
         if (fresh == null || fresh.getStatus() != ScriptProject.Status.RUNNING) return;
-        if (blocked > 0 && references.countByProjectIdAndImageStatusIn(p.getId(),
-                Set.of(ScriptReference.ImageStatus.PENDING, ScriptReference.ImageStatus.GENERATING, ScriptReference.ImageStatus.REVIEW)) > 0) {
+        // Chỉ chờ khi chính các mã đang thiếu có ảnh đang tạo / chờ duyệt (25/12/2026: trước đây một ảnh KHÔNG liên quan đang chờ duyệt
+        // cũng làm dự án "Đang chạy" mãi, không làm gì, không có lý do tạm dừng)
+        Set<ScriptReference.ImageStatus> busyImage = Set.of(ScriptReference.ImageStatus.PENDING, ScriptReference.ImageStatus.GENERATING,
+                ScriptReference.ImageStatus.REVIEW);
+        if (blocked > 0 && refs.values().stream().anyMatch(r -> missingCodes.contains(r.getCode()) && busyImage.contains(r.getImageStatus()))) {
             return; // ảnh tham chiếu đang được tạo / chờ duyệt – clip sẽ chạy khi ảnh được duyệt
         }
         if (blocked > 0) {
@@ -644,13 +674,17 @@ public class ScriptRunner {
      * Có asset Virtual Portrait Active tên trùng mã (tên asset hoặc tên group, vd upload trên console) → tải về thư viện,
      * gán cho mã, bỏ đánh dấu chặn. Trả về file đã gắn asset, hoặc null nếu không có / lỗi.
      */
+    private final Object vpLinkLock = new Object();
+
     private GeneratedFile linkVpAsset(ScriptProject project, ScriptReference r, Consumer<String> say) {
         if (!assetLibrary.hasKeys()) return null;
         try {
             Map<String, Object> hit = assetLibrary.findAssetFor(assetLibrary.activeAssetsCached(false), r.getCode(), project);
             if (hit == null) return null;
             GeneratedFile f;
-            synchronized (this) {
+            // Khoá riêng (25/12/2026): trước đây khoá chung của bộ chạy → một lần tải asset chậm (tới 15 phút) treo việc chia clip
+            // và ghi tiến độ của mọi dự án. Vẫn chỉ một lượt gắn asset mỗi lúc để 2 clip không tải trùng một ảnh.
+            synchronized (vpLinkLock) {
                 f = assetLibrary.fileForAsset(hit, fileLibrary.root().resolve("assets").resolve(project.getFolder()), r.getCode(), project.getId());
                 ScriptReference fresh = references.findById(r.getId()).orElse(r);
                 fresh.setFileId(f.getId());

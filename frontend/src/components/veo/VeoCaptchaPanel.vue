@@ -1,5 +1,6 @@
 <script setup>
-import { ref, reactive, onMounted, onUnmounted } from 'vue'
+import { ref, reactive, onMounted } from 'vue'
+import { usePolling } from '../../composables/usePolling'
 import { ElMessage } from 'element-plus'
 import api, { formatTime } from '../../api'
 import StatusBadge from '../StatusBadge.vue'
@@ -9,7 +10,6 @@ const browsers = ref([])
 const busy = ref('')
 const form = reactive({ autoRefreshMinutes: 3, captchaBrowsers: 1, threadsPerAccount: 20, imageThreadsPerAccount: 50, proxy: '', hideCaptcha: true })
 const fieldError = ref('')
-let timer = null
 
 async function loadStatus() {
   try {
@@ -26,9 +26,8 @@ async function loadSettings() {
 onMounted(() => {
   loadSettings()
   loadStatus()
-  timer = setInterval(loadStatus, 4000)
 })
-onUnmounted(() => clearInterval(timer))
+usePolling(loadStatus, 4000)
 
 async function run(name, fn) {
   busy.value = name

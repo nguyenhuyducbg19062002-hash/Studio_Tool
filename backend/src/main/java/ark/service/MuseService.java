@@ -703,7 +703,12 @@ public class MuseService {
                 }
                 say.accept(label + ": Muse báo không khả dụng ở khu vực này (lần " + regionTries + ") – 60s sau gửi lại ở đoạn chat mới…");
                 threadUrl = null;
-                MusePage.sleepUnlessCancelled(60_000, cancelled);
+                try {
+                    MusePage.sleepUnlessCancelled(60_000, cancelled);
+                } catch (InterruptedException | RuntimeException stop) { // bấm Dừng lúc đang chờ: trả tài khoản (trước đây kẹt "đang chạy" mãi)
+                    picker.release(acct);
+                    throw stop;
+                }
             } catch (Exception e) {
                 picker.release(acct);
                 throw e;

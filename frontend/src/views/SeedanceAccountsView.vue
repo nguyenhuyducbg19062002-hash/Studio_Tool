@@ -1,5 +1,6 @@
 <script setup>
-import { onMounted, onUnmounted } from 'vue'
+import { onMounted } from 'vue'
+import { usePolling } from '../composables/usePolling'
 import PageHeader from '../components/PageHeader.vue'
 import Api888AccountsTable from '../components/api888/Api888AccountsTable.vue'
 import Api888ThreadsPanel from '../components/api888/Api888ThreadsPanel.vue'
@@ -11,12 +12,8 @@ import { useApi888Accounts } from '../composables/useApi888Accounts'
  * BytePlus / BOTSD / boyesir vẫn cấu hình ở Cài đặt.
  */
 const { busy, load } = useApi888Accounts()
-let timer = null
-onMounted(() => {
-  load(false)
-  timer = setInterval(() => { if (!busy.value) load() }, 5000)
-})
-onUnmounted(() => clearInterval(timer))
+onMounted(() => load(false))
+usePolling(() => { if (!busy.value) load() }, 5000)
 </script>
 
 <template>

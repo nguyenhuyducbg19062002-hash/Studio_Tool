@@ -1,5 +1,6 @@
 <script setup>
-import { ref, reactive, onMounted, onUnmounted } from 'vue'
+import { ref, reactive, onMounted } from 'vue'
+import { usePolling } from '../../composables/usePolling'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import api, { formatTime } from '../../api'
 import StatusBadge from '../StatusBadge.vue'
@@ -40,9 +41,7 @@ async function load(quiet = false) {
   }
 }
 onMounted(() => load())
-let liveTimer = null
-onMounted(() => (liveTimer = setInterval(() => load(true), 5000)))
-onUnmounted(() => clearInterval(liveTimer))
+usePolling(() => load(true), 5000)
 const autoMinutes = ref(3)
 onMounted(async () => {
   const s = await api.get('/veo-flow/settings', { silent: true }).catch(() => null)
@@ -51,7 +50,6 @@ onMounted(async () => {
 
 // ---------- Chrome của tài khoản: Đăng nhập (lưu cookie) / Mở Chrome (dùng) ----------
 const logins = ref({})
-let loginTimer = null
 async function pollLogins() {
   const ids = Object.keys(logins.value).filter((id) => logins.value[id]?.active)
   for (const id of ids) {
@@ -60,8 +58,7 @@ async function pollLogins() {
     if (st && !st.active) await load()
   }
 }
-onMounted(() => (loginTimer = setInterval(pollLogins, 2000)))
-onUnmounted(() => clearInterval(loginTimer))
+usePolling(pollLogins, 2000)
 async function login(row) {
   const st = await api.post(`/veo-accounts/${row.id}/login`)
   logins.value = { ...logins.value, [row.id]: st }

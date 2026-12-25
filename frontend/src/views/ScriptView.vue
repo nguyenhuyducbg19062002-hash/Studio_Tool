@@ -546,23 +546,43 @@ async function refresh(all = true, light = false) {
     ])
   }
 }
+// Chỉ một vòng tự làm mới, chỉ khi trang đang mở (25/12/2026): trước đây chuyển trang / thu nhỏ cửa sổ giữa lúc đang tải thì
+// vòng cũ vẫn hẹn lượt mới → nhiều vòng chạy song song, vẫn hỏi server khi đã sang trang khác. Lỗi tải không làm dừng vòng.
+let pageActive = false
+let ticking = false
 async function tick() {
   clearTimeout(timer)
-  // cửa sổ app đang ẩn / thu nhỏ: không hỏi server, hỏi lại khi hiện ra
-  if (document.visibilityState !== 'hidden') await refresh(true, true)
+  timer = null
+  if (!pageActive || ticking) return
+  ticking = true
+  try {
+    // cửa sổ app đang ẩn / thu nhỏ: không hỏi server, hỏi lại khi hiện ra
+    if (document.visibilityState !== 'hidden') await refresh(true, true)
+  } catch {
+    // lỗi mạng tạm thời: thử lại ở lượt sau
+  } finally {
+    ticking = false
+  }
+  if (!pageActive) return
   const live = project.value?.status === 'RUNNING' || project.value?.counts?.GENERATING > 0 || project.value?.imagesPending > 0
   timer = setTimeout(tick, live ? 4000 : 15000)
 }
-document.addEventListener('visibilitychange', () => {
-  if (document.visibilityState === 'visible' && timer) tick()
-})
+function onVisible() {
+  if (document.visibilityState === 'visible' && pageActive) tick()
+}
+document.addEventListener('visibilitychange', onVisible)
 onActivated(() => {
+  pageActive = true
   models.ensure()
   if (!appSettings.settings) appSettings.load()
   if (needHostCheck.value) checkImageHost() // vừa đổi nơi để ảnh / bật TOS ở trang khác
   tick()
 })
-onDeactivated(() => clearTimeout(timer))
+onDeactivated(() => {
+  pageActive = false
+  clearTimeout(timer)
+  timer = null
+})
 
 watch(currentId, () => {
   query.page = 1
