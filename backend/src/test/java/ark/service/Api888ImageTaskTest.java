@@ -70,7 +70,7 @@ class Api888ImageTaskTest {
         assertEquals("abc123", Api888Client.taskId(receipt));
         assertEquals("key-12345678", idemKey.get());
         assertTrue(contentType.get().startsWith("multipart/form-data; boundary="));
-        Map<String, Object> res = Api888Service.waitTask(client, "abc123", "t", m -> {}, 10, 0);
+        Map<String, Object> res = Api888ImageTasks.waitTask(client, "abc123", "t", m -> {}, 10, 0);
         Path out = dir.resolve("out.png");
         client.saveImage(res, out);
         assertEquals("PNGDATA", Files.readString(out));
@@ -80,7 +80,7 @@ class Api888ImageTaskTest {
     @Test
     void failedTaskThrowsOriginalError() {
         finalStatus = "failed";
-        Api888Exception e = assertThrows(Api888Exception.class, () -> Api888Service.waitTask(client, "abc123", "t", m -> {}, 10, 0));
+        Api888Exception e = assertThrows(Api888Exception.class, () -> Api888ImageTasks.waitTask(client, "abc123", "t", m -> {}, 10, 0));
         assertEquals(400, e.status());
         assertTrue(e.getMessage().contains("prompt blocked"));
     }
@@ -88,7 +88,7 @@ class Api888ImageTaskTest {
     @Test
     void expiredTaskIsMarkedForResubmit() {
         finalStatus = "expired";
-        Api888Exception e = assertThrows(Api888Exception.class, () -> Api888Service.waitTask(client, "abc123", "t", m -> {}, 10, 0));
+        Api888Exception e = assertThrows(Api888Exception.class, () -> Api888ImageTasks.waitTask(client, "abc123", "t", m -> {}, 10, 0));
         assertEquals(Api888Service.TASK_EXPIRED, e.code());
     }
 

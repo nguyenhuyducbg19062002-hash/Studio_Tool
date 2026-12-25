@@ -82,7 +82,7 @@ class ModelCatalogTest {
                  {"model_name":"gpt-image-2","specs":{"type":"image","resolutions":["2K","4K"]}},
                  {"model_name":"midjourney-v8.2","specs":{"type":"image","output_layout":"grid_2x2"}},
                  {"model_name":"seedance-x","specs":{"type":"video"}}]}""");
-        List<Models.ImageModel> l = Api888Service.mergeLiveImages(pricing);
+        List<Models.ImageModel> l = Api888ModelSpecs.mergeLiveImages(pricing);
         assertEquals("888API · GPT Image 2 (ChatGPT) – 0.05 元/ảnh", l.get(0).name()); // model đã biết: đứng đầu, giữ tên cũ
         Models.ImageModel flare = l.get(1);
         assertEquals("888:gpt-image-2.6-flare", flare.id()); // model mới trong bảng giá → tự có

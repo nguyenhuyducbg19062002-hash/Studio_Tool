@@ -122,7 +122,7 @@ class Api888ClientTest {
                 + "]}";
         @SuppressWarnings("unchecked")
         java.util.Map<String, Object> pricing = (java.util.Map<String, Object>) ark.integration.byteplus.Json.parse(json);
-        Api888Service.Model m = Api888Service.mergeLive(pricing).get(0);
+        Api888Service.Model m = ark.service.Api888ModelSpecs.mergeLive(pricing).get(0);
         assertEquals("kk-muse-10s", m.id());
         assertEquals("LIVE", m.status());
         assertEquals(10, m.min());
@@ -131,7 +131,7 @@ class Api888ClientTest {
         assertEquals(List.of("16:9", "9:16"), m.ratios());
         assertEquals("720p", m.resolution());
         assertTrue(m.note().contains("mặt người gốc"));
-        assertFalse(Api888Service.mergeLive(pricing).stream().anyMatch(x -> x.id().equals("chat-x")));
+        assertFalse(ark.service.Api888ModelSpecs.mergeLive(pricing).stream().anyMatch(x -> x.id().equals("chat-x")));
     }
 
     @Test
@@ -145,7 +145,7 @@ class Api888ClientTest {
                 + "]}";
         @SuppressWarnings("unchecked")
         java.util.Map<String, Object> pricing = (java.util.Map<String, Object>) ark.integration.byteplus.Json.parse(json);
-        java.util.List<Api888Service.Model> list = Api888Service.mergeLive(pricing);
+        java.util.List<Api888Service.Model> list = ark.service.Api888ModelSpecs.mergeLive(pricing);
         Api888Service.Model mix = list.get(0);
         assertEquals("seedance2.5-720p-mix", mix.id());
         assertEquals("2.5", mix.family());

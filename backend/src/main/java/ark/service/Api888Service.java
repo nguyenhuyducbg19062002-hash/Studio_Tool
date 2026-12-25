@@ -90,18 +90,15 @@ public class Api888Service {
 
     /** Model ảnh 888API cho ảnh tham chiếu (bảng giá 888api.xin 07/12/2026). maxRefs = số ảnh tham chiếu tối đa. */
     public static final List<ark.integration.byteplus.Models.ImageModel> IMAGE_MODELS = List.of(
-            img("gpt-image-2", "888API · GPT Image 2 (ChatGPT) – 0.05 元/ảnh", List.of("2K", "4K"), "2K", 14),
-            img("gpt-image-2-1k", "888API · GPT Image 2 1K (ChatGPT) – 0.04 元/ảnh", List.of("1K"), "1K", 14),
-            img("gpt-image-2.6", "888API · GPT Image 2.6 (ChatGPT) – 0.036 元/ảnh", List.of("1K"), "1K", 10),
-            img("gpt-image-2.6-4k", "888API · GPT Image 2.6 4K (ChatGPT) – 0.096 元/ảnh", List.of("4K"), "4K", 10),
-            img("gpt-image-2.5-4k", "888API · GPT Image 2.5 4K (ChatGPT) – 0.09 元/ảnh", List.of("4K"), "4K", 10),
-            img("seedream-5.5", "888API · Seedream 5.5 – 0.08 元/ảnh", List.of("2K"), "2K", 10),
-            img("gemini-3-pro-image-preview", "888API · Gemini 3 Pro Image – 0.12 元/ảnh", List.of("1K", "2K", "4K"), "2K", 10),
-            img("gemini-3.1-flash-image-preview", "888API · Gemini 3.1 Flash Image – 0.10 元/ảnh", List.of("1K", "2K", "4K"), "2K", 10));
+            Api888ModelSpecs.img("gpt-image-2", "888API · GPT Image 2 (ChatGPT) – 0.05 元/ảnh", List.of("2K", "4K"), "2K", 14),
+            Api888ModelSpecs.img("gpt-image-2-1k", "888API · GPT Image 2 1K (ChatGPT) – 0.04 元/ảnh", List.of("1K"), "1K", 14),
+            Api888ModelSpecs.img("gpt-image-2.6", "888API · GPT Image 2.6 (ChatGPT) – 0.036 元/ảnh", List.of("1K"), "1K", 10),
+            Api888ModelSpecs.img("gpt-image-2.6-4k", "888API · GPT Image 2.6 4K (ChatGPT) – 0.096 元/ảnh", List.of("4K"), "4K", 10),
+            Api888ModelSpecs.img("gpt-image-2.5-4k", "888API · GPT Image 2.5 4K (ChatGPT) – 0.09 元/ảnh", List.of("4K"), "4K", 10),
+            Api888ModelSpecs.img("seedream-5.5", "888API · Seedream 5.5 – 0.08 元/ảnh", List.of("2K"), "2K", 10),
+            Api888ModelSpecs.img("gemini-3-pro-image-preview", "888API · Gemini 3 Pro Image – 0.12 元/ảnh", List.of("1K", "2K", "4K"), "2K", 10),
+            Api888ModelSpecs.img("gemini-3.1-flash-image-preview", "888API · Gemini 3.1 Flash Image – 0.10 元/ảnh", List.of("1K", "2K", "4K"), "2K", 10));
 
-    private static ark.integration.byteplus.Models.ImageModel img(String id, String name, List<String> sizes, String def, int maxRefs) {
-        return new ark.integration.byteplus.Models.ImageModel(IMAGE_PREFIX + id, name, sizes, def, false, maxRefs, false);
-    }
 
     /** Model ảnh lấy từ bảng giá trực tiếp (rỗng = chưa lấy được → IMAGE_MODELS). */
     private static volatile List<ark.integration.byteplus.Models.ImageModel> liveImages = List.of();
@@ -134,60 +131,9 @@ public class Api888Service {
         for (var m : imageModels()) if (m.id().equals(id)) return m;
         for (var m : IMAGE_MODELS) if (m.id().equals(id)) return m;
         String raw = id.substring(IMAGE_PREFIX.length());
-        return raw.isBlank() ? null : img(raw, "888API · " + raw, List.of("1K", "2K", "4K"), "2K", 10);
+        return raw.isBlank() ? null : Api888ModelSpecs.img(raw, "888API · " + raw, List.of("1K", "2K", "4K"), "2K", 10);
     }
 
-    /** Bảng giá → model ảnh (specs.type = image). Bỏ model trả ảnh ghép 4 ô (Midjourney) – không dùng làm ảnh tham chiếu được. */
-    static List<ark.integration.byteplus.Models.ImageModel> mergeLiveImages(Map<String, Object> pricing) {
-        Map<String, ark.integration.byteplus.Models.ImageModel> known = new LinkedHashMap<>();
-        for (var m : IMAGE_MODELS) known.put(m.id(), m);
-        List<ark.integration.byteplus.Models.ImageModel> on = new ArrayList<>();
-        java.util.Set<String> seen = new java.util.HashSet<>();
-        for (Object o : Json.list(pricing, "data")) {
-            String id = Json.str(o, "model_name");
-            Object specs = Json.path(o, "specs");
-            if (id == null || id.isBlank() || !"image".equals(typeOf(o)) || Json.path(specs, "output_layout") != null
-                    || !seen.add(IMAGE_PREFIX + id)) continue;
-            var k = known.get(IMAGE_PREFIX + id);
-            if (k != null) {
-                on.add(k);
-                continue;
-            }
-            List<String> sizes = new ArrayList<>();
-            for (Object r : Json.list(specs, "resolutions")) if (r != null && !r.toString().isBlank()) sizes.add(r.toString());
-            if (sizes.isEmpty() && Json.path(specs, "sizes") instanceof Map<?, ?> byRatio && !byRatio.isEmpty()
-                    && byRatio.values().iterator().next() instanceof Map<?, ?> lv) {
-                for (Object x : lv.keySet()) sizes.add(x.toString());
-            }
-            if (sizes.isEmpty()) sizes.add("auto");
-            String def = sizes.contains("2K") ? "2K" : sizes.get(0);
-            Object max = Json.path(specs, "max_images");
-            int maxRefs = max instanceof Number n && n.intValue() > 0 ? n.intValue() : 10;
-            Object price = Json.path(o, "model_price");
-            String p = price instanceof Number n ? " – " + java.math.BigDecimal.valueOf(n.doubleValue()).stripTrailingZeros().toPlainString() + " 元/ảnh" : "";
-            String tags = String.valueOf(Json.str(o, "tags")).toLowerCase(java.util.Locale.ROOT) + " " + id.toLowerCase(java.util.Locale.ROOT);
-            String brand = tags.contains("gpt") ? " (ChatGPT)" : tags.contains("banana") || tags.contains("gemini") ? " (Google)" : "";
-            on.add(img(id, "888API · " + id + brand + p, sizes, def, maxRefs));
-        }
-        if (on.isEmpty()) return List.of();
-        // dễ tìm: model đã kiểm trước (đúng thứ tự cũ), rồi ChatGPT, Google (Banana / Gemini), còn lại; cùng nhóm theo tên
-        List<String> order = new ArrayList<>(known.keySet());
-        java.util.function.ToIntFunction<ark.integration.byteplus.Models.ImageModel> group = m -> {
-            int i = order.indexOf(m.id());
-            if (i >= 0) return i - 1000;
-            String n = m.name().toLowerCase(java.util.Locale.ROOT);
-            return n.contains("(chatgpt)") ? 0 : n.contains("(google)") ? 1 : 2;
-        };
-        on.sort(java.util.Comparator.comparingInt(group).thenComparing(m -> m.id().toLowerCase(java.util.Locale.ROOT)));
-        List<ark.integration.byteplus.Models.ImageModel> out = new ArrayList<>(on);
-        for (var k : IMAGE_MODELS) {
-            if (!seen.contains(k.id())) {
-                out.add(new ark.integration.byteplus.Models.ImageModel(k.id(), k.name() + " · OFF (không còn trong bảng giá)", k.sizes(),
-                        k.defaultSize(), k.sequential(), k.maxRefs(), k.outputFormat()));
-            }
-        }
-        return out;
-    }
 
     public static boolean isImageModel(String id) {
         return id != null && id.startsWith(IMAGE_PREFIX);
@@ -201,31 +147,9 @@ public class Api888Service {
         } catch (Exception ignored) {
             // dùng bảng dự phòng
         }
-        return sizeFrom(livePricing, id, ratio, level);
+        return Api888ModelSpecs.sizeFrom(livePricing, id, ratio, level);
     }
 
-    static String sizeFrom(Map<String, Object> pricing, String id, String ratio, String level) {
-        Object specs = null;
-        for (Object o : Json.list(pricing, "data")) if (id.equals(Json.str(o, "model_name"))) specs = Json.path(o, "specs");
-        Object byRatio = Json.path(Json.path(specs, "sizes"), ratio);
-        if (byRatio instanceof Map<?, ?> m && !m.isEmpty()) {
-            Object v = m.get(level);
-            if (v == null) v = m.values().iterator().next();
-            return v.toString();
-        }
-        // 19/12/2026: model chỉ ghi tỉ lệ (specs.ratios, không có sizes: C3-nanobanana, MF-NanoBanana, image2.5-pro, seedream…)
-        // nhận size dạng "16:9" (888api.xin/docs: "size 默认 1:1，可选 1:1、16:9…"). Trước đây gửi trống → ảnh vuông 1024x1024.
-        if (Json.list(specs, "ratios").stream().anyMatch(r -> ratio.equals(String.valueOf(r)))) return ratio;
-        if (specs == null && (id.startsWith("C3-") || id.startsWith("MF-"))) return ratio; // chưa lấy được bảng giá
-        if (!"16:9".equals(ratio)) return null;
-        return switch (id + "|" + level) {
-            case "gpt-image-2|2K" -> "2048x1152";
-            case "gpt-image-2-1k|1K" -> "1536x864";
-            case "gpt-image-2.6|1K" -> "1672x941";
-            case "seedream-5.5|2K" -> "2560x1440";
-            default -> level.equals("4K") ? "3840x2160" : null;
-        };
-    }
 
     /** Ảnh tham chiếu lớn hơn chừng này byte được gửi bản JPEG thu nhỏ (cạnh dài tối đa UPLOAD_MAX_SIDE). */
     static final long UPLOAD_MAX_BYTES = 1_000_000;
@@ -300,7 +224,7 @@ public class Api888Service {
         String size = imageSize(modelId, ratio, level);
         String what = "888API " + id + (size == null ? "" : " " + size) + (refs.isEmpty() ? "" : " · " + refs.size() + " ảnh tham chiếu");
         String fp = ImageJobMemo.fingerprint(id, prompt, String.valueOf(size), refs);
-        if (resumeImage(memo, fp, what, target, say)) return;
+        if (imageTasks.resumeImage(memo, fp, what, target, say)) return;
         List<Path> temps = new ArrayList<>();
         try {
             List<Path> send = new ArrayList<>();
@@ -321,7 +245,7 @@ public class Api888Service {
                     Api888Client c = lease.client();
                     Map<String, Object> receipt;
                     try {
-                        receipt = submitTask(lease, c, id, prompt, size, send, body, tag, say, memo, fp);
+                        receipt = imageTasks.submitTask(lease, c, id, prompt, size, send, body, tag, say, memo, fp);
                     } catch (ark.integration.api888.Api888Exception e) {
                         // hết tiền / key sai lúc gửi: 888API chưa nhận ảnh → tài khoản nghỉ, gửi bằng tài khoản khác
                         if (pool.failed(lease, e) && pool.hasOtherActive(lease.accountId())) {
@@ -339,7 +263,7 @@ public class Api888Service {
                         if (task == null) throw new IOException("888API nhận ảnh nhưng không trả mã task: " + Json.write(receipt));
                         log.info("888API ảnh: task {} ({})", task, tag);
                         memo.remember("888-task", fp, lease.accountId() + "|" + task);
-                        res = waitTaskRemembered(c, task, tag, say, memo);
+                        res = Api888ImageTasks.waitTaskRemembered(c, task, tag, say, memo);
                     }
                     say.accept("888API đã tạo xong – đang tải ảnh về…");
                     c.saveImage(res, target);
@@ -352,177 +276,12 @@ public class Api888Service {
         }
     }
 
-    /**
-     * Lần trước đã gửi ảnh này (cùng vân tay) mà chưa lấy được kết quả: theo dõi tiếp task cũ trên đúng tài khoản, hoặc tìm
-     * task theo khoá đã gửi. true = đã lưu ảnh xong; false = không có gì để theo dõi → gửi mới.
-     */
-    private boolean resumeImage(ImageJobMemo memo, String fp, String what, Path target, Consumer<String> say)
-            throws IOException, InterruptedException {
-        String task = memo.payload("888-task", fp);
-        String sentKey = task == null ? memo.payload("888-key", fp) : null;
-        String data = task != null ? task : sentKey;
-        if (data == null || !data.contains("|")) return false;
-        String acct = data.substring(0, data.indexOf('|'));
-        String value = data.substring(data.indexOf('|') + 1);
-        try (Api888Pool.Lease lease = pool.attach(Api888Pool.Kind.IMAGE, acct)) {
-            Api888Client c = lease.client();
-            String tag = what + " · " + lease.name();
-            if (task == null) {
-                Map<String, Object> found = findByKey(c, value, say);
-                String id = found == null ? null : Api888Client.taskId(found);
-                if (id == null) { // 888API chưa nhận lần gửi đó → gửi mới
-                    memo.forget();
-                    return false;
-                }
-                task = id;
-                memo.remember("888-task", fp, acct + "|" + task);
-            } else {
-                task = value;
-            }
-            say.accept(tag + " – theo dõi tiếp task đã gửi " + task + " (không gửi lại, không tính tiền 2 lần)…");
-            log.info("888API ảnh: theo dõi tiếp task {} ({})", task, tag);
-            Map<String, Object> res = waitTaskRemembered(c, task, tag, say, memo);
-            say.accept("888API đã tạo xong – đang tải ảnh về…");
-            c.saveImage(res, target);
-            memo.forget();
-            return true;
-        }
-    }
 
-    /** waitTask; task hỏng / hết hạn hẳn thì quên task (lần sau được gửi mới), lỗi mạng thì giữ để theo dõi tiếp. */
-    private static Map<String, Object> waitTaskRemembered(Api888Client c, String task, String what, Consumer<String> say, ImageJobMemo memo)
-            throws IOException, InterruptedException {
-        try {
-            return waitTask(c, task, what, say);
-        } catch (ark.integration.api888.Api888Exception e) {
-            if (e.status() == 422 || TASK_EXPIRED.equals(e.code()) || e.status() == 404) memo.forget();
-            throw e;
-        }
-    }
 
-    /** Gửi task (giãn cách và chờ 429 theo từng tài khoản). null = máy chủ chưa có /v1/images/tasks. */
-    private Map<String, Object> submitTask(Api888Pool.Lease lease, Api888Client c, String id, String prompt, String size, List<Path> send,
-                                           Map<String, Object> body, String what, Consumer<String> say, ImageJobMemo memo, String fp)
-            throws IOException, InterruptedException {
-        Instant giveUp = Instant.now().plus(Duration.ofMinutes(BUSY_GIVE_UP_MINUTES));
-        int streak = 0;
-        for (int attempt = 0; ; attempt++) {
-            long wait;
-            while ((wait = pool.busyMillis(lease)) > 0) {
-                say.accept(what + " – tài khoản 888API đang bận (429), chờ " + (wait + 999) / 1000 + "s rồi gửi…");
-                Thread.sleep(Math.min(wait, 5000));
-            }
-            pool.gap(lease);
-            say.accept(what + " – đang gửi…");
-            String key = UUID.randomUUID().toString().replace("-", ""); // mỗi lần gửi một khoá mới (429 = máy chủ chưa nhận)
-            memo.remember("888-key", fp, lease.accountId() + "|" + key); // mất phản hồi → lần thử sau tìm lại task theo khoá này
-            try {
-                return send.isEmpty() ? c.submitImageTask(key, body) : c.submitImageEditTask(key, id, prompt, size, send);
-            } catch (ark.integration.api888.Api888Exception e) {
-                if (e.status() == 429) {
-                    int n = ++streak;
-                    long secs = e.retryAfterSeconds() != null ? Math.max(5, e.retryAfterSeconds()) : Math.min(300, 15L << Math.min(n - 1, 4));
-                    pool.busy(lease, secs + (long) (Math.random() * 5));
-                    log.info("888API ảnh ({}): 429 ({}) – tài khoản này chờ {}s", lease.name(), e.getMessage(), secs);
-                    if (Instant.now().isAfter(giveUp)) throw e;
-                    continue;
-                }
-                if ((e.status() == 404 || e.status() == 405) && attempt == 0) return null;
-                if (e.status() >= 500) {
-                    Map<String, Object> found = findByKey(c, key, say);
-                    if (found != null) return found;
-                }
-                throw e;
-            } catch (IOException e) { // đứt / hết giờ lúc gửi: có thể 888API đã nhận → tìm theo khoá, không gửi lại
-                Map<String, Object> found = findByKey(c, key, say);
-                if (found != null) return found;
-                throw e;
-            }
-        }
-    }
 
-    private static Map<String, Object> findByKey(Api888Client c, String key, Consumer<String> say) throws InterruptedException {
-        say.accept("888API: mất phản hồi lúc gửi – đang kiểm tra 888API đã nhận ảnh chưa…");
-        for (long w : new long[] {5000, 15000, 30000}) {
-            Thread.sleep(w);
-            try {
-                Map<String, Object> r = c.imageTaskByKey(key);
-                if (Api888Client.taskId(r) != null) return r;
-            } catch (IOException e) {
-                // 404 = chưa nhận; lỗi mạng: thử lại
-            }
-        }
-        return null;
-    }
 
-    /** Hỏi tiến độ task tới khi xong; trả JSON kết quả ({data:[{url}]}). */
-    static Map<String, Object> waitTask(Api888Client c, String task, String what, Consumer<String> say)
-            throws IOException, InterruptedException {
-        return waitTask(c, task, what, say, 8000, 4000);
-    }
 
-    static Map<String, Object> waitTask(Api888Client c, String task, String what, Consumer<String> say, long pollMs, long jitterMs)
-            throws IOException, InterruptedException {
-        Instant start = Instant.now();
-        Instant deadline = start.plus(Duration.ofMinutes(TASK_MAX_MINUTES));
-        int errors = 0;
-        String shortId = task.length() > 8 ? task.substring(0, 8) : task;
-        while (true) {
-            Thread.sleep(pollMs + (long) (Math.random() * jitterMs));
-            long sec = Duration.between(start, Instant.now()).toSeconds();
-            String clock = sec / 60 + ":" + String.format("%02d", sec % 60);
-            Map<String, Object> st;
-            try {
-                st = c.imageTask(task);
-                errors = 0;
-            } catch (ark.integration.api888.Api888Exception e) {
-                if (e.status() == 429) {
-                    Thread.sleep(1000L * (e.retryAfterSeconds() != null ? Math.max(5, e.retryAfterSeconds()) : 20));
-                    continue;
-                }
-                if ((e.status() == 404 || e.status() >= 500) && ++errors <= 20) continue;
-                throw e;
-            } catch (IOException e) {
-                if (++errors <= 20) continue;
-                throw e;
-            }
-            String status = String.valueOf(Json.str(st, "status")).toLowerCase(java.util.Locale.ROOT);
-            switch (status) {
-                case "success", "succeeded", "completed" -> {
-                    return taskResult(c, task, pollMs);
-                }
-                case "failed" -> {
-                    Map<String, Object> r = taskResult(c, task, pollMs); // thất bại: /result trả mã lỗi gốc → ném Api888Exception
-                    if (!Json.list(r, "data").isEmpty()) return r;
-                    throw new ark.integration.api888.Api888Exception(422, "task_failed", "888API tạo ảnh thất bại: " + Json.write(r), null);
-                }
-                case "expired", "interrupted" -> throw new ark.integration.api888.Api888Exception(503, TASK_EXPIRED,
-                        "888API xếp hàng quá lâu, task bị huỷ trước khi chạy (chưa tạo ảnh)", null);
-                case "unknown" -> throw new ark.integration.api888.Api888Exception(502, "task_unknown",
-                        "888API chưa xác nhận kết quả task " + task + " – kiểm tra lịch sử 888API trước khi tạo lại", null);
-                default -> say.accept(what + " – " + ("running".equals(status) ? "đang tạo ảnh" : "đang xếp hàng ở 888API")
-                        + " · " + clock + " · task " + shortId);
-            }
-            if (Instant.now().isAfter(deadline)) {
-                throw new IOException("888API quá " + TASK_MAX_MINUTES + " phút chưa xong task " + task + " (trạng thái " + status + ")");
-            }
-        }
-    }
 
-    private static Map<String, Object> taskResult(Api888Client c, String task, long pollMs) throws IOException, InterruptedException {
-        for (int i = 0; ; i++) {
-            try {
-                return c.imageTaskResult(task);
-            } catch (ark.integration.api888.Api888Exception e) {
-                // 409 = gọi sớm; task "failed" thì /result trả đúng mã lỗi gốc (có thể 5xx) → sau vài lần ném nguyên lỗi
-                boolean again = e.status() == 409 || e.status() == 429 || e.status() >= 500;
-                if (!again || i >= 4) throw e;
-            } catch (IOException e) {
-                if (i >= 4) throw e;
-            }
-            Thread.sleep(Math.min(5000, pollMs));
-        }
-    }
 
     // ---------- danh sách model trực tiếp từ bảng giá 888API ----------
 
@@ -542,10 +301,10 @@ public class Api888Service {
         if (!fresh && !live.isEmpty() && liveAt.isAfter(Instant.now().minus(Duration.ofMinutes(10)))) return live;
         try {
             Map<String, Object> pricing = new Api888Client(config.api888BaseUrl(), "").pricing();
-            List<Model> list = mergeLive(pricing);
+            List<Model> list = Api888ModelSpecs.mergeLive(pricing);
             if (!list.isEmpty()) {
                 livePricing = pricing;
-                List<ark.integration.byteplus.Models.ImageModel> imgs = mergeLiveImages(pricing);
+                List<ark.integration.byteplus.Models.ImageModel> imgs = Api888ModelSpecs.mergeLiveImages(pricing);
                 if (!imgs.isEmpty()) liveImages = imgs;
                 live = list;
                 liveAt = Instant.now();
@@ -556,99 +315,10 @@ public class Api888Service {
         return live.isEmpty() ? MODELS : live;
     }
 
-    /** Bảng giá /api/pricing → danh sách model video (đang bán trước, model cũ đã gỡ sau). */
-    public static List<Model> mergeLive(Map<String, Object> pricing) {
-        Map<String, Model> known = new LinkedHashMap<>();
-        for (Model m : MODELS) known.put(m.id(), m);
-        List<Model> on = new ArrayList<>();
-        java.util.Set<String> seen = new java.util.HashSet<>();
-        for (Object o : Json.list(pricing, "data")) {
-            String id = Json.str(o, "model_name");
-            Object specs = Json.path(o, "specs");
-            if (id == null || id.isBlank() || !"video".equals(typeOf(o)) || !seen.add(id)) continue;
-            String desc = Json.str(o, "description");
-            String search = ((Json.str(o, "tags") == null ? "" : Json.str(o, "tags")) + " " + (desc == null ? "" : desc)).trim();
-            String note = liveNote(o, desc);
-            Model k = known.get(id);
-            on.add(k != null ? k.withLive("LIVE", note, search) : fromSpecs(id, specs, note, search, desc));
-        }
-        if (on.isEmpty()) return List.of();
-        List<Model> out = new ArrayList<>(on);
-        for (Model k : MODELS) if (!seen.contains(k.id())) out.add(k.withLive("OFF", "không còn trong bảng giá 888API (gỡ / bảo trì) · " + k.note(), ""));
-        return out;
-    }
 
-    /**
-     * Loại model trong bảng giá: specs.type; 888API có lúc để trống (21/12/2026: kk-muse-10s/30s/60s có trên web nhưng app
-     * không thấy) → đoán theo endpoint model hỗ trợ: video-create = video, image-generation / image-create / image-edit = ảnh.
-     */
-    static String typeOf(Object o) {
-        String t = Json.str(Json.path(o, "specs"), "type");
-        if (t != null && !t.isBlank()) return t;
-        List<String> ep = new ArrayList<>();
-        for (Object e : Json.list(o, "supported_endpoint_types")) if (e != null) ep.add(e.toString());
-        if (ep.contains("video-create")) return "video";
-        if (ep.contains("image-generation") || ep.contains("image-create") || ep.contains("image-edit")) return "image";
-        return null;
-    }
 
-    /** Model mới (chưa có trong MODELS): giới hạn lấy từ specs (cũ, không mô tả). */
-    static Model fromSpecs(String id, Object specs, String note, String search) {
-        return fromSpecs(id, specs, note, search, null);
-    }
 
-    /**
-     * Model mới (chưa có trong MODELS): giới hạn lấy từ specs; specs thiếu thì đọc mô tả của bảng giá
-     * ("时长固定 10 秒", "4~15 秒", "最多 4 张参考图", "支持 16:9 / 9:16", "720P").
-     */
-    static Model fromSpecs(String id, Object specs, String note, String search, String desc) {
-        String d = desc == null ? "" : desc;
-        List<Integer> secs = new ArrayList<>();
-        for (Object x : Json.list(specs, "durations")) if (x instanceof Number n) secs.add(n.intValue());
-        if (secs.isEmpty()) {
-            java.util.regex.Matcher fix = java.util.regex.Pattern.compile("时长固定\\s*(\\d+)\\s*秒").matcher(d);
-            java.util.regex.Matcher rng = java.util.regex.Pattern.compile("(\\d+)\\s*[~\\-–至到]\\s*(\\d+)\\s*秒").matcher(d);
-            if (fix.find()) secs.add(Integer.parseInt(fix.group(1)));
-            else if (rng.find()) for (int x = Integer.parseInt(rng.group(1)); x <= Integer.parseInt(rng.group(2)) && x <= 120; x++) secs.add(x);
-        }
-        java.util.Collections.sort(secs);
-        int min = secs.isEmpty() ? 4 : secs.get(0), max = secs.isEmpty() ? 15 : secs.get(secs.size() - 1);
-        boolean range = secs.isEmpty() || secs.size() == max - min + 1;
-        List<String> res = new ArrayList<>();
-        for (Object r : Json.list(specs, "resolutions")) if (r != null) res.add(r.toString().toLowerCase(java.util.Locale.ROOT));
-        if (res.isEmpty()) {
-            java.util.regex.Matcher m = java.util.regex.Pattern.compile("(\\d{3,4})[Pp]").matcher(d);
-            while (m.find()) res.add(m.group(1) + "p");
-        }
-        String resolution = res.contains("720p") ? "720p" : res.isEmpty() ? "720p" : res.get(0);
-        List<String> ratios = new ArrayList<>();
-        for (Object r : Json.list(specs, "ratios")) if (r != null) ratios.add(r.toString());
-        if (ratios.isEmpty()) {
-            java.util.regex.Matcher m = java.util.regex.Pattern.compile("\\b(1|2|3|4|9|16|21):(1|3|4|9|16)\\b").matcher(d);
-            while (m.find()) if (!ratios.contains(m.group())) ratios.add(m.group());
-        }
-        Object mi = Json.path(specs, "max_images"), mp = Json.path(specs, "max_prompt");
-        Integer descImages = null;
-        java.util.regex.Matcher im = java.util.regex.Pattern.compile("最多\\s*(\\d+)\\s*张参考图").matcher(d);
-        if (im.find()) descImages = Integer.parseInt(im.group(1));
-        return new Model(id, id, min, max, range ? null : List.copyOf(secs), resolution, ratios.isEmpty() ? SIX : List.copyOf(ratios),
-                mi instanceof Number n ? n.intValue() : descImages != null ? descImages : 9, mp instanceof Number n ? n.intValue() : 0, "images", note,
-                familyOf(id), "LIVE", search);
-    }
 
-    /** "0.24 元/秒 · mặt người gốc" | "4.5 元/条 · chỉ 3D, không nhận người thật" */
-    static String liveNote(Object o, String desc) {
-        String d = desc == null ? "" : desc;
-        Object price = Json.path(o, "model_price");
-        List<String> parts = new ArrayList<>();
-        if (price instanceof Number p) {
-            String v = java.math.BigDecimal.valueOf(p.doubleValue()).stripTrailingZeros().toPlainString();
-            parts.add(v + (d.contains("元/秒") ? " 元/秒" : " 元/条"));
-        }
-        if ("native".equals(Json.str(Json.path(o, "specs"), "face_support")) || d.contains("不卡脸") || d.contains("原生人脸")) parts.add("mặt người gốc");
-        if (d.contains("不支持真人")) parts.add("chỉ 3D, không nhận người thật");
-        return String.join(" · ", parts);
-    }
 
     /** Model trong danh sách (bảng giá trực tiếp, rồi MODELS), hoặc model tự nhập (giới hạn chung: 4–15s, 6 tỉ lệ, 9 ảnh, trường images). */
     public static Model model(String id) {
@@ -669,10 +339,15 @@ public class Api888Service {
     }
 
     private final Config config;
-    private final Api888Pool pool;
+    final Api888Pool pool;
     private final Api888Accounts accounts;
-    private final AssetLibraryService assetLibrary;
+    final AssetLibraryService assetLibrary;
     private final FileLibraryService fileLibrary;
+
+    // các phần tách riêng (25/12/2026)
+    private final Api888ImageHosts hosts = new Api888ImageHosts(this);
+    private final Api888ImageTasks imageTasks = new Api888ImageTasks(this);
+    private final Api888ModelSpecs specs = new Api888ModelSpecs(this);
 
     public boolean configured() {
         return pool.configured();
@@ -790,12 +465,12 @@ public class Api888Service {
             if ("LITTERBOX".equals(host) && skip > 0) {
                 // 888API vừa không đọc được link của ảnh này: lần này dùng chỗ để ảnh khác
                 Path path = fileLibrary.pathOf(f);
-                List<Fallback> order = rotation(skip, f);
+                List<Fallback> order = hosts.rotation(skip, f);
                 // chỗ vừa hỏng (và Litterbox nếu đang sập) xuống cuối – chỉ dùng khi mọi chỗ khác đều lỗi
                 List<String> last = new ArrayList<>();
                 if (Instant.now().isBefore(litterboxDownUntil)) last.add(LITTERBOX);
                 if (bad.badHost() != null) last.add(bad.badHost());
-                order = demote(order, Fallback::name, last);
+                order = Api888ImageHosts.demote(order, Fallback::name, last);
                 StringBuilder errs = new StringBuilder("888API không đọc được link cũ");
                 url = null;
                 expires = null;
@@ -828,7 +503,7 @@ public class Api888Service {
                 } else {
                     say.accept("Tải " + f.getName() + " lên Litterbox (link tạm 72 giờ)…");
                     try {
-                        url = litterbox(path);
+                        url = Api888ImageHosts.litterbox(path);
                         expires = Instant.now().plus(Duration.ofHours(72));
                         hostName = LITTERBOX;
                     } catch (IOException e) {
@@ -874,125 +549,26 @@ public class Api888Service {
     private volatile Instant litterboxDownUntil = Instant.EPOCH;
     private volatile String litterboxDownWhy = "";
 
-    /**
-     * Litterbox (litterbox.catbox.moe): ai có link đều xem được, tự xoá sau 72 giờ. Chỉ dùng khi người dùng chọn.
-     * Máy chủ hay lỗi tạm (5xx / 412 "No file!") → thử 3 lần, nghỉ 3s rồi 8s.
-     */
-    static String litterbox(Path p) throws IOException, InterruptedException {
-        byte[] file = readImage(p);
-        String name = safeName(p);
-        IOException last = null;
-        for (long w : new long[] {0, 3000, 8000}) {
-            if (w > 0) Thread.sleep(w);
-            try {
-                HttpResponse<String> res = new Multipart()
-                        .field("reqtype", "fileupload").field("time", "72h").file("fileToUpload", name, file)
-                        .post("https://litterbox.catbox.moe/resources/internals/api.php");
-                String text = res.body() == null ? "" : res.body().trim();
-                if (res.statusCode() / 100 == 2 && text.startsWith("https://")) return text;
-                last = new IOException("Litterbox không nhận ảnh (HTTP " + res.statusCode() + detail(text) + ")");
-                int sc = res.statusCode();
-                if (sc / 100 == 4 && sc != 412 && sc != 429 && sc != 408) break; // lỗi do yêu cầu – thử lại vô ích
-            } catch (IOException e) {
-                last = new IOException("Litterbox lỗi mạng: " + e.getMessage(), e);
-            }
-        }
-        throw last;
-    }
 
     @FunctionalInterface
-    private interface Upload { String apply(Path p) throws IOException, InterruptedException; }
+    interface Upload { String apply(Path p) throws IOException, InterruptedException; }
 
-    private record Fallback(String name, Upload upload, Duration life) {}
+    record Fallback(String name, Upload upload, Duration life) {}
 
     /** Chỗ tạm dự phòng khi Litterbox lỗi, theo thứ tự ưu tiên (thời hạn tính bảo thủ). */
-    private static final List<Fallback> FALLBACKS = List.of(
-            new Fallback("pomf2.lain.la", Api888Service::lain, Duration.ofHours(3)),
-            new Fallback("uguu.se", Api888Service::uguu, Duration.ofHours(3)));
+    static final List<Fallback> FALLBACKS = List.of(
+            new Fallback("pomf2.lain.la", Api888ImageHosts::lain, Duration.ofHours(3)),
+            new Fallback("uguu.se", Api888ImageHosts::uguu, Duration.ofHours(3)));
 
-    /**
-     * Thứ tự chỗ để ảnh khi 888API đã không đọc được link của ảnh {@code skip} lần: bắt đầu từ chỗ thứ {@code skip} trong vòng
-     * Litterbox → lain.la → uguu.se (→ TOS nếu có AK/SK), các chỗ còn lại làm dự phòng.
-     */
-    List<Fallback> rotation(int skip, GeneratedFile f) {
-        List<Fallback> ring = new ArrayList<>();
-        ring.add(new Fallback(LITTERBOX, Api888Service::litterbox, Duration.ofHours(72)));
-        ring.addAll(FALLBACKS);
-        if (assetLibrary.hasKeys()) ring.add(new Fallback("TOS", p -> tosUpload(f), Duration.ofHours(48)));
-        return rotate(ring, skip);
-    }
 
-    /** Đưa các chỗ có tên trong {@code names} xuống cuối danh sách (giữ thứ tự còn lại). */
-    static <T> List<T> demote(List<T> order, java.util.function.Function<T, String> name, List<String> names) {
-        List<T> head = new ArrayList<>(), tail = new ArrayList<>();
-        for (T fb : order) (names.contains(name.apply(fb)) ? tail : head).add(fb);
-        head.addAll(tail);
-        return head;
-    }
 
-    /** Vòng chỗ để ảnh bắt đầu từ chỗ thứ skip (mod số chỗ). */
-    static <T> List<T> rotate(List<T> ring, int skip) {
-        List<T> out = new ArrayList<>();
-        for (int i = 0; i < ring.size(); i++) out.add(ring.get((skip + i) % ring.size()));
-        return out;
-    }
 
-    /** Link TOS có chữ ký 48 giờ (TOS chưa bật / lỗi → IOException để thử chỗ kế tiếp). */
-    private String tosUpload(GeneratedFile f) throws IOException {
-        try {
-            return assetLibrary.tosUrl(f, "ark-studio/888/relink", Duration.ofHours(48), s -> { });
-        } catch (IOException e) {
-            throw e;
-        } catch (Exception e) {
-            throw new IOException("TOS: " + e.getMessage(), e);
-        }
-    }
 
-    /** pomf2.lain.la (kiểu pomf): link HTTPS công khai trỏ thẳng tới file ảnh – dự phòng khi Litterbox sập. */
-    static String lain(Path p) throws IOException, InterruptedException {
-        return pomf(p, "pomf2.lain.la", "https://pomf2.lain.la/upload.php");
-    }
 
-    /** uguu.se: dịch vụ tạm miễn phí, link HTTPS công khai tự xoá sau 3 giờ – dự phòng khi Litterbox sập. */
-    static String uguu(Path p) throws IOException, InterruptedException {
-        return pomf(p, "uguu.se", "https://uguu.se/upload");
-    }
 
-    /** Tải lên máy chủ kiểu pomf (trường files[], trả JSON có "url"). */
-    private static String pomf(Path p, String label, String endpoint) throws IOException, InterruptedException {
-        byte[] file = readImage(p);
-        String name = safeName(p);
-        IOException last = null;
-        for (long w : new long[] {0, 3000}) {
-            if (w > 0) Thread.sleep(w);
-            try {
-                HttpResponse<String> res = new Multipart().file("files[]", name, file).post(endpoint);
-                String text = res.body() == null ? "" : res.body().trim();
-                if (res.statusCode() / 100 == 2) {
-                    java.util.regex.Matcher m = java.util.regex.Pattern.compile("\"url\"\\s*:\\s*\"(https:[^\"]+)\"").matcher(text);
-                    if (m.find()) return m.group(1).replace("\\/", "/");
-                }
-                last = new IOException(label + " không nhận ảnh (HTTP " + res.statusCode() + detail(text) + ")");
-            } catch (IOException e) {
-                last = new IOException(label + " lỗi mạng: " + e.getMessage(), e);
-            }
-        }
-        throw last;
-    }
 
-    private static byte[] readImage(Path p) throws IOException {
-        if (!Files.isRegularFile(p)) throw new IllegalArgumentException(p.getFileName() + " không còn trên máy");
-        return Files.readAllBytes(p);
-    }
 
-    private static String safeName(Path p) {
-        return p.getFileName().toString().replaceAll("[^A-Za-z0-9._-]", "_");
-    }
 
-    private static String detail(String text) {
-        String d = shortBody(text);
-        return d.isEmpty() ? "" : ": " + d;
-    }
 
     /** Nội dung lỗi gọn: trang HTML → chỉ lấy <title>; chữ thường → tối đa 150 ký tự. */
     static String shortBody(String text) {
@@ -1005,7 +581,7 @@ public class Api888Service {
     }
 
     /** Thân multipart/form-data đơn giản (trường chữ + file). */
-    private static final class Multipart {
+    static final class Multipart {
         private final String boundary = "----ark" + UUID.randomUUID().toString().replace("-", "");
         private final java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();
 

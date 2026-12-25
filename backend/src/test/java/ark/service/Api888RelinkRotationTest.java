@@ -12,10 +12,10 @@ class Api888RelinkRotationTest {
     @Test
     void eachRelinkStartsAtNextHost() {
         List<String> ring = List.of("Litterbox", "lain.la", "uguu.se", "TOS");
-        assertEquals(List.of("lain.la", "uguu.se", "TOS", "Litterbox"), Api888Service.rotate(ring, 1));
-        assertEquals(List.of("uguu.se", "TOS", "Litterbox", "lain.la"), Api888Service.rotate(ring, 2));
-        assertEquals(List.of("TOS", "Litterbox", "lain.la", "uguu.se"), Api888Service.rotate(ring, 3));
-        assertEquals(ring, Api888Service.rotate(ring, 4));
+        assertEquals(List.of("lain.la", "uguu.se", "TOS", "Litterbox"), Api888ImageHosts.rotate(ring, 1));
+        assertEquals(List.of("uguu.se", "TOS", "Litterbox", "lain.la"), Api888ImageHosts.rotate(ring, 2));
+        assertEquals(List.of("TOS", "Litterbox", "lain.la", "uguu.se"), Api888ImageHosts.rotate(ring, 3));
+        assertEquals(ring, Api888ImageHosts.rotate(ring, 4));
     }
 
     @Test

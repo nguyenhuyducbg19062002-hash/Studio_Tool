@@ -13,17 +13,17 @@ class Api888RelinkDemoteTest {
     @Test
     void badHostGoesLast() {
         // không có TOS: lần đổi link thứ 3 vòng về Litterbox; Litterbox đang sập → xuống cuối
-        List<String> ring = Api888Service.rotate(List.of("Litterbox", "pomf2.lain.la", "uguu.se"), 3);
+        List<String> ring = Api888ImageHosts.rotate(List.of("Litterbox", "pomf2.lain.la", "uguu.se"), 3);
         assertEquals(List.of("Litterbox", "pomf2.lain.la", "uguu.se"), ring);
         assertEquals(List.of("pomf2.lain.la", "uguu.se", "Litterbox"),
-                Api888Service.demote(ring, Function.identity(), List.of("Litterbox")));
+                Api888ImageHosts.demote(ring, Function.identity(), List.of("Litterbox")));
     }
 
     @Test
     void litterboxDownAndBadHostBothDemoted() {
         List<String> order = List.of("Litterbox", "pomf2.lain.la", "uguu.se");
         assertEquals(List.of("uguu.se", "Litterbox", "pomf2.lain.la"),
-                Api888Service.demote(order, Function.identity(), List.of("Litterbox", "pomf2.lain.la")));
-        assertEquals(order, Api888Service.demote(order, Function.identity(), List.of()));
+                Api888ImageHosts.demote(order, Function.identity(), List.of("Litterbox", "pomf2.lain.la")));
+        assertEquals(order, Api888ImageHosts.demote(order, Function.identity(), List.of()));
     }
 }
