@@ -181,6 +181,12 @@ final class MusePage {
     }
     MuseService.Result waitAndDownload(String acct, String tab, ChromeCdp.Session first, int seconds, Path target, Consumer<String> say,
                                    BooleanSupplier cancelled, String threadUrl) throws Exception {
+        return waitAndDownload(acct, tab, first, seconds, target, say, cancelled, threadUrl, null);
+    }
+
+    /** made: đặt true khi Muse đã làm ra video (đã tốn lượt) – kể cả khi tải về lỗi sau đó. */
+    MuseService.Result waitAndDownload(String acct, String tab, ChromeCdp.Session first, int seconds, Path target, Consumer<String> say,
+                                   BooleanSupplier cancelled, String threadUrl, java.util.concurrent.atomic.AtomicBoolean made) throws Exception {
         ChromeCdp.Session s = first;
         int drops = 0;
         long start = System.currentTimeMillis();
@@ -218,6 +224,7 @@ final class MusePage {
                     if (info == null) continue; // trình xem chưa mở được, thử vòng sau
                     seen.put(name, info);
                     if (firstVideoAt == 0) firstVideoAt = now;
+                    if (made != null) made.set(true);
                     say.accept("Muse đã gửi " + name + " (" + Math.round(info[0]) + "s, " + (int) info[1] + "×" + (int) info[2] + ")");
                 }
             }
@@ -230,6 +237,7 @@ final class MusePage {
                     double[] info = {((Number) v.get(1)).doubleValue(), ((Number) v.get(2)).doubleValue(), ((Number) v.get(3)).doubleValue()};
                     seen.put(key, info);
                     if (firstVideoAt == 0) firstVideoAt = now;
+                    if (made != null) made.set(true);
                     say.accept("Thấy video Muse trong trang (" + Math.round(info[0]) + "s, " + (int) info[1] + "×" + (int) info[2] + ")");
                 }
             }

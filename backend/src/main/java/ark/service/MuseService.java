@@ -51,6 +51,12 @@ public class MuseService {
     private final ark.service.muse.MuseMailboxes mailboxes;
     /** Chrome của từng tài khoản (id → Chrome). */
     private final Map<String, ChromeCdp> chromes = new ConcurrentHashMap<>();
+    /** Đoạn chat đã đếm lượt video (theo dõi tiếp đoạn chat cũ không đếm lần 2). */
+    private final java.util.Set<String> countedThreads = ConcurrentHashMap.newKeySet();
+
+    private boolean firstCount(String threadUrl) {
+        return threadUrl == null || countedThreads.add(threadUrl);
+    }
 
     // các phần tách riêng (25/12/2026)
     final MusePage pageSteps = new MusePage(this);
@@ -677,8 +683,17 @@ public class MuseService {
                     } else {
                         say.accept("Theo dõi tiếp đoạn chat " + label + ": " + threadUrl);
                     }
-                    Result r = pageSteps.waitAndDownload(acct, tab, s, seconds, target, say, cancelled, threadUrl);
-                    accounts.countVideo(acct, config.museVideoLimit(), config.museCooldownMs());
+                    java.util.concurrent.atomic.AtomicBoolean made = new java.util.concurrent.atomic.AtomicBoolean();
+                    Result r;
+                    try {
+                        r = pageSteps.waitAndDownload(acct, tab, s, seconds, target, say, cancelled, threadUrl, made);
+                    } catch (Exception e) {
+                        // 25/12/2026: Muse đã làm ra video (tốn lượt tuần) nhưng tải / mở trình xem lỗi, quá giờ, bấm Dừng → vẫn đếm
+                        // lượt, nếu không app chia quá 5 video/tuần cho tài khoản này
+                        if (made.get() && firstCount(threadUrl)) accounts.countVideo(acct, config.museVideoLimit(), config.museCooldownMs());
+                        throw e;
+                    }
+                    if (firstCount(threadUrl)) accounts.countVideo(acct, config.museVideoLimit(), config.museCooldownMs());
                     if (info != null && "Chưa đăng nhập".equals(info.note)) accounts.setNote(acct, null);
                     picker.release(acct);
                     return r;

@@ -483,7 +483,17 @@ public class ScriptRunner {
                 VideoGenerator.Params p = params(clip, project, model, say);
                 say.accept("Đang gửi task lên Seedance (BytePlus " + model.id() + ")…");
                 markSent(clipId, "BytePlus · " + model.id());
-                taskId = VideoGenerator.submit(client, p, say);
+                try {
+                    taskId = VideoGenerator.submit(client, p, say);
+                } catch (java.io.IOException e) {
+                    // 25/12/2026: hết giờ / đứt kết nối SAU khi đã gửi (không phải lỗi HTTP của BytePlus) → có thể BytePlus đã nhận
+                    // và tính tiền; trước đây tự gửi lại → 2 task. Chưa nối được tới máy chủ thì vẫn thử lại như cũ.
+                    if (!(e instanceof ark.integration.byteplus.ArkException) && ImageErrorPolicy.network(e) == ScriptImageRunner.Network.MAYBE_SENT) {
+                        throw new BytePlusUncertain("Không chắc BytePlus đã nhận clip (" + GlobalExceptionHandler.describe(e)
+                                + ") – xem tab Task video / console BytePlus: đã có task thì chờ video, chưa có thì bấm Tạo lại");
+                    }
+                    throw e;
+                }
                 String t = taskId;
                 updateClip(clipId, c -> c.setTaskId(t));
             } else {
@@ -592,6 +602,13 @@ public class ScriptRunner {
     }
 
 
+
+    /** Không chắc BytePlus đã nhận clip (hết giờ / đứt kết nối khi gửi) – không tự gửi lại, tránh trả tiền 2 lần. */
+    static final class BytePlusUncertain extends IllegalStateException {
+        BytePlusUncertain(String m) {
+            super(m);
+        }
+    }
 
     // ---------- 1Route (video.1route.dev) ----------
 
