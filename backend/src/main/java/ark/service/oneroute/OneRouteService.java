@@ -146,12 +146,19 @@ public class OneRouteService {
 
     public OneRouteClient videoClient() {
         if (!videoConfigured()) throw new IllegalStateException("Chưa nhập API key video 1Route – vào Tài khoản Seedance › 1Route");
-        return new OneRouteClient(OneRouteClient.VIDEO_BASE, config.onerouteVideoKey());
+        return cached(OneRouteClient.VIDEO_BASE, config.onerouteVideoKey());
     }
 
     public OneRouteClient imageClient() {
         if (!imageConfigured()) throw new IllegalStateException("Chưa nhập API key ảnh 1Route – vào Tài khoản Seedance › 1Route");
-        return new OneRouteClient(imageBaseUrl, config.onerouteImageKey());
+        return cached(imageBaseUrl, config.onerouteImageKey());
+    }
+
+    /** Dùng lại client (và kết nối HTTP của nó) theo địa chỉ + key – trước đây mỗi ảnh / clip tạo một HttpClient mới, không đóng. */
+    private final java.util.Map<String, OneRouteClient> clients = new java.util.concurrent.ConcurrentHashMap<>();
+
+    private OneRouteClient cached(String base, String key) {
+        return clients.computeIfAbsent(base + "|" + key, k -> new OneRouteClient(base, key));
     }
 
     /** Lưu key (trống / dạng che "…" = giữ key cũ). */

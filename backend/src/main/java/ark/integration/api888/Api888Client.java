@@ -252,6 +252,9 @@ public final class Api888Client {
         Path tmp = target.resolveSibling(target.getFileName() + ".part");
         try (InputStream in = res.body()) {
             Files.copy(in, tmp, StandardCopyOption.REPLACE_EXISTING);
+        } catch (IOException | RuntimeException e) { // đứt giữa chừng: không để file .part dở trong thư mục người dùng
+            Files.deleteIfExists(tmp);
+            throw e;
         }
         if (Files.size(tmp) == 0) {
             Files.deleteIfExists(tmp);

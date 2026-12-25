@@ -46,6 +46,14 @@ public class Api888Pool {
     private final Map<String, Long> lastSubmit = new HashMap<>();
 
     /** Một lượt đang giữ trên một tài khoản; nhớ {@link #release()} khi xong. */
+    /** Dùng lại client (kết nối HTTP) theo địa chỉ + key – trước đây mỗi lượt tạo một HttpClient mới, không đóng (25/12/2026). */
+    private final java.util.Map<String, Api888Client> clients = new java.util.concurrent.ConcurrentHashMap<>();
+
+    Api888Client clientFor(String key) {
+        String base = config.api888BaseUrl();
+        return clients.computeIfAbsent(base + "|" + key, k -> new Api888Client(base, key));
+    }
+
     public final class Lease implements AutoCloseable {
         private final String accountId;
         private final String name;
@@ -69,7 +77,7 @@ public class Api888Pool {
         }
 
         public Api888Client client() {
-            return new Api888Client(config.api888BaseUrl(), key);
+            return clientFor(key);
         }
 
         public void release() {

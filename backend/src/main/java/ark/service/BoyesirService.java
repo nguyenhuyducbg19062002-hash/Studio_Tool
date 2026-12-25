@@ -459,9 +459,21 @@ public class BoyesirService {
                     ctx.log("Đã dừng theo dõi – boyesir không có lệnh huỷ nên task " + taskId + " vẫn chạy trên boyesir");
                     return;
                 }
-                Path target = dir.resolve("boyesir_" + LocalDateTime.now().format(STAMP) + (count > 1 ? "_" + i : "") + ".mp4");
+                // tên kèm mã task: 2 video xong cùng giây không đè lên nhau (25/12/2026)
+                String shortTask = taskId.length() > 8 ? taskId.substring(taskId.length() - 8) : taskId;
+                Path target = dir.resolve("boyesir_" + LocalDateTime.now().format(STAMP) + "_" + shortTask.replaceAll("[^A-Za-z0-9]", "")
+                        + (count > 1 ? "_" + i : "") + ".mp4");
                 ctx.log(tag + "Đang tải video về…");
-                c.download(o.url(), target);
+                for (int attempt = 1; ; attempt++) { // video đã trả tiền, boyesir chỉ giữ ~2 giờ: tải lỗi thì thử lại vài lần
+                    try {
+                        c.download(o.url(), target);
+                        break;
+                    } catch (IOException e) {
+                        if (attempt >= 4) throw e;
+                        ctx.log(tag + "Tải video lỗi (" + e.getMessage() + ") – thử lại lần " + (attempt + 1) + " sau " + 15 * attempt + "s…");
+                        Thread.sleep(15_000L * attempt);
+                    }
+                }
                 GeneratedFile f = fileLibrary.record(new SavedOutput(target, o.url()), "boyesir-" + m.id(), prompt, "boyesir:" + taskId, ctx.getId());
                 ctx.addFile(f);
                 ctx.log(tag + "Đã lưu " + target.getFileName());

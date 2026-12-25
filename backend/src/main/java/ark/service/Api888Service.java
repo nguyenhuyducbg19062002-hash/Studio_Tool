@@ -160,11 +160,13 @@ public class Api888Service {
      * mỗi ảnh → mỗi lệnh gọi tải lên ~10 MB, nhân với số ảnh chạy song song. Ảnh nhỏ (sơ đồ máy) gửi nguyên; ảnh lớn
      * gửi JPEG chất lượng 0.92, cạnh dài ≤ 2048 px (file tạm, xoá sau khi gọi). Đọc không được thì gửi nguyên.
      */
-    public static Path uploadCopy(Path p) {
+    public static Path uploadCopy(Path p) throws IOException {
+        Path out = null;
         try {
             if (Files.size(p) <= UPLOAD_MAX_BYTES) return p;
-            java.awt.image.BufferedImage src = javax.imageio.ImageIO.read(p.toFile());
-            if (src == null) return p;
+            ImageDecode.Decoded d = ImageDecode.read(p, UPLOAD_MAX_SIDE); // giải mã thưa, tối đa vài ảnh cùng lúc (không hết bộ nhớ)
+            if (d == null || d.image() == null) return p;
+            java.awt.image.BufferedImage src = d.image();
             double k = Math.min(1.0, (double) UPLOAD_MAX_SIDE / Math.max(src.getWidth(), src.getHeight()));
             int w = Math.max(1, (int) Math.round(src.getWidth() * k)), h = Math.max(1, (int) Math.round(src.getHeight() * k));
             java.awt.image.BufferedImage rgb = new java.awt.image.BufferedImage(w, h, java.awt.image.BufferedImage.TYPE_INT_RGB);
@@ -175,7 +177,7 @@ public class Api888Service {
             g.drawImage(src, 0, 0, w, h, null);
             g.dispose();
             String base = p.getFileName().toString().replaceAll("\\.[^.]+$", "");
-            Path out = Files.createTempFile("ark888-" + base.replaceAll("[^A-Za-z0-9._@-]", "_") + "-", ".jpg");
+            out = Files.createTempFile("ark888-" + base.replaceAll("[^A-Za-z0-9._@-]", "_") + "-", ".jpg");
             javax.imageio.ImageWriter wr = javax.imageio.ImageIO.getImageWritersByFormatName("jpg").next();
             javax.imageio.ImageWriteParam prm = wr.getDefaultWriteParam();
             prm.setCompressionMode(javax.imageio.ImageWriteParam.MODE_EXPLICIT);
@@ -188,7 +190,14 @@ public class Api888Service {
             }
             if (Files.size(out) >= Files.size(p)) { Files.deleteIfExists(out); return p; }
             return out;
-        } catch (Exception | Error e) {
+        } catch (IOException e) {
+            if (out != null) Files.deleteIfExists(out);
+            // hết bộ nhớ: KHÔNG gửi ảnh gốc 2–3 MB (chính là thứ làm 1Route 524 hàng loạt) – báo lỗi để ảnh được thử lại sau
+            if (e.getCause() instanceof OutOfMemoryError) throw e;
+            log.warn("888API: không thu nhỏ được {} – gửi nguyên ({})", p.getFileName(), e.getMessage());
+            return p;
+        } catch (RuntimeException e) {
+            if (out != null) Files.deleteIfExists(out);
             log.warn("888API: không thu nhỏ được {} – gửi nguyên ({})", p.getFileName(), e.getMessage());
             return p;
         }
@@ -299,6 +308,19 @@ public class Api888Service {
      */
     public List<Model> models(boolean fresh) {
         if (!fresh && !live.isEmpty() && liveAt.isAfter(Instant.now().minus(Duration.ofMinutes(10)))) return live;
+        // Lấy lỗi gần đây thì không gọi lại ngay (25/12/2026: trước đây 888API chậm thì MỖI ảnh của 50 luồng đều gọi bảng giá, chờ tới 30s)
+        if (!fresh && failedAt.isAfter(Instant.now().minus(Duration.ofMinutes(2)))) return live.isEmpty() ? MODELS : live;
+        synchronized (PRICING_LOCK) { // một lượt gọi bảng giá mỗi lúc; luồng khác chờ rồi dùng kết quả vừa lấy
+            if (!fresh && !live.isEmpty() && liveAt.isAfter(Instant.now().minus(Duration.ofMinutes(10)))) return live;
+            if (!fresh && failedAt.isAfter(Instant.now().minus(Duration.ofMinutes(2)))) return live.isEmpty() ? MODELS : live;
+            return fetchModels();
+        }
+    }
+
+    private static final Object PRICING_LOCK = new Object();
+    private static volatile Instant failedAt = Instant.EPOCH;
+
+    private List<Model> fetchModels() {
         try {
             Map<String, Object> pricing = new Api888Client(config.api888BaseUrl(), "").pricing();
             List<Model> list = Api888ModelSpecs.mergeLive(pricing);
@@ -310,6 +332,7 @@ public class Api888Service {
                 liveAt = Instant.now();
             }
         } catch (Exception e) {
+            failedAt = Instant.now();
             log.warn("888API: không lấy được bảng giá – {}", e.getMessage());
         }
         return live.isEmpty() ? MODELS : live;

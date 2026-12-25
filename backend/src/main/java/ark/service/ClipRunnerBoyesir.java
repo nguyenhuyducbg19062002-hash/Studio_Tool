@@ -83,7 +83,16 @@ final class ClipRunnerBoyesir {
         }
         Path target = sr.freeTarget(project, clip, "mp4");
         say.accept("Đang tải video từ boyesir…");
-        client.download(o.url(), target);
+        for (int attempt = 1; ; attempt++) { // video đã trả tiền, boyesir chỉ giữ ~2 giờ: tải lỗi thì thử lại vài lần (25/12/2026)
+            try {
+                client.download(o.url(), target);
+                break;
+            } catch (java.io.IOException e) {
+                if (attempt >= 4) throw e;
+                say.accept("Tải video lỗi (" + e.getMessage() + ") – thử lại lần " + (attempt + 1) + " sau " + 15 * attempt + "s…");
+                Thread.sleep(15_000L * attempt);
+            }
+        }
         GeneratedFile f = sr.fileLibrary.recordFor(project.getId(), new SavedOutput(target, null), "boyesir-" + m.id(), clip.getPrompt(),
                 ScriptRunner.BOYESIR_PREFIX + taskId);
         sr.updateClip(clipId, c -> {

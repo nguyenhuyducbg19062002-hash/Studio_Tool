@@ -45,9 +45,10 @@ public class ThumbnailService {
         synchronized (locks.computeIfAbsent(out.toString(), k -> new Object())) {
             try {
                 if (Files.isRegularFile(out)) return out;
-                BufferedImage img = ImageIO.read(src.toFile());
-                if (img == null) return null;
-                if (img.getWidth() <= w) return src; // ảnh nhỏ sẵn: dùng luôn
+                ImageDecode.Decoded d = ImageDecode.read(src, w); // giải mã thưa + giới hạn số ảnh cùng lúc (không hết bộ nhớ)
+                if (d == null || d.image() == null) return null;
+                if (d.width() <= w) return src; // ảnh nhỏ sẵn: dùng luôn
+                BufferedImage img = d.image();
                 int h = Math.max(1, (int) Math.round(img.getHeight() * (double) w / img.getWidth()));
                 BufferedImage small = new BufferedImage(w, h, BufferedImage.TYPE_INT_RGB);
                 Graphics2D g = small.createGraphics();
