@@ -48,55 +48,32 @@ import lombok.RequiredArgsConstructor;
 @RequiredArgsConstructor
 public class ScriptService {
     private static final org.slf4j.Logger log = org.slf4j.LoggerFactory.getLogger(ScriptService.class);
-    private static final Pattern STT_QUERY = Pattern.compile("^#?(\\d{1,4})(?:[-–]#?(\\d{1,4}))?$");
+    static final Pattern STT_QUERY = Pattern.compile("^#?(\\d{1,4})(?:[-–]#?(\\d{1,4}))?$");
 
-    /**
-     * Ô tìm là danh sách chọn clip khi mọi mục (ngăn bằng dấu phẩy / chấm phẩy / khoảng trắng) đều là STT ("12", "#12"),
-     * khoảng STT ("10-15") hoặc đúng mã một clip ("EP01-S1-A") → lọc đúng các clip đó. Không thì null (tìm chữ như cũ).
-     */
-    static java.util.function.Predicate<ScriptClip> pickList(String query, List<ScriptClip> all) {
-        if (query == null || query.isBlank()) return null;
-        String norm = query.trim().replaceAll("\\s*[-–]\\s*", "-").replaceAll("#\\s+", "#");
-        List<int[]> ranges = new ArrayList<>();
-        Set<String> codes = new java.util.HashSet<>();
-        Set<String> known = new java.util.HashSet<>();
-        for (ScriptClip c : all) known.add(c.getCode().toLowerCase(Locale.ROOT));
-        for (String tok : norm.split("[,;\\s]+")) {
-            String t = tok.trim().toLowerCase(Locale.ROOT);
-            if (t.isEmpty()) continue;
-            Matcher m = STT_QUERY.matcher(t);
-            if (m.matches()) {
-                int a = Integer.parseInt(m.group(1)), b = m.group(2) == null ? a : Integer.parseInt(m.group(2));
-                ranges.add(new int[] {Math.min(a, b), Math.max(a, b)});
-            } else if (known.contains(t)) {
-                codes.add(t);
-            } else {
-                return null; // có mục không phải STT / mã → tìm chữ
-            }
-        }
-        if (ranges.isEmpty() && codes.isEmpty()) return null;
-        return c -> codes.contains(c.getCode().toLowerCase(Locale.ROOT))
-                || ranges.stream().anyMatch(r -> c.getSeq() >= r[0] && c.getSeq() <= r[1]);
-    }
     private static final Pattern RANGE =Pattern.compile("^(\\d+)\\s*[-–]\\s*(\\d+)$");
     private static final Set<String> IMAGE_EXT = Set.of("jpg", "jpeg", "png", "webp", "bmp");
 
-    private final Config config;
+    final Config config;
     private final ScriptProjectRepository projects;
     private final ScriptClipRepository clips;
     private final ScriptReferenceRepository references;
-    private final GeneratedFileRepository files;
-    private final FileLibraryService fileLibrary;
+    final GeneratedFileRepository files;
+    final FileLibraryService fileLibrary;
     private final ScriptRunner runner;
     private final ScriptImageRunner imageRunner;
     private final AssetLibraryService assetLibrary;
     private final ScriptPromptWriter promptWriter;
     private final ScriptBlockAnalyzer blockAnalyzer;
-    private final BotsdService botsd;
-    private final Api888Service api888;
-    private final BoyesirService boyesir;
-    private final ark.service.oneroute.OneRouteService oneroute;
-    private final ark.service.veo.VeoAccountPool veoPool;
+    final BotsdService botsd;
+    final Api888Service api888;
+    final BoyesirService boyesir;
+    final ark.service.oneroute.OneRouteService oneroute;
+    final ark.service.veo.VeoAccountPool veoPool;
+
+    // các phần tách riêng (25/12/2026)
+    private final ScriptRunChecks runChecks = new ScriptRunChecks(this);
+    private final ScriptCodes codes = new ScriptCodes(this);
+    private final ScriptDtoParts dtoParts = new ScriptDtoParts(this);
 
     // ---------- dự án ----------
 
@@ -173,9 +150,9 @@ public class ScriptService {
         }
         // Seedance là nguồn chính, hoặc nguồn dự phòng khi Veo lỗi → kiểm tra ràng buộc của nguồn Seedance
         if (!p.isVeo() || p.isVeoFallback()) {
-            if (p.isBotsd()) checkBotsd(p);
-            if (p.isApi888()) checkApi888(p);
-            if (p.isBoyesir()) checkBoyesir(p);
+            if (p.isBotsd()) ScriptRunChecks.checkBotsd(p);
+            if (p.isApi888()) ScriptRunChecks.checkApi888(p);
+            if (p.isBoyesir()) ScriptRunChecks.checkBoyesir(p);
         }
         if (req.getMaxAttempts() != null) p.setMaxAttempts(req.getMaxAttempts());
         if (req.getAutoApproveImages() != null) p.setAutoApproveImages(req.getAutoApproveImages());
@@ -246,7 +223,7 @@ public class ScriptService {
     @Transactional
     public ScriptProjectDto resumeSelected(Long id) {
         ScriptProject p = project(id);
-        checkCanRun(p);
+        runChecks.checkCanRun(p);
         if (!p.isOnlySelected()) throw new IllegalStateException("Dự án không có lượt chạy clip đã chọn nào đang dở");
         p.setStatus(ScriptProject.Status.RUNNING);
         p.setPausedReason(null);
@@ -257,7 +234,7 @@ public class ScriptService {
     /** Chạy cả kịch bản (nút “Chạy video”): mọi clip đang chờ, bỏ chế độ chỉ chạy clip đã chọn. */
     @Transactional
     public ScriptProjectDto start(Long id) {
-        checkCanRun(project(id));
+        runChecks.checkCanRun(project(id));
         clips.clearRunSelected(id);
         ScriptProject p = project(id);
         p.setOnlySelected(false);
@@ -267,86 +244,11 @@ public class ScriptService {
         return toDto(projects.save(p));
     }
 
-    /** Nguồn video của dự án đã sẵn sàng: BytePlus cần API key, BOTSD cần tài khoản đã đăng nhập. */
-    private void checkCanRun(ScriptProject p) {
-        if (p.isVeo()) {
-            checkVeo(p);
-            if (!p.isVeoFallback()) return;
-            // Có Seedance dự phòng: nguồn Seedance chưa sẵn sàng thì vẫn chạy Veo, clip lỗi sẽ chờ ở hàng đợi Seedance
-            try {
-                checkSeedance(p);
-            } catch (RuntimeException e) {
-                log.info("Dự án {}: Seedance dự phòng chưa sẵn sàng ({}) – vẫn chạy Veo", p.getId(), e.getMessage());
-            }
-            return;
-        }
-        checkSeedance(p);
-    }
 
-    /** Có tài khoản Google Flow dùng được cho model Veo của dự án. */
-    private void checkVeo(ScriptProject p) {
-        ark.service.veo.VeoModels.VeoModel m = ark.service.veo.VeoModels.model(p.getVeoModel());
-        if (veoPool.candidates(p.getVeoAccounts(), m).isEmpty()) {
-            throw new IllegalStateException("Chưa có tài khoản Google Flow " + (m.ultraOnly() ? "Ultra " : "Pro / Ultra ")
-                    + "dùng được cho " + m.name() + " – vào trang Veo thêm / kiểm tra tài khoản, hoặc chọn tài khoản trong Cấu hình chạy");
-        }
-    }
 
-    private void checkSeedance(ScriptProject p) {
-        if (p.isBotsd()) {
-            if (!botsd.configured()) throw new IllegalStateException("Chưa đăng nhập BOTSD – vào Cài đặt › BOTSD đăng nhập trước khi chạy");
-            checkBotsd(p);
-        } else if (p.isBoyesir()) {
-            if (!boyesir.configured()) throw new IllegalStateException("Chưa nhập API key boyesir – vào Cài đặt › boyesir trước khi chạy");
-            checkBoyesir(p);
-        } else if (p.isMuse()) {
-            if (!"16:9".equals(p.getRatio()) && !"9:16".equals(p.getRatio()) && !"1:1".equals(p.getRatio())) {
-                throw new IllegalArgumentException("Muse chỉ nên dùng tỉ lệ 16:9, 9:16 hoặc 1:1");
-            }
-        } else if (p.isOneRoute()) {
-            if (!oneroute.videoConfigured()) throw new IllegalStateException("Chưa nhập API key video 1Route – vào Tài khoản Seedance › 1Route trước khi chạy");
-            ark.service.oneroute.OneRouteService.VideoModel om = ark.service.oneroute.OneRouteService.videoModel(p.getOnerouteModel());
-            if (!om.ratios().contains(p.getRatio())) {
-                throw new IllegalArgumentException(om.name() + " (1Route) không hỗ trợ tỉ lệ " + p.getRatio() + " – chọn " + String.join(", ", om.ratios()));
-            }
-            api888.requireImageHost(); // 1Route nhận link ảnh HTTPS → dùng chung chỗ để ảnh với 888API
-        } else if (p.isApi888()) {
-            String why = api888.notReady();
-            if (why != null) throw new IllegalStateException(why);
-            checkApi888(p);
-            api888.requireImageHost(); // TOS chưa bật → báo ngay, không chạy
-        } else if (config.apiKey().isEmpty()) {
-            throw new IllegalStateException("Chưa có API key – nhập trong trang Cài đặt trước khi chạy");
-        }
-    }
 
-    /** Ràng buộc của boyesir: tỉ lệ khung app biết. */
-    private static void checkBoyesir(ScriptProject p) {
-        if (!BoyesirService.RATIOS.contains(p.getRatio())) {
-            throw new IllegalArgumentException("boyesir: chọn tỉ lệ " + String.join(", ", BoyesirService.RATIOS));
-        }
-    }
 
-    /** Ràng buộc của model 888API: tỉ lệ khung model nhận. */
-    private static void checkApi888(ScriptProject p) {
-        Api888Service.Model m = Api888Service.model(p.getApi888Model());
-        if (!m.ratios().contains(p.getRatio())) {
-            throw new IllegalArgumentException(m.name() + " (888API) không hỗ trợ tỉ lệ " + p.getRatio() + " – chọn " + String.join(", ", m.ratios()));
-        }
-    }
 
-    /** Ràng buộc của BOTSD: tỉ lệ khung, Muse AI chỉ 16:9 / 9:16 và không có chế độ người thật. */
-    private static void checkBotsd(ScriptProject p) {
-        if (!BotsdService.RATIOS.contains(p.getRatio())) {
-            throw new IllegalArgumentException("BOTSD không hỗ trợ tỉ lệ " + p.getRatio() + " – chọn " + String.join(", ", BotsdService.RATIOS));
-        }
-        if ("muse".equals(p.getBotsdModel())) {
-            if (!"16:9".equals(p.getRatio()) && !"9:16".equals(p.getRatio())) {
-                throw new IllegalArgumentException("Muse AI chỉ hỗ trợ tỉ lệ 16:9 và 9:16");
-            }
-            if (!"OFF".equals(p.getBotsdRealPerson())) throw new IllegalArgumentException("Muse AI không hỗ trợ chế độ người thật");
-        }
-    }
 
     @Transactional
     public ScriptProjectDto pause(Long id) {
@@ -378,7 +280,7 @@ public class ScriptService {
         Set<String> wantScenes = req.getScenes() == null ? Set.of() : Set.copyOf(req.getScenes());
         if (wantIds.isEmpty() && wantScenes.isEmpty()) throw new IllegalArgumentException("Chưa chọn clip hoặc cảnh nào");
         List<ScriptClip> hit = clips.findByProjectIdOrderBySeq(id).stream()
-                .filter(c -> wantIds.contains(c.getId()) || wantScenes.contains(sceneOf(c))).toList();
+                .filter(c -> wantIds.contains(c.getId()) || wantScenes.contains(ScriptCodes.sceneOf(c))).toList();
         List<Long> ids = hit.stream().filter(c -> c.getStatus() != ScriptClip.Status.GENERATING)
                 .filter(c -> req.isRedoDone() || c.getStatus() != ScriptClip.Status.SUCCEEDED)
                 .map(ScriptClip::getId).toList();
@@ -397,7 +299,7 @@ public class ScriptService {
         project(id);
         Map<String, Map<String, Object>> out = new LinkedHashMap<>();
         for (ScriptClip c : clips.findByProjectIdOrderBySeq(id)) {
-            Map<String, Object> s = out.computeIfAbsent(sceneOf(c), k -> {
+            Map<String, Object> s = out.computeIfAbsent(ScriptCodes.sceneOf(c), k -> {
                 Map<String, Object> m = new LinkedHashMap<>();
                 m.put("scene", k);
                 m.put("total", 0);
@@ -413,9 +315,6 @@ public class ScriptService {
         return new ArrayList<>(out.values());
     }
 
-    private static String sceneOf(ScriptClip c) {
-        return c.getSceneTitle() == null || c.getSceneTitle().isBlank() ? "(Không có tên cảnh)" : c.getSceneTitle().trim();
-    }
 
     /**
      * Đưa các clip vào lượt chạy mà KHÔNG kéo theo cả kịch bản: dự án đang chạy cả kịch bản thì chỉ cần đưa clip vào hàng đợi;
@@ -423,7 +322,7 @@ public class ScriptService {
      */
     private ScriptProjectDto startSelected(Long id, List<Long> clipIds, java.util.function.Consumer<ScriptClip> prepare) {
         ScriptProject before = project(id);
-        checkCanRun(before);
+        runChecks.checkCanRun(before);
         boolean running = before.getStatus() == ScriptProject.Status.RUNNING;
         boolean runningAll = running && !before.isOnlySelected();
         // Lượt chọn mới (đang tạm dừng giữa một lượt chọn thì thêm vào lượt đó, không bỏ lựa chọn cũ)
@@ -457,14 +356,14 @@ public class ScriptService {
             if (m.matches()) {
                 int a = Integer.parseInt(m.group(1)), b = Integer.parseInt(m.group(2));
                 List<ScriptClip> hit = all.stream().filter(c -> {
-                    Integer n = numberOf(c.getCode());
+                    Integer n = ScriptCodes.numberOf(c.getCode());
                     return n != null && n >= Math.min(a, b) && n <= Math.max(a, b);
                 }).toList();
                 if (hit.isEmpty()) unknown.add(t);
                 picked.addAll(hit);
             } else {
                 List<ScriptClip> hit = all.stream().filter(c -> c.getCode().equalsIgnoreCase(t)
-                        || (t.matches("\\d+") && Integer.valueOf(Integer.parseInt(t)).equals(numberOfExact(c.getCode())))).toList();
+                        || (t.matches("\\d+") && Integer.valueOf(Integer.parseInt(t)).equals(ScriptCodes.numberOfExact(c.getCode())))).toList();
                 if (hit.isEmpty()) unknown.add(t);
                 picked.addAll(hit);
             }
@@ -523,7 +422,7 @@ public class ScriptService {
         List<ScriptClip> all = clips.findByProjectIdOrderBySeq(id);
         String query = q == null ? "" : q.trim().toLowerCase(Locale.ROOT);
         // Tìm theo danh sách STT / mã clip: "12", "#12", "10-15", "2,3,4,6,112,222", "2, 10-15, EP01-S1-A"
-        java.util.function.Predicate<ScriptClip> pick = pickList(query, all);
+        java.util.function.Predicate<ScriptClip> pick = ScriptCodes.pickList(query, all);
         List<ScriptClip> filtered = all.stream().filter(c -> {
             if (status != null && !status.isBlank()) {
                 switch (status.toUpperCase(Locale.ROOT)) {
@@ -898,7 +797,7 @@ public class ScriptService {
         for (ScriptReference r : references.findByProjectIdOrderByKindAscCodeAsc(id)) {
             if (r.isAwaitingImage() || (r.getFileId() != null && runner.fileUsable(r.getFileId()))) continue;
             String code = r.getCode();
-            GeneratedFile hit = images.stream().filter(f -> nameMatchesCode(f.getName(), code))
+            GeneratedFile hit = images.stream().filter(f -> ScriptCodes.nameMatchesCode(f.getName(), code))
                     .filter(f -> Files.isRegularFile(fileLibrary.pathOf(f))).findFirst().orElse(null);
             if (hit != null) {
                 r.setFileId(hit.getId());
@@ -909,9 +808,6 @@ public class ScriptService {
         return n;
     }
 
-    static boolean nameMatchesCode(String name, String code) {
-        return AssetLibraryService.nameMatchesCode(name, code);
-    }
 
     /**
      * Ghép asset Virtual Portrait (Active, mọi asset group) với mã theo tên asset hoặc tên group – vd asset upload trên
@@ -1011,55 +907,18 @@ public class ScriptService {
                 .missingRefs(check.missing(c)).prompt(c.getPrompt()).promptVi(c.getPromptVi())
                 .dialogue(c.getDialogue()).note(c.getNote()).warnings(c.warningList()).status(c.getStatus())
                 .attempt(c.getAttempt()).taskId(c.getTaskId()).error(err).errorTitle(f == null ? null : f.title()).errorHint(f == null ? null : f.hint())
-                .errorCode(f == null ? null : f.code()).file(fileDto(c.getFileId()))
+                .errorCode(f == null ? null : f.code()).file(dtoParts.fileDto(c.getFileId()))
                 .startedAt(c.getStartedAt()).finishedAt(c.getFinishedAt())
-                .blockAnalysis(parseAnalysis(c.getBlockAnalysis())).analyzing(blockAnalyzer.isAnalyzing(c.getId()))
+                .blockAnalysis(ScriptDtoParts.parseAnalysis(c.getBlockAnalysis())).analyzing(blockAnalyzer.isAnalyzing(c.getId()))
                 .runSelected(c.isRunSelected())
                 .engine(runner.engineOf(c)).fallbackReason(c.getFallbackReason())
-                .sentVia(sentVia(c)).refsEdited(c.isRefsEdited())
+                .sentVia(dtoParts.sentVia(c)).refsEdited(c.isRefsEdited())
                 .promptEdited(c.isPromptEdited()).excelPrompt(c.getExcelPrompt()).removedFromSource(c.isRemovedFromSource()).build();
     }
 
-    /** Nguồn + model đã gửi clip lần gần nhất; clip làm trước khi có ghi nhận này thì suy từ model của file video. */
-    private String sentVia(ScriptClip c) {
-        if (c.getSentVia() != null) return c.getSentVia();
-        if (c.getFileId() == null) return null;
-        String m = files.findById(c.getFileId()).map(ark.entity.GeneratedFile::getModel).orElse(null);
-        return sentViaOfFileModel(m);
-    }
 
-    /** "888-seedance2.0-933" → "888API · seedance2.0-933"; "veo-…" → "Veo · …"; còn lại (BytePlus) giữ nguyên model. */
-    static String sentViaOfFileModel(String m) {
-        if (m == null || m.isBlank()) return null;
-        if (m.startsWith("888-")) return "888API · " + m.substring(4);
-        if (m.startsWith("veo-")) return "Veo · " + m.substring(4);
-        if (m.startsWith("botsd-")) return "BOTSD · " + m.substring(6);
-        if (m.startsWith("boyesir-")) return "boyesir · " + m.substring(8);
-        if (m.startsWith("1r-")) return "1Route · " + m.substring(3);
-        return "BytePlus · " + m;
-    }
 
-    private static Object parseAnalysis(String json) {
-        if (json == null || json.isBlank()) return null;
-        try {
-            return ark.integration.byteplus.Json.parse(json);
-        } catch (IllegalArgumentException e) {
-            return Map.of("summary", json);
-        }
-    }
 
-    private GeneratedFileDto fileDto(Long fileId) {
-        if (fileId == null) return null;
-        return files.findById(fileId).map(fileLibrary::toDto).orElse(null);
-    }
 
-    private static Integer numberOf(String code) {
-        Matcher m = Pattern.compile("^(\\d+)").matcher(code);
-        return m.find() ? Integer.valueOf(m.group(1)) : null;
-    }
 
-    /** Chỉ mã thuần số (019 khớp "19", nhưng 019A thì không). */
-    private static Integer numberOfExact(String code) {
-        return code.matches("\\d+") ? Integer.valueOf(code) : null;
-    }
 }
