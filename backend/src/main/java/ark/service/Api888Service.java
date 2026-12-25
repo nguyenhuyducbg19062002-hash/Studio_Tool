@@ -236,7 +236,7 @@ public class Api888Service {
      * mỗi ảnh → mỗi lệnh gọi tải lên ~10 MB, nhân với số ảnh chạy song song. Ảnh nhỏ (sơ đồ máy) gửi nguyên; ảnh lớn
      * gửi JPEG chất lượng 0.92, cạnh dài ≤ 2048 px (file tạm, xoá sau khi gọi). Đọc không được thì gửi nguyên.
      */
-    static Path uploadCopy(Path p) {
+    public static Path uploadCopy(Path p) {
         try {
             if (Files.size(p) <= UPLOAD_MAX_BYTES) return p;
             java.awt.image.BufferedImage src = javax.imageio.ImageIO.read(p.toFile());

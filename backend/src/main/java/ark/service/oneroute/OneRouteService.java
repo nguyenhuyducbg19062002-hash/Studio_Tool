@@ -315,6 +315,9 @@ public class OneRouteService {
      * Tạo một ảnh bằng model ảnh 1Route (job Studio bất đồng bộ), lưu vào target. Ảnh tham chiếu gửi thẳng dạng dataUrl (không cần
      * chỗ để ảnh). Gửi kèm Idempotency-Key: mất kết nối lúc gửi thì gửi lại cùng khoá, 1Route không tạo / tính tiền 2 lần.
      */
+    /** Số lệnh gửi job ảnh (POST kèm ảnh tham chiếu) cùng lúc tới 1Route – gửi dồn ~50 lệnh là bị 524. */
+    static final java.util.concurrent.Semaphore SUBMIT_GATE = new java.util.concurrent.Semaphore(8, true);
+
     public void makeImage(String modelId, String prompt, String ratio, String level, List<Path> refs, Path target, Consumer<String> say)
             throws IOException, InterruptedException {
         String model = modelId.startsWith(IMAGE_PREFIX) ? modelId.substring(IMAGE_PREFIX.length()) : modelId;
@@ -329,8 +332,17 @@ public class OneRouteService {
             body.put("size", openAiSize(ratio, level));
         }
         if (!refs.isEmpty()) {
+            // 25/12/2026: ảnh tham chiếu PNG ~2 MB gửi nguyên dạng base64 × ~56 luồng → 1Route không nhận kịp 100s → 524 hàng loạt.
+            // Gửi bản JPEG thu nhỏ (cạnh dài ≤ 2048 px, như 888API).
             List<Map<String, Object>> images = new ArrayList<>();
-            for (Path p : refs) images.add(Map.of("dataUrl", dataUrl(p)));
+            for (Path p : refs) {
+                Path small = ark.service.Api888Service.uploadCopy(p);
+                try {
+                    images.add(Map.of("dataUrl", dataUrl(small)));
+                } finally {
+                    if (!small.equals(p)) Files.deleteIfExists(small);
+                }
+            }
             body.put("images", images);
         }
         String what = "1Route " + model + (refs.isEmpty() ? "" : " · " + refs.size() + " ảnh tham chiếu");
@@ -340,7 +352,12 @@ public class OneRouteService {
         for (int attempt = 1; job == null; attempt++) {
             say.accept(what + " – đang gửi…");
             try {
-                job = c.submitImageJob(!refs.isEmpty(), body, key);
+                SUBMIT_GATE.acquire(); // chỉ vài lệnh tải lên cùng lúc; các luồng khác chờ tới lượt (job chạy song song bình thường)
+                try {
+                    job = c.submitImageJob(!refs.isEmpty(), body, key);
+                } finally {
+                    SUBMIT_GATE.release();
+                }
             } catch (OneRouteException e) {
                 if (e.status() == 429 && Instant.now().isBefore(giveUp)) { // hết hạn mức đồng thời: chưa nhận → chờ rồi gửi lại
                     int wait = e.retryAfterSeconds() != null ? Math.max(5, e.retryAfterSeconds()) : 30;
