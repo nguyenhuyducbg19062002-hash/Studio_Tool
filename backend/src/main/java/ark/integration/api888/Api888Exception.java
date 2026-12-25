@@ -33,8 +33,12 @@ public class Api888Exception extends IOException {
 
     /** Hết số dư / hạn mức key (402 hoặc thông báo "quota is not enough"). */
     public boolean quota() {
+        if (status == 402) return true;
+        // 5xx / 429 mang chữ "quota" thường là lỗi của dịch vụ phía sau 888API (vd OpenAI "insufficient_quota") – tài khoản 888API
+        // vẫn còn tiền → không coi là hết tiền (trước đây tắt nhầm tài khoản, ảnh FAILED không thử lại)
+        if (status >= 500 || status == 429) return false;
         String m = (getMessage() + " " + code).toLowerCase(java.util.Locale.ROOT);
-        return status == 402 || m.contains("quota") || m.contains("余额") || m.contains("insufficient");
+        return m.contains("quota") || m.contains("余额") || m.contains("insufficient");
     }
 
     @Override

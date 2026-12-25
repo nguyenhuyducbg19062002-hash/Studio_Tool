@@ -135,17 +135,32 @@ public final class VideoGenerator {
         return id;
     }
 
+    /** Số lần lỗi mạng liền khi xem tiến độ trước khi bỏ (~10 phút). */
+    static final int POLL_NET_RETRIES = 30;
+
     /** Polls until the task reaches a terminal status (or cancelled() returns true → returns null). */
     public static Map<String, Object> waitFor(ArkClient client, String id, Consumer<String> log, BooleanSupplier cancelled)
             throws IOException, InterruptedException {
         String last = null;
         long t0 = System.currentTimeMillis();
+        int errors = 0;
         while (true) {
             if (cancelled.getAsBoolean()) {
                 log.accept("Đã dừng theo dõi task " + id + " (task vẫn chạy trên server, xem lại ở tab Danh sách task)");
                 return null;
             }
-            Map<String, Object> task = client.getVideoTask(id);
+            Map<String, Object> task;
+            try {
+                task = client.getVideoTask(id);
+                errors = 0;
+            } catch (IOException e) {
+                // Chập mạng / 5xx / 429 khi XEM tiến độ: task vẫn chạy trên server (đã tính tiền) → xem lại, không tốn lượt thử
+                boolean again = !(e instanceof ArkException ae) || ae.status() >= 500 || ae.status() == 429;
+                if (!again || ++errors > POLL_NET_RETRIES) throw e;
+                log.accept("Mất kết nối khi xem tiến độ task (lần " + errors + "/" + POLL_NET_RETRIES + "), xem lại sau 20s…");
+                Thread.sleep(20_000);
+                continue;
+            }
             String status = String.valueOf(Json.str(task, "status"));
             if (!status.equals(last)) {
                 log.accept(String.format("[%ds] Trạng thái: %s", (System.currentTimeMillis() - t0) / 1000, status));

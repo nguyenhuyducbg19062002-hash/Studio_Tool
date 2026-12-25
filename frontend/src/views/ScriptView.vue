@@ -717,7 +717,9 @@ async function runScenes() {
 }
 
 async function loadSubFolders() {
-  subFolders.value = project.value?.rootDir ? await api.get(`/script-projects/${currentId.value}/subfolders`, { silent: true }).catch(() => []) : []
+  const pid = currentId.value
+  const list = project.value?.rootDir ? await api.get(`/script-projects/${pid}/subfolders`, { silent: true }).catch(() => []) : []
+  if (currentId.value === pid) subFolders.value = list // đổi dự án giữa chừng: bỏ kết quả cũ
 }
 watch(() => project.value?.id, loadSubFolders)
 async function saveSettings() {
@@ -745,10 +747,12 @@ const folderScan = ref(null)
 async function loadFolderScan() {
   folderScan.value = null
   if (!project.value?.rootDir) return
+  const pid = currentId.value
   try {
-    folderScan.value = await api.get(`/script-projects/${currentId.value}/folder`, { silent: true, timeout: 120000 })
+    const scan = await api.get(`/script-projects/${pid}/folder`, { silent: true, timeout: 120000 })
+    if (currentId.value === pid) folderScan.value = scan
   } catch {
-    folderScan.value = null
+    if (currentId.value === pid) folderScan.value = null
   }
 }
 watch(() => project.value?.id + '|' + (project.value?.rootDir || ''), loadFolderScan)
@@ -867,14 +871,14 @@ async function uploadFace(r, file) {
   const fd = new FormData()
   fd.append('file', file)
   await act('face' + r.code, async () => {
-    refs.data.value = await api.post(`/script-projects/${currentId.value}/references/${encodeURIComponent(r.code)}/face`, fd)
+    await setRefsFor((pid) => api.post(`/script-projects/${pid}/references/${encodeURIComponent(r.code)}/face`, fd))
   })
   const owner = r.identityCode || r.code
   ElMessage.success(`Đã gắn ảnh mặt cho ${owner}. Bấm “${r.file ? 'Tạo lại AI' : 'Tạo AI'}” ở ${owner} để tạo theo mặt này` + (variantsOf(owner).length ? ', duyệt ảnh, rồi bấm “Đồng bộ trang phục”.' : '.'))
 }
 async function clearFace(r) {
   await act('face' + r.code, async () => {
-    refs.data.value = await api.delete(`/script-projects/${currentId.value}/references/${encodeURIComponent(r.code)}/face`)
+    await setRefsFor((pid) => api.delete(`/script-projects/${pid}/references/${encodeURIComponent(r.code)}/face`))
   })
 }
 /** Các trang phục lấy mặt từ ảnh chính code. */
@@ -897,7 +901,7 @@ function onPicked(_refs, files) {
 }
 async function generateRefs(codes = [], overwrite = false) {
   await act('gen' + (codes[0] || ''), async () => {
-    refs.data.value = await api.post(`/script-projects/${currentId.value}/references/generate`, { codes, overwrite })
+    await setRefsFor((pid) => api.post(`/script-projects/${pid}/references/generate`, { codes, overwrite }))
   })
   ElMessage.success(codes.length ? `Đã đưa ${codes.length > 5 ? codes.length + ' mã' : codes.join(', ')} vào hàng đợi tạo ảnh` : 'Đã đưa các mã còn thiếu vào hàng đợi tạo ảnh')
 }
@@ -916,7 +920,7 @@ async function approveAll() {
   await ElMessageBox.confirm(`Duyệt ${n} ảnh đang chờ? Ảnh được đổi tên theo mã và dùng ngay cho clip.`, 'Duyệt tất cả', { type: 'info' })
   try {
     await act('approveAll', async () => {
-      refs.data.value = await api.post(`/script-projects/${currentId.value}/references/approve-all`)
+      await setRefsFor((pid) => api.post(`/script-projects/${pid}/references/approve-all`))
     })
     ElMessage.success(`Đã duyệt ${n} ảnh`)
   } finally {
@@ -925,17 +929,27 @@ async function approveAll() {
 }
 async function stopRefs() {
   await act('stopgen', async () => {
-    refs.data.value = await api.post(`/script-projects/${currentId.value}/references/stop-generate`)
+    await setRefsFor((pid) => api.post(`/script-projects/${pid}/references/stop-generate`))
   })
 }
 /** Tạo ảnh còn thiếu rồi chạy video – clip tự chạy khi đủ ảnh. */
+/**
+ * Gọi API của dự án đang mở rồi gán danh sách ảnh tham chiếu trả về – chỉ gán nếu người dùng vẫn ở dự án đó
+ * (đổi dự án giữa chừng thì kết quả cũ không đè lưới ảnh của dự án mới).
+ */
+async function setRefsFor(call, pid = currentId.value) {
+  const list = await call(pid)
+  if (currentId.value === pid) refs.data.value = list
+  return list
+}
 async function runAll() {
   busy.value = 'all'
+  const pid = currentId.value // giữ dự án lúc bấm: đổi dự án giữa chừng không được chạy nhầm dự án khác
   try {
     if (project.value.refsMissing && !project.value.imagesPending) {
-      refs.data.value = await api.post(`/script-projects/${currentId.value}/references/generate`, {})
+      await setRefsFor(() => api.post(`/script-projects/${pid}/references/generate`, {}), pid)
     }
-    await api.post(`/script-projects/${currentId.value}/start`)
+    await api.post(`/script-projects/${pid}/start`)
     ElMessage.success('Đang tạo ảnh còn thiếu – clip nào đủ ảnh sẽ tự chạy video')
     await refresh()
   } finally {
@@ -976,15 +990,16 @@ async function aiWriteAll() {
     { type: 'info' }
   )
   busy.value = 'aiAll'
+  const pid = currentId.value // giữ dự án lúc bấm: đổi dự án thì dừng, không ghi prompt sang dự án khác
   let done = 0
   const failed = []
   const queue = [...list]
   aiProgress.value = `0/${list.length}`
   const worker = async () => {
-    while (queue.length) {
+    while (queue.length && currentId.value === pid) {
       const r = queue.shift()
       try {
-        await api.post(`/script-projects/${currentId.value}/references/${encodeURIComponent(r.code)}/ai-prompt`, null, {
+        await api.post(`/script-projects/${pid}/references/${encodeURIComponent(r.code)}/ai-prompt`, null, {
           params: { save: true },
           timeout: 200000,
           silent: true
@@ -1026,7 +1041,7 @@ async function pushCharactersToVp() {
 async function autoMatch() {
   const before = missingRefs.value
   await act('auto', async () => {
-    refs.data.value = await api.post(`/script-projects/${currentId.value}/references/auto-match`)
+    await setRefsFor((pid) => api.post(`/script-projects/${pid}/references/auto-match`))
   })
   const n = before - missingRefs.value
   ElMessage[n > 0 ? 'success' : 'info'](n > 0 ? `Đã ghép ${n} mã theo tên file` : 'Không có ảnh nào trong thư viện trùng tên mã còn thiếu')
@@ -1036,7 +1051,7 @@ async function matchVpAssets() {
   const activeCount = () => refs.data.value.filter((r) => r.file?.assetId && r.file.assetStatus === 'Active').length
   const before = activeCount()
   await act('vpmatch', async () => {
-    refs.data.value = await api.post(`/script-projects/${currentId.value}/references/match-vp-assets`)
+    await setRefsFor((pid) => api.post(`/script-projects/${pid}/references/match-vp-assets`))
   })
   const n = activeCount() - before
   ElMessage[n > 0 ? 'success' : 'info'](n > 0
@@ -1071,7 +1086,8 @@ provide('runConfig', reactive({
 
     <!-- chọn / nhập dự án -->
     <section class="card mb-6 flex flex-wrap items-center gap-3 p-4">
-      <el-select v-model="currentId" placeholder="Chọn dự án kịch bản" class="w-80" :disabled="!projects.data.value?.length">
+      <el-select v-model="currentId" placeholder="Chọn dự án kịch bản" class="w-80" :disabled="!projects.data.value?.length || busy === 'aiAll' || busy === 'all'"
+        :title="busy === 'aiAll' || busy === 'all' ? 'Đang chạy việc của dự án này – chờ xong rồi đổi dự án' : ''">
         <el-option v-for="p in projects.data.value" :key="p.id" :label="p.name" :value="p.id">
           <div class="flex items-center justify-between gap-4">
             <span class="truncate">{{ p.name }}</span>

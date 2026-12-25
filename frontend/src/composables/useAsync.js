@@ -11,12 +11,15 @@ export function useAsync(fn, { initial = null, immediate = false } = {}) {
   const error = ref(null)
   let lastJson = null
   let lastData = null
+  let seq = 0 // lần gọi gần nhất: kết quả của lần gọi cũ về muộn (vd vừa đổi dự án) thì bỏ, không đè dữ liệu mới
 
   async function run(...args) {
+    const my = ++seq
     loading.value = true
     error.value = null
     try {
       const next = await fn(...args)
+      if (my !== seq) return data.value
       let json = null
       try {
         json = JSON.stringify(next)
@@ -31,10 +34,10 @@ export function useAsync(fn, { initial = null, immediate = false } = {}) {
       }
       return data.value
     } catch (e) {
-      error.value = e
+      if (my === seq) error.value = e
       return undefined
     } finally {
-      loading.value = false
+      if (my === seq) loading.value = false
     }
   }
 

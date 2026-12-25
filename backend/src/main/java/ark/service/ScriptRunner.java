@@ -1150,6 +1150,8 @@ public class ScriptRunner {
                 try {
                     t = client.task(taskId);
                     netErrors = 0;
+                    notFound = 0;   // đếm "liền": hỏi được thì về 0 (task xếp hàng lâu, lỗi lẻ tẻ không cộng dồn thành mất lượt)
+                    fetchFails = 0;
                 } catch (ark.integration.api888.Api888Exception e) {
                     // Tài liệu: một lần 404 chưa chắc task mất → xem lại vài lần
                     if ((e.status() == 404 || e.status() == 410) && ++notFound < 5) {
