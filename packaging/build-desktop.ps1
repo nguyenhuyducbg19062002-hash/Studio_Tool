@@ -9,7 +9,7 @@ param([switch]$NoInstall)
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
 $appName = 'Studio Tool'
-$version = '2.1.55'   # tăng khi phát hành bản mới (tên file Setup + mục gỡ cài đặt)
+$version = '2.1.56'   # tăng khi phát hành bản mới (tên file Setup + mục gỡ cài đặt)
 
 function Step($msg) { Write-Host "`n==> $msg" -ForegroundColor Cyan }
 
@@ -38,8 +38,10 @@ try {
 
 Step 'Tạo Java thu gọn (jlink) + gói app'
 $out = Join-Path $root 'build-desktop'
-$stage = Join-Path $out $appName
-if (Test-Path $out) { Remove-Item $out -Recurse -Force }
+# 25/12/2026: mỗi lần đóng gói một thư mục dựng mới – đường dẫn cũ (Studio Tool/runtime/bin/ucrtbase.dll) có lúc bị Windows /
+# diệt virus giữ ở trạng thái "đang chờ xoá" rất lâu, ghi lại đúng chỗ đó luôn AccessDenied.
+$stage = Join-Path (Join-Path $out ('dung-' + [guid]::NewGuid().ToString('N').Substring(0, 6))) $appName
+if (Test-Path $out) { Remove-Item $out -Recurse -Force -ErrorAction SilentlyContinue } # thư mục cũ còn kẹt thì để đó, không chặn đóng gói
 New-Item -ItemType Directory -Force (Join-Path $stage 'app') | Out-Null
 # jlink ra thư mục tạm MỚI rồi mới chuyển vào runtime: ngay sau khi xoá bản build cũ, ucrtbase.dll cũ còn bị phần mềm
 # diệt virus giữ (đang chờ xoá) → jlink ghi đúng chỗ đó bị AccessDenied. Thử lại vài lần cho chắc.
@@ -59,12 +61,18 @@ for ($try = 1; ; $try++) {
         } catch {
             Write-Host "Chưa chuyển được runtime: $_" -ForegroundColor Yellow
             Remove-Item $rt -Recurse -Force -ErrorAction SilentlyContinue
+            # 25/12/2026: bản chép dở còn ucrtbase.dll bị diệt virus khoá → xoá không được, lần sau chép lại đụng đúng file đó.
+            # Dời thư mục dở ra build-desktop (cùng ổ = đổi tên, được dù file bên trong đang bị quét; nằm ngoài thư mục gói nên
+            # không lọt vào bản cài) để lần sau chép vào runtime trống.
+            if (Test-Path $rt) {
+                Move-Item $rt (Join-Path $out ('runtime-hong-' + [guid]::NewGuid().ToString('N').Substring(0, 6))) -ErrorAction SilentlyContinue
+            }
         }
     }
     Remove-Item $tmp -Recurse -Force -ErrorAction SilentlyContinue
-    if ($try -ge 4) { throw 'jlink lỗi' }
-    Write-Host "jlink lỗi (lần $try) – chờ 5 giây rồi thử lại…" -ForegroundColor Yellow
-    Start-Sleep -Seconds 5
+    if ($try -ge 6) { throw 'jlink lỗi' }
+    Write-Host "jlink lỗi (lần $try) – chờ 10 giây rồi thử lại…" -ForegroundColor Yellow
+    Start-Sleep -Seconds 10
 }
 Copy-Item (Join-Path $root 'backend\target\studio-tool-backend.jar') (Join-Path $stage 'app')
 Copy-Item (Join-Path $PSScriptRoot 'ark.ico') $stage
@@ -82,7 +90,7 @@ Step 'Tạo file cài đặt .exe (Inno Setup)'
 $iscc = @("${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe", "$env:ProgramFiles\Inno Setup 6\ISCC.exe",
     "$env:LOCALAPPDATA\Programs\Inno Setup 6\ISCC.exe") | Where-Object { Test-Path $_ } | Select-Object -First 1
 if ($iscc) {
-    & $iscc /Q "/DAppVersion=$version" (Join-Path $PSScriptRoot 'studio-tool.iss')
+    & $iscc /Q "/DAppVersion=$version" "/DStage=$stage" (Join-Path $PSScriptRoot 'studio-tool.iss')
     if ($LASTEXITCODE) { throw 'Inno Setup lỗi' }
     $result = Join-Path $out "StudioTool-Setup-$version.exe"
 } else {

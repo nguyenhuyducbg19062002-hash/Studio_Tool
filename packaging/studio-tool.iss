@@ -8,7 +8,9 @@
   #define AppVersion "1.0.0"
 #endif
 #define AppName "Studio Tool"
-#define Stage "..\build-desktop\Studio Tool"
+#ifndef Stage
+  #define Stage "..\build-desktop\Studio Tool"
+#endif
 ; Giá trị chèn vào Parameters: "..." nên dấu " quanh đường dẫn jar phải là "" (và nhân đôi lần nữa trong chuỗi #define)
 #define JavaArgs "-Dark.desktop=true -Dfile.encoding=UTF-8 -Xmx2g -jar """"{app}\app\studio-tool-backend.jar"""""
 
