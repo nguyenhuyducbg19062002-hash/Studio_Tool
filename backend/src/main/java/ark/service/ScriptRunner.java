@@ -60,7 +60,7 @@ public class ScriptRunner {
     static final long COOLDOWN_SECONDS = 60;
 
     private final Config config;
-    private final ScriptProjectRepository projects;
+    final ScriptProjectRepository projects;
     final ScriptClipRepository clips;
     final ScriptReferenceRepository references;
     final FileLibraryService fileLibrary;

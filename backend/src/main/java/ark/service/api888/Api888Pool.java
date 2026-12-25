@@ -208,6 +208,18 @@ public class Api888Pool {
         return new Lease(a, kind);
     }
 
+    /** Id các tài khoản có key, tài khoản tên {@code preferName} lên đầu (tải lại task cũ khi chỉ biết tên tài khoản trong log). */
+    public List<String> accountIdsPreferring(String preferName) {
+        List<String> first = new ArrayList<>();
+        List<String> rest = new ArrayList<>();
+        for (Api888Accounts.Account a : accounts.all()) {
+            if (a.key == null || a.key.isBlank()) continue;
+            (preferName != null && preferName.equals(a.name) ? first : rest).add(a.id);
+        }
+        first.addAll(rest);
+        return first;
+    }
+
     /** Client của một tài khoản bất kỳ đang chạy được (xem model, bảng giá…). */
     public Api888Client anyClient() {
         List<Api888Accounts.Account> all = accounts.all();

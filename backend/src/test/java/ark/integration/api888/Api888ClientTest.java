@@ -46,6 +46,8 @@ class Api888ClientTest {
             } else if (p.endsWith("/content")) {
                 ex.getResponseHeaders().add("Location", "/files/v.mp4");
                 send(ex, 302, "");
+            } else if (p.endsWith("/task_rel")) { // 888API từ 25/12/2026: url tương đối
+                send(ex, 200, "{\"id\":\"task_rel\",\"status\":\"completed\",\"progress\":100,\"url\":\"/v1/videos/task_rel/content\"}");
             } else if (p.endsWith("/task_bad")) {
                 ex.getResponseHeaders().add("Retry-After", "7");
                 send(ex, 429, "{\"error\":{\"message\":\"slow down\",\"code\":\"rate_limit\"}}");
@@ -80,6 +82,27 @@ class Api888ClientTest {
         client.download("task_1", Json.str(t, "url"), out);
         assertEquals("MP4DATA", Files.readString(out));
         assertEquals("Bearer sk-test", lastAuth.get()); // redirect cùng máy chủ vẫn gửi key
+    }
+
+    @Test
+    void relativeVideoLinkResolvesAgainstBaseUrl(@TempDir Path dir) throws Exception {
+        Map<String, Object> t = client.task("task_rel");
+        Path out = dir.resolve("v/rel.mp4");
+        client.download("task_rel", Json.str(t, "url"), out);
+        assertEquals("MP4DATA", Files.readString(out));
+        assertEquals("Bearer sk-test", lastAuth.get());
+    }
+
+    @Test
+    void resolveLinkCases() throws Exception {
+        URI home = URI.create("https://888api.xin");
+        assertEquals("https://888api.xin/v1/videos/t/content", Api888Client.resolveLink(home, "/v1/videos/t/content").toString());
+        assertEquals("https://888api.xin/v1/videos/t/content", Api888Client.resolveLink(home, "v1/videos/t/content").toString());
+        assertEquals("https://cdn.example.com/x.mp4", Api888Client.resolveLink(home, "//cdn.example.com/x.mp4").toString());
+        assertEquals("https://cdn.example.com/x.mp4", Api888Client.resolveLink(home, " https://cdn.example.com/x.mp4 ").toString());
+        assertFalse(Api888Client.sameOrigin(Api888Client.resolveLink(home, "//cdn.example.com/x.mp4"), home));
+        assertEquals(0, assertThrows(Api888Exception.class, () -> Api888Client.resolveLink(home, "ht tp://x y")).status());
+        assertEquals(0, assertThrows(Api888Exception.class, () -> Api888Client.resolveLink(home, "file:///C:/x.mp4")).status());
     }
 
     @Test

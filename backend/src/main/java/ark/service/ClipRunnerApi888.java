@@ -110,6 +110,25 @@ final class ClipRunnerApi888 {
             if (lease != null) lease.release();
         }
     }
+    /**
+     * Tải video của task đã xong. Link trong phản hồi hỏng / hết hạn (4xx, link không hợp lệ) → lấy qua /v1/videos/{id}/content.
+     * Vẫn lỗi → IOException thường: ClipErrorPolicy coi là lỗi tạm thời, GIỮ taskId để lần sau chỉ tải lại, không gửi task mới
+     * (task đã tính tiền). Trước đây link tương đối ném IllegalArgumentException → clip lỗi hẳn và mất taskId (25/12/2026).
+     */
+    static void downloadDone(ark.integration.api888.Api888Client client, String taskId, String url, Path target)
+            throws IOException, InterruptedException {
+        try {
+            try {
+                client.download(taskId, url, target);
+            } catch (ark.integration.api888.Api888Exception e) {
+                boolean linkBad = e.status() == 0 || (e.status() >= 400 && e.status() < 500);
+                if (url == null || !linkBad) throw e;
+                client.download(taskId, null, target);
+            }
+        } catch (ark.integration.api888.Api888Exception | RuntimeException e) {
+            throw new IOException("888API đã tạo xong video (task " + taskId + ") nhưng tải về lỗi: " + e.getMessage(), e);
+        }
+    }
     /** taskId lưu trong clip: {@code 888:a<tài khoản>:<task>}. */
     static String api888TaskRef(String accountId, String taskId) {
         return ScriptRunner.API888_PREFIX + "a" + accountId + ":" + taskId;
@@ -197,15 +216,16 @@ final class ClipRunnerApi888 {
             Thread.sleep(1000);
         }
 
+        saveDone(clip, project, m.id(), taskId, client, url, say);
+    }
+    /** Tải video task đã xong về thư mục dự án, ghi vào Thư viện, clip → Thành công. Dùng chung cho Api888DownloadRescue. */
+    void saveDone(ScriptClip clip, ScriptProject project, String modelId, String taskId, ark.integration.api888.Api888Client client,
+                  String url, Consumer<String> say) throws IOException, InterruptedException {
+        Long clipId = clip.getId();
         Path target = sr.freeTarget(project, clip, "mp4");
         say.accept("Đang tải video từ 888API…");
-        try {
-            client.download(taskId, url, target);
-        } catch (ark.integration.api888.Api888Exception e) {
-            if (url == null || e.status() < 400 || e.status() >= 500) throw e;
-            client.download(taskId, null, target); // link hết hạn → lấy qua /v1/videos/{id}/content
-        }
-        GeneratedFile f = sr.fileLibrary.recordFor(project.getId(), new SavedOutput(target, null), "888-" + m.id(), clip.getPrompt(),
+        downloadDone(client, taskId, url, target);
+        GeneratedFile f = sr.fileLibrary.recordFor(project.getId(), new SavedOutput(target, null), "888-" + modelId, clip.getPrompt(),
                 ScriptRunner.API888_PREFIX + taskId);
         sr.updateClip(clipId, c -> {
             c.setStatus(ScriptClip.Status.SUCCEEDED);

@@ -110,7 +110,8 @@ Thứ tự đợt: nhân vật, đạo cụ → ảnh 3D không gian `LOC-X.spac
 | `backend/src/main/java/ark/service/ClipRunnerMuse.java` | Clip chạy Muse |
 | `backend/src/main/java/ark/service/ClipRunnerOneRoute.java` | Clip chạy video 1Route |
 | `backend/src/main/java/ark/service/ClipRunnerBoyesir.java` | Clip chạy boyesir |
-| `backend/src/main/java/ark/service/ClipRunnerApi888.java` | Clip chạy 888API (gửi, đổi link ảnh, theo dõi, lỗi riêng) |
+| `backend/src/main/java/ark/service/ClipRunnerApi888.java` | Clip chạy 888API (gửi, đổi link ảnh, theo dõi, lỗi riêng); tải video xong lỗi → giữ taskId, không gửi task mới |
+| `backend/src/main/java/ark/service/Api888DownloadRescue.java` | Mở app: clip 888API lỗi TẢI VỀ (task đã xong, vd "URI with undefined scheme" 25/12/2026) → lấy taskId từ log, tải lại video, không tốn tiền |
 | `backend/src/main/java/ark/service/ClipErrorPolicy.java` | Phân loại lỗi clip: thử lại / chờ / tạm dừng dự án / kiểm duyệt |
 | `backend/src/main/java/ark/service/ScriptImageRunner.java` | Hàng đợi tạo ảnh tham chiếu Seedream |
 | `backend/src/main/java/ark/service/ImageErrorPolicy.java` | Phân loại lỗi tạo ảnh (mạng, kiểm duyệt, thử lại) |

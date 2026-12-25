@@ -226,8 +226,8 @@ public final class Api888Client {
      * Theo tối đa 5 redirect; sang máy chủ khác thì bỏ key.
      */
     public void download(String id, String url, Path target) throws IOException, InterruptedException {
-        URI uri = URI.create(url != null && !url.isBlank() ? url : baseUrl + "/v1/videos/" + enc(id) + "/content");
         URI home = URI.create(baseUrl);
+        URI uri = url != null && !url.isBlank() ? resolveLink(home, url) : URI.create(baseUrl + "/v1/videos/" + enc(id) + "/content");
         HttpResponse<InputStream> res = null;
         for (int hop = 0; hop <= 5; hop++) {
             HttpRequest.Builder b = HttpRequest.newBuilder(uri).timeout(Duration.ofMinutes(15)).GET();
@@ -261,6 +261,26 @@ public final class Api888Client {
             throw new IOException("888API trả về file video rỗng");
         }
         Files.move(tmp, target, StandardCopyOption.REPLACE_EXISTING);
+    }
+
+    /**
+     * Link video / ảnh 888API trả về → link tuyệt đối. Từ 25/12/2026 888API trả {@code url} tương đối ("/v1/videos/{id}/content"),
+     * đưa thẳng vào HttpRequest thì lỗi "URI with undefined scheme". "/x" → theo máy chủ 888API, "//cdn/x" → https://cdn/x,
+     * link tuyệt đối giữ nguyên. Link hỏng → Api888Exception (status 0) để bên gọi chuyển sang /v1/videos/{id}/content.
+     */
+    static URI resolveLink(URI home, String url) throws Api888Exception {
+        URI uri;
+        try {
+            String h = home.toString();
+            uri = URI.create(h.endsWith("/") ? h : h + "/").resolve(url.trim()); // gốc phải có "/" – "https://a".resolve("b") ra "https://ab"
+        } catch (IllegalArgumentException e) {
+            throw new Api888Exception(0, "bad_url", "888API trả link không hợp lệ: " + cut(url), null);
+        }
+        String s = uri.getScheme();
+        if (s == null || uri.getHost() == null || !(s.equalsIgnoreCase("https") || s.equalsIgnoreCase("http"))) {
+            throw new Api888Exception(0, "bad_url", "888API trả link không hợp lệ: " + cut(url), null);
+        }
+        return uri;
     }
 
     static boolean sameOrigin(URI a, URI b) {
