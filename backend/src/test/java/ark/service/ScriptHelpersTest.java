@@ -13,19 +13,19 @@ class ScriptHelpersTest {
 
     @Test
     void outputModerationIsRetriable() {
-        assertTrue(ScriptRunner.isOutputModeration("OutputVideoSensitiveContentDetected"));
-        assertTrue(ScriptRunner.isOutputModeration("OutputAudioSensitiveContentDetected"));
+        assertTrue(ClipErrorPolicy.isOutputModeration("OutputVideoSensitiveContentDetected"));
+        assertTrue(ClipErrorPolicy.isOutputModeration("OutputAudioSensitiveContentDetected"));
         // bản quyền / giả mạo lặp lại y hệt → không thử lại
-        assertFalse(ScriptRunner.isOutputModeration("OutputVideoSensitiveContentDetected.PolicyViolation"));
-        assertFalse(ScriptRunner.isOutputModeration("InputImageSensitiveContentDetected.PrivacyInformation"));
-        assertFalse(ScriptRunner.isOutputModeration("InputTextSensitiveContentDetected"));
-        assertFalse(ScriptRunner.isOutputModeration(null));
+        assertFalse(ClipErrorPolicy.isOutputModeration("OutputVideoSensitiveContentDetected.PolicyViolation"));
+        assertFalse(ClipErrorPolicy.isOutputModeration("InputImageSensitiveContentDetected.PrivacyInformation"));
+        assertFalse(ClipErrorPolicy.isOutputModeration("InputTextSensitiveContentDetected"));
+        assertFalse(ClipErrorPolicy.isOutputModeration(null));
     }
 
     @Test
     void moderationHintDependsOnAudioOrVideo() {
-        assertTrue(ScriptRunner.outputModerationHint("OutputAudioSensitiveContentDetected").contains("âm thanh"));
-        assertTrue(ScriptRunner.outputModerationHint("OutputVideoSensitiveContentDetected").contains("prompt"));
+        assertTrue(ClipErrorPolicy.outputModerationHint("OutputAudioSensitiveContentDetected").contains("âm thanh"));
+        assertTrue(ClipErrorPolicy.outputModerationHint("OutputVideoSensitiveContentDetected").contains("prompt"));
     }
 
     @Test
@@ -46,9 +46,9 @@ class ScriptHelpersTest {
     void missingAssetsParsesIdsOnce() {
         String msg = "The specified asset asset-20261111-ab12-mh7gc is not found; "
                 + "the specified asset asset-20261111-cd34-xx9 is not found; asset asset-20261111-ab12-mh7gc is not found";
-        assertEquals(List.of("asset-20261111-ab12-mh7gc", "asset-20261111-cd34-xx9"), ScriptRunner.missingAssets(msg));
-        assertTrue(ScriptRunner.missingAssets(null).isEmpty());
-        assertTrue(ScriptRunner.missingAssets("InvalidParameter").isEmpty());
+        assertEquals(List.of("asset-20261111-ab12-mh7gc", "asset-20261111-cd34-xx9"), ClipErrorPolicy.missingAssets(msg));
+        assertTrue(ClipErrorPolicy.missingAssets(null).isEmpty());
+        assertTrue(ClipErrorPolicy.missingAssets("InvalidParameter").isEmpty());
     }
 
     @Test

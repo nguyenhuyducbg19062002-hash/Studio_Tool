@@ -843,7 +843,7 @@ public class ScriptImageRunner {
             if (code.contains("modelnotopen") || ae.status() == 401 || ae.status() == 403) {
                 // Lỗi tài khoản: các mã khác cũng sẽ lỗi y hệt → dừng cả hàng đợi ảnh của dự án
                 String why = code.contains("modelnotopen") && project != null
-                        ? ScriptRunner.modelNotOpen(model(project).id(), "ảnh") : "Lỗi tài khoản / quyền: " + msg;
+                        ? ClipErrorPolicy.modelNotOpen(model(project).id(), "ảnh") : "Lỗi tài khoản / quyền: " + msg;
                 fail(refId, why);
                 if (project != null) {
                     for (ScriptReference other : references.findByProjectIdOrderByKindAscCodeAsc(project.getId())) {

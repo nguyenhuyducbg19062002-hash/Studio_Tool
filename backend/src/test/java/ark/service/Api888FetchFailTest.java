@@ -13,12 +13,12 @@ class Api888FetchFailTest {
     @Test
     void recognisesFetchFail() {
         Api888Exception e = new Api888Exception(400, "fail_to_fetch_task", "fail_to_fetch_task – 生成服务未提供具体失败原因", null);
-        assertTrue(ScriptRunner.isFetchFail(e));
+        assertTrue(ClipRunnerApi888.isFetchFail(e));
     }
 
     @Test
     void otherErrorsAreNotFetchFail() {
-        assertFalse(ScriptRunner.isFetchFail(new Api888Exception(400, "invalid_ratio", "bad ratio", null)));
-        assertFalse(ScriptRunner.isFetchFail(new Api888Exception(404, null, "not found", null)));
+        assertFalse(ClipRunnerApi888.isFetchFail(new Api888Exception(400, "invalid_ratio", "bad ratio", null)));
+        assertFalse(ClipRunnerApi888.isFetchFail(new Api888Exception(404, null, "not found", null)));
     }
 }

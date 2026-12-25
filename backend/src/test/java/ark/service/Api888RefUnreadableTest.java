@@ -16,14 +16,14 @@ class Api888RefUnreadableTest {
     @Test
     void detectsUnreadableReference() {
         var e = new Api888Exception(400, "reference_prepare_failed", "reference_prepare_failed – " + MSG, null);
-        assertTrue(ScriptRunner.refUnreadable(e));
-        assertEquals(4, ScriptRunner.refIndex(e.getMessage()));
+        assertTrue(ClipRunnerApi888.refUnreadable(e));
+        assertEquals(4, ClipRunnerApi888.refIndex(e.getMessage()));
     }
 
     @Test
     void otherErrorsAreNotUnreadable() {
-        assertFalse(ScriptRunner.refUnreadable(new Api888Exception(400, "invalid_ratio", "bad ratio", null)));
-        assertEquals(2, ScriptRunner.refIndex("reference image 2 timed out"));
-        assertNull(ScriptRunner.refIndex("không rõ ảnh nào"));
+        assertFalse(ClipRunnerApi888.refUnreadable(new Api888Exception(400, "invalid_ratio", "bad ratio", null)));
+        assertEquals(2, ClipRunnerApi888.refIndex("reference image 2 timed out"));
+        assertNull(ClipRunnerApi888.refIndex("không rõ ảnh nào"));
     }
 }
