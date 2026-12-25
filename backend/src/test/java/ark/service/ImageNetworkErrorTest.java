@@ -11,22 +11,22 @@ class ImageNetworkErrorTest {
 
     @Test
     void notSentErrorsAreFreeToRetry() {
-        assertEquals(ScriptImageRunner.Network.NOT_SENT, ScriptImageRunner.network(new IOException("Remote host terminated the handshake")));
-        assertEquals(ScriptImageRunner.Network.NOT_SENT, ScriptImageRunner.network(new java.net.ConnectException("Connection refused")));
-        assertEquals(ScriptImageRunner.Network.NOT_SENT, ScriptImageRunner.network(new java.net.http.HttpConnectTimeoutException("HTTP connect timed out")));
-        assertEquals(ScriptImageRunner.Network.NOT_SENT, ScriptImageRunner.network(new IOException("wrap", new java.net.SocketException("Permission denied: no further information"))));
+        assertEquals(ScriptImageRunner.Network.NOT_SENT, ImageErrorPolicy.network(new IOException("Remote host terminated the handshake")));
+        assertEquals(ScriptImageRunner.Network.NOT_SENT, ImageErrorPolicy.network(new java.net.ConnectException("Connection refused")));
+        assertEquals(ScriptImageRunner.Network.NOT_SENT, ImageErrorPolicy.network(new java.net.http.HttpConnectTimeoutException("HTTP connect timed out")));
+        assertEquals(ScriptImageRunner.Network.NOT_SENT, ImageErrorPolicy.network(new IOException("wrap", new java.net.SocketException("Permission denied: no further information"))));
     }
 
     @Test
     void cutMidRequestMayHaveBeenMade() {
-        assertEquals(ScriptImageRunner.Network.MAYBE_SENT, ScriptImageRunner.network(new IOException("/192.168.1.217:49191: GOAWAY received")));
-        assertEquals(ScriptImageRunner.Network.MAYBE_SENT, ScriptImageRunner.network(new java.net.SocketException("Connection reset")));
-        assertEquals(ScriptImageRunner.Network.MAYBE_SENT, ScriptImageRunner.network(new java.net.http.HttpTimeoutException("request timed out")));
+        assertEquals(ScriptImageRunner.Network.MAYBE_SENT, ImageErrorPolicy.network(new IOException("/192.168.1.217:49191: GOAWAY received")));
+        assertEquals(ScriptImageRunner.Network.MAYBE_SENT, ImageErrorPolicy.network(new java.net.SocketException("Connection reset")));
+        assertEquals(ScriptImageRunner.Network.MAYBE_SENT, ImageErrorPolicy.network(new java.net.http.HttpTimeoutException("request timed out")));
     }
 
     @Test
     void otherErrorsAreNotNetwork() {
-        assertEquals(ScriptImageRunner.Network.NONE, ScriptImageRunner.network(new IllegalStateException("Chưa có prompt")));
-        assertEquals(ScriptImageRunner.Network.NONE, ScriptImageRunner.network(new RuntimeException("Java heap space")));
+        assertEquals(ScriptImageRunner.Network.NONE, ImageErrorPolicy.network(new IllegalStateException("Chưa có prompt")));
+        assertEquals(ScriptImageRunner.Network.NONE, ImageErrorPolicy.network(new RuntimeException("Java heap space")));
     }
 }

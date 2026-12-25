@@ -31,11 +31,11 @@ class PamLocationBoardTest {
     @Test
     void boardOnlyWhenBothViewsExist() {
         Set<String> codes = Set.of("LOC-K", "LOC-K.space", "LOC-K.primary", "LOC-K.secondary", "LOC-Z", "LOC-Z.primary");
-        assertTrue(ScriptImageRunner.isBoard(ref("LOC-K"), codes));
-        assertEquals(List.of("LOC-K.primary", "LOC-K.secondary"), ScriptImageRunner.inputsOf(ref("LOC-K"), codes));
-        assertFalse(ScriptImageRunner.isBoard(ref("LOC-Z"), codes)); // thiếu góc phụ: ảnh bối cảnh thường
-        assertFalse(ScriptImageRunner.isBoard(ref("LOC-K.primary"), codes));
-        assertTrue(ScriptImageRunner.inputsOf(ref("LOC-Z"), codes).isEmpty());
+        assertTrue(PamBoardMaker.isBoard(ref("LOC-K"), codes));
+        assertEquals(List.of("LOC-K.primary", "LOC-K.secondary"), PamBoardMaker.inputsOf(ref("LOC-K"), codes));
+        assertFalse(PamBoardMaker.isBoard(ref("LOC-Z"), codes)); // thiếu góc phụ: ảnh bối cảnh thường
+        assertFalse(PamBoardMaker.isBoard(ref("LOC-K.primary"), codes));
+        assertTrue(PamBoardMaker.inputsOf(ref("LOC-Z"), codes).isEmpty());
     }
 
     @Test
@@ -43,7 +43,7 @@ class PamLocationBoardTest {
         Path a = dir.resolve("a.png"), b = dir.resolve("b.png"), out = dir.resolve("board.png");
         ImageIO.write(fill(3840, 2160, Color.RED), "png", a.toFile());
         ImageIO.write(fill(2000, 1200, Color.BLUE), "png", b.toFile()); // không đúng 16:9 → cắt giữa
-        ScriptImageRunner.packBoard(a, b, out);
+        PamBoardMaker.packBoard(a, b, out);
         BufferedImage im = ImageIO.read(out.toFile());
         assertEquals(1920, im.getWidth());
         assertEquals(2190, im.getHeight());

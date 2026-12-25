@@ -11,10 +11,10 @@ import ark.integration.api888.Api888Exception;
 class Api888GuardrailTest {
     @Test
     void openAiGuardrailIsRetryable() {
-        assertTrue(ScriptImageRunner.guardrail(new Api888Exception(400, "upstream_error", "upstream_error – {\"error\":{\"message\":\"We’re so sorry, "
+        assertTrue(ImageErrorPolicy.guardrail(new Api888Exception(400, "upstream_error", "upstream_error – {\"error\":{\"message\":\"We’re so sorry, "
                 + "but the prompt may violate our guardrails around harassment, discrimination, bullying, or similar prohibited content.\"}}", null)));
-        assertTrue(ScriptImageRunner.guardrail(new Api888Exception(400, null, "Your request was rejected as a result of our safety system.", null)));
-        assertFalse(ScriptImageRunner.guardrail(new Api888Exception(400, null, "invalid size", null)));
-        assertFalse(ScriptImageRunner.guardrail(new Api888Exception(500, null, "guardrail service down", null)));
+        assertTrue(ImageErrorPolicy.guardrail(new Api888Exception(400, null, "Your request was rejected as a result of our safety system.", null)));
+        assertFalse(ImageErrorPolicy.guardrail(new Api888Exception(400, null, "invalid size", null)));
+        assertFalse(ImageErrorPolicy.guardrail(new Api888Exception(500, null, "guardrail service down", null)));
     }
 }
