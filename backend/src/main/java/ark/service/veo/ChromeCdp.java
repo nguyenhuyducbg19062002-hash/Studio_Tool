@@ -105,7 +105,7 @@ public final class ChromeCdp implements AutoCloseable {
         Path exe = findBrowser();
         if (exe == null) throw new IllegalStateException("Không tìm thấy Google Chrome (hoặc Edge) trên máy – cài Google Chrome rồi thử lại");
         Files.createDirectories(profileDir);
-        ChromeLauncher.killStale(profileDir); // Chrome cũ còn giữ hồ sơ
+        ChromeLauncher.killProfile(profileDir); // Chrome cũ còn giữ đúng hồ sơ này (không đụng hồ sơ khác)
         Path portFile = profileDir.resolve("DevToolsActivePort");
         for (String lock : new String[] {"SingletonLock", "SingletonSocket", "DevToolsActivePort"}) Files.deleteIfExists(profileDir.resolve(lock));
         cleanExit(profileDir);

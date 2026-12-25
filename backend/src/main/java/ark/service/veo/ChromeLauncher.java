@@ -48,18 +48,40 @@ public final class ChromeLauncher {
             return start(profileDir, proxy, x, y);
         } catch (org.openqa.selenium.SessionNotCreatedException e) {
             // Chrome cũ (app trước bị tắt ngang) còn giữ hồ sơ → đóng nó rồi mở lại
-            if (killStale(profileDir) == 0) throw e;
+            if (killProfile(profileDir) == 0) throw e;
             Thread.sleep(1500);
             return start(profileDir, proxy, x, y);
         }
     }
 
-    /** Đóng các chrome.exe có thư mục hồ sơ nằm trong thư mục này (Windows). Trả về số tiến trình đã đóng. */
+    /** Đóng các chrome.exe có thư mục hồ sơ nằm trong thư mục này (Windows, mọi hồ sơ con). Trả về số tiến trình đã đóng. */
     static int killStale(Path profileDir) {
-        if (!System.getProperty("os.name", "").toLowerCase().contains("win")) return 0;
         String dir = profileDir.toAbsolutePath().toString().replace("'", "''");
-        String ps = "$n=0; Get-CimInstance Win32_Process -Filter \"name='chrome.exe'\" | Where-Object { $_.CommandLine -like '*" + dir
-                + "*' } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue; $n++ }; $n";
+        return runKill("$_.CommandLine -like '*" + dir + "*'");
+    }
+
+    /**
+     * Chỉ đóng Chrome dùng ĐÚNG hồ sơ này (25/12/2026): so kiểu "có chứa" thì hồ sơ muse-chrome khớp cả muse-chrome-5,
+     * chrome-accounts/1 khớp cả chrome-accounts/12 → mở Chrome tài khoản này tắt luôn Chrome đang tạo video của tài khoản khác.
+     */
+    public static int killProfile(Path profileDir) {
+        String dir = profileDir.toAbsolutePath().normalize().toString().replace("'", "''");
+        return runKill("$_.CommandLine -match ('--user-data-dir=\"?' + [regex]::Escape('" + dir + "') + '" + PROFILE_TAIL + "')");
+    }
+
+    /** Sau đường dẫn hồ sơ: có thể có \ cuối, dấu " đóng, rồi khoảng trắng / hết dòng – không được là ký tự tên thư mục. */
+    static final String PROFILE_TAIL = "\\\\?\"?(\\s|$)";
+
+    /** Biểu thức Java tương ứng (để test). */
+    static java.util.regex.Pattern profilePattern(Path profileDir) {
+        return java.util.regex.Pattern.compile("--user-data-dir=\"?"
+                + java.util.regex.Pattern.quote(profileDir.toAbsolutePath().normalize().toString()) + PROFILE_TAIL);
+    }
+
+    private static int runKill(String where) {
+        if (!System.getProperty("os.name", "").toLowerCase().contains("win")) return 0;
+        String ps = "$n=0; Get-CimInstance Win32_Process -Filter \"name='chrome.exe'\" | Where-Object { " + where
+                + " } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue; $n++ }; $n";
         try {
             String encoded = java.util.Base64.getEncoder().encodeToString(ps.getBytes(java.nio.charset.StandardCharsets.UTF_16LE));
             Process p = new ProcessBuilder("powershell", "-NoProfile", "-NonInteractive", "-EncodedCommand", encoded)

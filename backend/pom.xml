@@ -74,6 +74,16 @@
     <build>
         <finalName>studio-tool-backend</finalName>
         <plugins>
+            <!-- Test không được ghi vào dữ liệu thật của app (muse-accounts.json từng mất tài khoản khi chạy test lúc app đang mở) -->
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-surefire-plugin</artifactId>
+                <configuration>
+                    <systemPropertyVariables>
+                        <ark.muse.accounts>${project.build.directory}/test-data/muse-accounts.json</ark.muse.accounts>
+                    </systemPropertyVariables>
+                </configuration>
+            </plugin>
             <plugin>
                 <groupId>org.apache.maven.plugins</groupId>
                 <artifactId>maven-compiler-plugin</artifactId>

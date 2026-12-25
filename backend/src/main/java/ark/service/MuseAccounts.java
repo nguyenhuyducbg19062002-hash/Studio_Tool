@@ -74,8 +74,13 @@ public class MuseAccounts {
     private final List<Account> list = new ArrayList<>();
 
     public MuseAccounts() {
-        this(Path.of(System.getProperty("user.home"), ".studio-tool", "muse-accounts.json"));
+        // ark.muse.accounts: test trỏ sang file tạm – trước đây test Spring ghi đè muse-accounts.json thật khi app đang mở
+        this(System.getProperty("ark.muse.accounts") != null ? Path.of(System.getProperty("ark.muse.accounts"))
+                : Path.of(System.getProperty("user.home"), ".studio-tool", "muse-accounts.json"));
     }
+
+    /** Đọc file lỗi (bị khoá / hỏng) và cả bản sao lưu cũng lỗi: không ghi đè file bằng danh sách rỗng / thiếu. */
+    private boolean readOnly;
 
     public MuseAccounts(Path file) {
         this.file = file;
@@ -241,9 +246,12 @@ public class MuseAccounts {
             a = add(email != null && !email.isBlank() ? email : null);
         }
         a.email = email;
-        a.otpUrl = otpUrl;
-        a.cookie = cookie;
-        a.cookieApplied = false;
+        // Dán lại dòng thiếu cookie / link OTP (vd chỉ email + proxy): giữ cái đã có, không xoá đăng nhập đang dùng
+        if (otpUrl != null && !otpUrl.isBlank()) a.otpUrl = otpUrl;
+        if (cookie != null && !cookie.isBlank() && !cookie.equals(a.cookie)) {
+            a.cookie = cookie;
+            a.cookieApplied = false;
+        }
         save();
         return a;
     }
@@ -352,12 +360,56 @@ public class MuseAccounts {
         if (changed) save();
     }
 
+    private Path backup() {
+        return file.resolveSibling(file.getFileName() + ".bak");
+    }
+
+    /** Đọc JSON danh sách tài khoản; thử lại vài lần (diệt virus hay khoá file chốc lát). Không phải mảng = hỏng. */
+    private static List<?> readList(Path f) throws Exception {
+        Exception last = null;
+        for (int i = 0; i < 3; i++) {
+            try {
+                String text = Files.readString(f, StandardCharsets.UTF_8);
+                if (text.startsWith("﻿")) text = text.substring(1);
+                if (text.isBlank()) throw new IOException("file trống");
+                if (Json.parse(text) instanceof List<?> l) return l;
+                throw new IOException("không phải danh sách tài khoản");
+            } catch (Exception e) {
+                last = e;
+                Thread.sleep(400);
+            }
+        }
+        throw last;
+    }
+
+    private static boolean readableQuick(Path f) {
+        try {
+            return Json.parse(Files.readString(f, StandardCharsets.UTF_8).replaceFirst("^﻿", "")) instanceof List<?>;
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
     private void load() {
         list.clear();
         boolean existed = Files.isRegularFile(file);
+        readOnly = false;
         try {
             if (Files.isRegularFile(file)) {
-                Object o = Json.parse(Files.readString(file, StandardCharsets.UTF_8));
+                List<?> parsed;
+                try {
+                    parsed = readList(file);
+                } catch (Exception bad) {
+                    if (!Files.isRegularFile(backup())) throw bad;
+                    log.warn("Không đọc được {} ({}) – dùng bản sao lưu {}", file, bad.toString(), backup().getFileName());
+                    try {
+                        Files.copy(file, file.resolveSibling(file.getFileName() + ".hong-" + System.currentTimeMillis()));
+                    } catch (IOException ignored) {
+                        // giữ file hỏng để xem lại nếu chép được
+                    }
+                    parsed = readList(backup());
+                }
+                Object o = parsed;
                 if (o instanceof List<?> l) {
                     for (Object x : l) {
                         Account a = new Account();
@@ -387,7 +439,9 @@ public class MuseAccounts {
                 }
             }
         } catch (Exception e) {
-            log.warn("Không đọc được {}: {}", file, e.toString());
+            readOnly = true;
+            list.clear();
+            log.error("Không đọc được {} và bản sao lưu: {} – KHÔNG ghi đè file (sửa / khôi phục file rồi mở lại app)", file, e.toString());
         }
         boolean fixed = false;
         for (Account a : list) {
@@ -414,6 +468,10 @@ public class MuseAccounts {
     }
 
     private void save() {
+        if (readOnly) {
+            log.error("Bỏ qua ghi {}: lúc mở app không đọc được file – tránh ghi đè mất tài khoản", file);
+            return;
+        }
         try {
             List<Map<String, Object>> out = new ArrayList<>();
             for (Account a : list) {
@@ -441,9 +499,14 @@ public class MuseAccounts {
                 out.add(m);
             }
             Files.createDirectories(file.getParent());
-            Path tmp = file.resolveSibling(file.getFileName() + ".tmp");
-            Files.writeString(tmp, Json.write(out), StandardCharsets.UTF_8);
-            Files.move(tmp, file, StandardCopyOption.REPLACE_EXISTING);
+            Path tmp = Files.createTempFile(file.getParent(), file.getFileName() + ".", ".tmp"); // tên riêng: 2 tiến trình không đè nhau
+            try {
+                Files.writeString(tmp, Json.write(out), StandardCharsets.UTF_8);
+                if (Files.isRegularFile(file) && readableQuick(file)) Files.copy(file, backup(), StandardCopyOption.REPLACE_EXISTING); // bản trước (đọc được) = sao lưu
+                Files.move(tmp, file, StandardCopyOption.REPLACE_EXISTING);
+            } finally {
+                Files.deleteIfExists(tmp);
+            }
         } catch (IOException e) {
             log.warn("Không ghi được {}: {}", file, e.toString());
         }
