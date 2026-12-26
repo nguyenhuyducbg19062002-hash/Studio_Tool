@@ -42,7 +42,7 @@ public class JobService {
     private final FileLibraryService fileLibrary;
 
     private final Map<String, JobContext> running = new ConcurrentHashMap<>();
-    private final ExecutorService pool = Executors.newFixedThreadPool(6);
+    private final ExecutorService pool = Executors.newFixedThreadPool(12);
 
     @FunctionalInterface
     public interface Work {

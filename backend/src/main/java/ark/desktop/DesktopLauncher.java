@@ -129,7 +129,7 @@ public final class DesktopLauncher {
         Path jar = installed.resolve("app").resolve("studio-tool-backend.jar");
         if (!Files.isRegularFile(javaw) || !Files.isRegularFile(jar)) return false;
         if (!installedIsAtLeastThis(jar)) return false;
-        List<String> cmd = new ArrayList<>(List.of(javaw.toString(), "-Dark.desktop=true", "-Dfile.encoding=UTF-8", "-Xmx2g", "-XX:+UseStringDeduplication",
+        List<String> cmd = new ArrayList<>(List.of(javaw.toString(), "-Dark.desktop=true", "-Dfile.encoding=UTF-8", "-XX:MaxRAMPercentage=30", "-XX:+UseStringDeduplication",
                 "-Dark.noRedirect=true", "-jar", jar.toString()));
         cmd.addAll(List.of(args));
         try {

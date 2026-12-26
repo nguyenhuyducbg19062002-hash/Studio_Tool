@@ -432,7 +432,7 @@ public class MuseService {
         for (MuseAccounts.Account a : accounts.all()) if (a.enabled && hasVpnExtension(a.id)) todo.add(a);
         if (todo.isEmpty()) return new int[] {0, 0};
         // Bật cùng lúc tối đa 4 tài khoản (mỗi tài khoản một Chrome riêng) thay vì lần lượt
-        java.util.concurrent.ExecutorService pool = java.util.concurrent.Executors.newFixedThreadPool(Math.min(4, todo.size()));
+        java.util.concurrent.ExecutorService pool = java.util.concurrent.Executors.newFixedThreadPool(Math.min(6, todo.size()));
         java.util.concurrent.atomic.AtomicInteger ok = new java.util.concurrent.atomic.AtomicInteger();
         try {
             List<java.util.concurrent.Future<?>> fs = new ArrayList<>();
