@@ -45,12 +45,17 @@ final class MuseAccountPicker {
             String best = null;
             int bestLeft = -1;
             boolean anyLeft = false;
+            boolean standby = false;
             synchronized (sr.inFlight) {
                 for (MuseAccounts.Account a : sr.accounts.all()) {
                     if (!a.enabled || MuseAccounts.exhausted(a) || skip.contains(a.id)) continue;
                     // tài khoản nhập hàng loạt (cookie / email+OTP) mà chưa đăng nhập xong thì chưa chia clip
                     boolean hasCreds = (a.cookie != null && !a.cookie.isBlank()) || (a.email != null && a.otpUrl != null && !a.otpUrl.isBlank());
                     if (hasCreds && !a.cookieApplied) continue;
+                    if (!sr.usable(a.id)) { // hàng chờ: ngoài nhóm đang dùng → chờ tới lượt (không mở thêm Chrome)
+                        standby = true;
+                        continue;
+                    }
                     int busy = sr.inFlight.getOrDefault(a.id, 0);
                     int left = (limit > 0 ? limit - a.used : 1000) - busy; // giữ chỗ cho clip đang chạy
                     if (left <= 0) continue;
@@ -63,6 +68,7 @@ final class MuseAccountPicker {
                 }
                 if (best != null) {
                     sr.inFlight.merge(best, 1, Integer::sum);
+                    sr.lastUsed.put(best, System.currentTimeMillis());
                     return best;
                 }
             }
@@ -71,14 +77,15 @@ final class MuseAccountPicker {
                 synchronized (sr.inFlight) {
                     someBusy = sr.inFlight.values().stream().anyMatch(n -> n > 0);
                 }
-                if (!someBusy && !sr.rotationPending()) throw new MuseService.Exhausted(exhaustedMessage(limit));
+                if (!someBusy && !standby && !sr.rotationPending()) throw new MuseService.Exhausted(exhaustedMessage(limit));
             }
             say.accept(anyLeft ? "Chờ tài khoản Muse rảnh (mỗi tài khoản tối đa " + per + " clip cùng lúc)…"
-                    : sr.rotationPending() ? "Chờ hàng chờ đăng nhập tài khoản Muse kế tiếp…" : "Các tài khoản Muse còn lượt đang bận, chờ…");
+                    : standby || sr.rotationPending() ? "Chờ hàng chờ đăng nhập tài khoản Muse kế tiếp…" : "Các tài khoản Muse còn lượt đang bận, chờ…");
             MusePage.sleepUnlessCancelled(5000, cancelled);
         }
     }
     void release(String acct) {
+        sr.lastUsed.put(acct, System.currentTimeMillis());
         synchronized (sr.inFlight) {
             sr.inFlight.merge(acct, -1, Integer::sum);
             if (sr.inFlight.get(acct) <= 0) sr.inFlight.remove(acct);

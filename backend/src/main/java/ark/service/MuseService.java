@@ -75,6 +75,61 @@ public class MuseService {
     /** Tài khoản hàng chờ đang tự đăng nhập ({@link MuseRotation}). */
     final java.util.Set<String> rotating = ConcurrentHashMap.newKeySet();
 
+    /** Hàng chờ: các tài khoản được mở Chrome / chia clip (tối đa museActiveLimit); null = chưa tính. */
+    volatile java.util.Set<String> activeSet;
+    private final Map<String, Integer> working = new ConcurrentHashMap<>();
+    private final Map<String, Long> manualAt = new ConcurrentHashMap<>();
+
+    private void enter(String acct) {
+        working.merge(acct, 1, Integer::sum);
+    }
+
+    private void exit(String acct) {
+        working.computeIfPresent(acct, (k, v) -> v > 1 ? v - 1 : null);
+    }
+
+    /** Đang đăng nhập / cài đặt, hoặc người dùng vừa tự mở Chrome (15 phút) → hàng chờ không đụng tới. */
+    boolean working(String acct) {
+        return working.containsKey(acct) || rotating.contains(acct) || manualAt.getOrDefault(acct, 0L) > System.currentTimeMillis() - 15 * 60_000L;
+    }
+
+    boolean chromeOpen(String acct) {
+        return running(acct);
+    }
+
+    /**
+     * Tính lại nhóm tài khoản được dùng: đã đăng nhập, còn lượt; ưu tiên tài khoản đang chạy clip, rồi Chrome đang mở, rồi thêm
+     * sớm nhất. Lấy đủ museActiveLimit – các tài khoản đã đăng nhập còn lại đóng Chrome chờ tới lượt.
+     */
+    java.util.Set<String> computeActiveSet() {
+        List<MuseAccounts.Account> c = new ArrayList<>();
+        for (MuseAccounts.Account a : accounts.all()) if (MuseAccounts.active(a)) c.add(a);
+        Map<String, Boolean> busyNow = new HashMap<>();
+        Map<String, Boolean> open = new HashMap<>();
+        for (MuseAccounts.Account a : c) {
+            busyNow.put(a.id, busy(a.id));
+            open.put(a.id, busyNow.get(a.id) || running(a.id));
+        }
+        c.sort(java.util.Comparator.comparing((MuseAccounts.Account a) -> !busyNow.get(a.id)).thenComparing(a -> !open.get(a.id))
+                .thenComparingLong(a -> a.createdAt > 0 ? a.createdAt : Long.MAX_VALUE).thenComparing(a -> a.id));
+        java.util.Set<String> out = new java.util.LinkedHashSet<>();
+        for (int i = 0; i < Math.min(config.museActiveLimit(), c.size()); i++) out.add(c.get(i).id);
+        return out;
+    }
+
+    /** Bật hàng chờ: chỉ tài khoản trong nhóm đang dùng mới được mở Chrome / chia clip. */
+    boolean usable(String acct) {
+        if (!config.museRotate()) return true;
+        java.util.Set<String> s = activeSet;
+        if (s == null) activeSet = s = computeActiveSet();
+        return s.contains(acct);
+    }
+
+    /** Lúc tài khoản vừa nhận / trả clip (để đóng Chrome khi rảnh lâu). */
+    final Map<String, Long> lastUsed = new ConcurrentHashMap<>();
+    /** Không chạy clip nào chừng này thì đóng Chrome của tài khoản cho đỡ RAM; cần chạy thì app tự mở lại. */
+    static final long IDLE_CLOSE_MS = 3 * 60_000L;
+
     /** Tài khoản đang có clip chạy. */
     boolean busy(String acct) {
         synchronized (inFlight) {
@@ -92,10 +147,13 @@ public class MuseService {
 
     /** Tóm tắt hàng chờ cho trang Muse. */
     Map<String, Object> rotationSummary() {
-        int active = 0, waiting = 0, spent = 0, failed = 0;
+        int active = 0, standby = 0, waiting = 0, spent = 0, failed = 0;
         for (MuseAccounts.Account a : accounts.all()) {
             if (rotating.contains(a.id)) continue;
-            if (MuseAccounts.active(a)) active++;
+            if (MuseAccounts.active(a)) {
+                if (usable(a.id)) active++;
+                else standby++;
+            }
             else if (MuseAccounts.waiting(a)) waiting++;
             else if (a.enabled && MuseAccounts.exhausted(a)) spent++;
             else if (a.enabled && a.failed) failed++;
@@ -105,6 +163,7 @@ public class MuseService {
         m.put("limit", config.museActiveLimit());
         m.put("parallel", config.museRotateParallel());
         m.put("active", active);
+        m.put("standby", standby);
         m.put("loggingIn", rotating.size());
         m.put("waiting", waiting);
         m.put("spent", spent);
@@ -118,7 +177,7 @@ public class MuseService {
         if (rotating.contains(a.id)) return "dang-nhap";
         if (MuseAccounts.exhausted(a)) return "het-luot";
         if (a.failed) return "loi";
-        if (a.cookieApplied) return "dang-dung";
+        if (a.cookieApplied) return usable(a.id) ? "dang-dung" : "san-sang";
         return MuseAccounts.waiting(a) ? "cho" : null;
     }
 
@@ -178,6 +237,15 @@ public class MuseService {
      * Đã đăng nhập rồi thì bỏ qua bước 3. Trả từng bước để giao diện hiện.
      */
     public Map<String, Object> setup(String acct) throws Exception {
+        enter(acct); // hàng chờ không đóng / xoá hồ sơ đang đăng nhập
+        try {
+            return setup0(acct);
+        } finally {
+            exit(acct);
+        }
+    }
+
+    private Map<String, Object> setup0(String acct) throws Exception {
         Map<String, Object> r = new LinkedHashMap<>();
         MuseAccounts.Account a = accounts.get(acct);
         if (a == null) throw new IllegalArgumentException("Không có tài khoản Muse " + acct);
@@ -268,6 +336,7 @@ public class MuseService {
 
     /** Mở Chrome của tài khoản cho người dùng đăng nhập; hồ sơ mới thì mở kèm trang cài Urban VPN. */
     public void openForLogin(String acct) throws Exception {
+        manualAt.put(acct, System.currentTimeMillis()); // người dùng tự mở: hàng chờ không đóng Chrome này trong 15 phút
         ensureOwnProfile(acct);
         boolean fresh = !Files.isDirectory(MuseAccounts.profileDir(acct).resolve("Default"));
         if (fresh) cloneVpn(acct); // hồ sơ mới: tự cài Urban VPN trước
@@ -478,7 +547,7 @@ public class MuseService {
     /** Bật VPN cho mọi tài khoản đã có extension; trả [số nối được, tổng thử]. */
     public int[] connectVpnAll(Consumer<String> say) throws Exception {
         List<MuseAccounts.Account> todo = new ArrayList<>();
-        for (MuseAccounts.Account a : accounts.all()) if (a.enabled && hasVpnExtension(a.id)) todo.add(a);
+        for (MuseAccounts.Account a : accounts.all()) if (a.enabled && hasVpnExtension(a.id) && usable(a.id)) todo.add(a);
         if (todo.isEmpty()) return new int[] {0, 0};
         // Bật cùng lúc tối đa 4 tài khoản (mỗi tài khoản một Chrome riêng) thay vì lần lượt
         java.util.concurrent.ExecutorService pool = java.util.concurrent.Executors.newFixedThreadPool(Math.min(6, todo.size()));
@@ -504,7 +573,7 @@ public class MuseService {
     public int openAllForVpn() throws Exception {
         int n = 0;
         for (MuseAccounts.Account a : accounts.all()) {
-            if (!a.enabled) continue;
+            if (!a.enabled || !usable(a.id)) continue; // hàng chờ: chỉ mở nhóm đang dùng
             openForLogin(a.id);
             n++;
         }
@@ -518,6 +587,15 @@ public class MuseService {
      * @return true nếu muse.ai nhận đăng nhập
      */
     public boolean applyCookie(String acct, String cookieStr) throws Exception {
+        enter(acct); // hàng chờ không đóng / xoá hồ sơ đang đăng nhập
+        try {
+            return applyCookie0(acct, cookieStr);
+        } finally {
+            exit(acct);
+        }
+    }
+
+    private boolean applyCookie0(String acct, String cookieStr) throws Exception {
         List<Map<String, Object>> cookies = MuseLoginSteps.parseCookies(cookieStr);
         if (cookies.isEmpty()) throw new IllegalArgumentException("Không đọc được cookie (cần chuỗi dạng hatch_sess=…)");
         ensureOwnProfile(acct);
@@ -545,6 +623,15 @@ public class MuseService {
      * likemmo, hoặc link hộp thư tạm bên bán – {@link ark.service.muse.MuseMailboxes}) → nhập mã. Không mật khẩu Muse.
      */
     public boolean loginWithMail(String acct) throws Exception {
+        enter(acct); // hàng chờ không đóng / xoá hồ sơ đang đăng nhập
+        try {
+            return loginWithMail0(acct);
+        } finally {
+            exit(acct);
+        }
+    }
+
+    private boolean loginWithMail0(String acct) throws Exception {
         MuseAccounts.Account a = accounts.get(acct);
         if (a == null) throw new IllegalArgumentException("Không có tài khoản Muse " + acct);
         String email = a.email;

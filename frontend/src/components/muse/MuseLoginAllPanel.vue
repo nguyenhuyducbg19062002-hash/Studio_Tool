@@ -28,12 +28,13 @@ const notReady = computed(() => accounts().filter((a) => a.enabled && !a.exhaust
       <li v-if="rot?.on" class="rounded-xl p-4 ring-1 ring-inset ring-sky-200 bg-sky-50/60 dark:bg-sky-500/5 dark:ring-sky-500/30">
         <div class="text-sm font-semibold">2. Hàng chờ đang bật – app tự đăng nhập</div>
         <p class="hint mt-1">
-          Giữ tối đa <b>{{ rot.limit }}</b> hồ sơ Chrome đang dùng, đăng nhập {{ rot.parallel }} tài khoản một lượt. Hết lượt tuần hoặc lỗi
+          Chỉ mở tối đa <b>{{ rot.limit }}</b> Chrome, không chạy video 3 phút thì đóng Chrome (chạy thì tự mở lại); tài khoản dư đóng Chrome, tài khoản chờ chưa có hồ sơ (đỡ RAM, ổ đĩa), đăng nhập {{ rot.parallel }} tài khoản một lượt. Hết lượt tuần hoặc lỗi
           đăng nhập 2 lần → xoá hồ sơ, chuyển sang tài khoản kế tiếp. Không cần bấm Đăng nhập tất cả.
         </p>
         <div class="mt-2 flex flex-wrap gap-2 text-sm">
           <span class="rounded-full bg-emerald-100 px-2.5 py-0.5 text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-300">Đang dùng {{ rot.active }}/{{ rot.limit }}</span>
-          <span v-if="rot.loggingIn" class="rounded-full bg-sky-100 px-2.5 py-0.5 text-sky-700 dark:bg-sky-500/15 dark:text-sky-300">Đang đăng nhập {{ rot.loggingIn }}</span>
+          <span v-if="rot.standby" class="rounded-full bg-teal-100 px-2.5 py-0.5 text-teal-700 dark:bg-teal-500/15 dark:text-teal-300" title="Đã đăng nhập, Chrome đóng – tới lượt thì mở">Đã đăng nhập, chờ lượt {{ rot.standby }}</span>
+                    <span v-if="rot.loggingIn" class="rounded-full bg-sky-100 px-2.5 py-0.5 text-sky-700 dark:bg-sky-500/15 dark:text-sky-300">Đang đăng nhập {{ rot.loggingIn }}</span>
           <span class="rounded-full bg-slate-100 px-2.5 py-0.5 text-slate-700 dark:bg-zinc-700 dark:text-zinc-200">Chờ {{ rot.waiting }}</span>
           <span class="rounded-full bg-amber-100 px-2.5 py-0.5 text-amber-700 dark:bg-amber-500/15 dark:text-amber-300">Hết lượt {{ rot.spent }}</span>
           <span v-if="rot.failed" class="rounded-full bg-rose-100 px-2.5 py-0.5 text-rose-700 dark:bg-rose-500/15 dark:text-rose-300">Lỗi {{ rot.failed }}</span>

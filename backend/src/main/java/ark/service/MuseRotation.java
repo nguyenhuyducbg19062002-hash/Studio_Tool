@@ -55,7 +55,10 @@ public class MuseRotation {
         if (!config.museRotate()) return;
         try {
             retireSpent();
-            fill();
+            java.util.Set<String> act = muse.computeActiveSet();
+            muse.activeSet = act;
+            park(act);
+            fill(act.size());
         } catch (Exception e) {
             log.warn("Hàng chờ Muse: {}", e.toString());
         }
@@ -64,7 +67,7 @@ public class MuseRotation {
     /** Hết lượt / lỗi hẳn mà hồ sơ Chrome còn trên đĩa, không clip nào đang chạy → xoá hồ sơ. */
     void retireSpent() {
         for (MuseAccounts.Account a : accounts.all()) {
-            if (!MuseAccounts.canRotate(a) || muse.rotating.contains(a.id)) continue;
+            if (!MuseAccounts.canRotate(a) || muse.working(a.id)) continue;
             boolean spent = MuseAccounts.exhausted(a);
             if (!spent && !a.failed) continue;
             if (!Files.exists(MuseProfiles.dir(a.id)) || muse.busy(a.id)) continue;
@@ -78,17 +81,50 @@ public class MuseRotation {
         }
     }
 
+    /**
+     * Giữ RAM: tài khoản trong nhóm đang dùng mà rảnh {@link MuseService#IDLE_CLOSE_MS} → đóng Chrome. Tài khoản đã đăng nhập
+     * ngoài nhóm đang dùng → đóng Chrome (giữ hồ sơ để tới lượt khỏi đăng nhập lại). Tài khoản
+     * chờ chưa đăng nhập mà có hồ sơ (tạo từ trước) → xoá hồ sơ, tới lượt hàng chờ tạo lại.
+     */
+    void park(java.util.Set<String> act) {
+        long now = System.currentTimeMillis();
+        for (MuseAccounts.Account a : accounts.all()) {
+            if (muse.busy(a.id) || muse.working(a.id)) continue;
+            String label = a.email != null ? a.email : a.name;
+            if (act.contains(a.id)) {
+                // không chạy video → đóng Chrome (đỡ RAM); có clip thì app tự mở lại, tự bật lại VPN nếu cần
+                if (muse.chromeOpen(a.id)) {
+                    long last = muse.lastUsed.computeIfAbsent(a.id, k -> now);
+                    if (now - last >= MuseService.IDLE_CLOSE_MS) {
+                        muse.closeBrowser(a.id);
+                        muse.lastUsed.remove(a.id);
+                        log.info("Hàng chờ Muse: {} rảnh {} phút – đóng Chrome, chạy video thì mở lại", label, (now - last) / 60_000);
+                    }
+                }
+                continue;
+            }
+            if (MuseAccounts.active(a)) {
+                if (muse.chromeOpen(a.id)) {
+                    muse.closeBrowser(a.id);
+                    log.info("Hàng chờ Muse: {} ngoài nhóm đang dùng – đóng Chrome cho đỡ RAM", label);
+                }
+            } else if (MuseAccounts.waiting(a) && Files.exists(MuseProfiles.dir(a.id))) {
+                muse.closeBrowser(a.id);
+                MuseProfiles.keepVpn(a.id);
+                if (MuseProfiles.delete(a.id)) log.info("Hàng chờ Muse: {} đang chờ – xoá hồ sơ tạo trước, tới lượt sẽ tạo lại", label);
+            }
+        }
+    }
+
     /** Còn chỗ thì đăng nhập tài khoản kế tiếp trong hàng chờ. */
-    void fill() {
+    void fill(int active) {
         List<MuseAccounts.Account> all = accounts.all();
-        int active = 0;
-        for (MuseAccounts.Account a : all) if (MuseAccounts.active(a)) active++;
         int slots = config.museActiveLimit() - active - muse.rotating.size();
         int free = config.museRotateParallel() - muse.rotating.size();
         int n = Math.min(slots, free);
         if (n <= 0) return;
         List<MuseAccounts.Account> wait = new ArrayList<>();
-        for (MuseAccounts.Account a : all) if (MuseAccounts.waiting(a) && !muse.rotating.contains(a.id) && !muse.busy(a.id)) wait.add(a);
+        for (MuseAccounts.Account a : all) if (MuseAccounts.waiting(a) && !muse.working(a.id) && !muse.busy(a.id)) wait.add(a);
         wait.sort(Comparator.comparingLong((MuseAccounts.Account a) -> a.createdAt > 0 ? a.createdAt : Long.MAX_VALUE)
                 .thenComparing(a -> a.id));
         for (int i = 0; i < Math.min(n, wait.size()); i++) {

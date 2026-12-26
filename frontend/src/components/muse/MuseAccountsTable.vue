@@ -45,6 +45,7 @@ function badge(a) {
   if (a.exhaustedUntil) return { status: 'failed', label: a.hasProfile ? 'Hết lượt' : 'Hết lượt · đã xoá hồ sơ' }
   if (a.running) return { status: 'running', label: `Đang chạy ${a.running}` }
   if (a.queue === 'dang-nhap') return { status: 'running', label: 'Đang đăng nhập' }
+  if (a.queue === 'san-sang') return { status: 'queued', label: 'Đã đăng nhập · chờ lượt' }
   if (a.queue === 'loi') return { status: 'failed', label: 'Lỗi – bỏ qua' }
   if (a.queue === 'cho' && status.value?.rotation?.on) return { status: 'queued', label: 'Trong hàng chờ' }
   if (a.loggedIn === true || a.cookieApplied) return { status: 'ok', label: 'Sẵn sàng' }
