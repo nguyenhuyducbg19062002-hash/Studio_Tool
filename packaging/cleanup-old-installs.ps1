@@ -50,7 +50,7 @@ if (-not $NewDir) { return }
 $NewDir = Norm $NewDir
 $shell = New-Object -ComObject WScript.Shell
 $javaw = Join-Path $NewDir 'runtime\bin\javaw.exe'
-$javaArgs = '-Dark.desktop=true -Dfile.encoding=UTF-8 -Xmx2g -jar "' + (Join-Path $NewDir 'app\studio-tool-backend.jar') + '"'
+$javaArgs = '-Dark.desktop=true -Dfile.encoding=UTF-8 -Xmx2g -XX:+UseStringDeduplication -jar "' + (Join-Path $NewDir 'app\studio-tool-backend.jar') + '"'
 
 # 1. Tìm các bản cũ: theo lối tắt đang trỏ tới + thư mục mặc định
 $folders = @([Environment]::GetFolderPath('Desktop'), [Environment]::GetFolderPath('CommonDesktopDirectory'),

@@ -21,7 +21,10 @@ import lombok.Setter;
 @Entity
 // Chỉ ghi cột đã đổi: lưu một bản đọc cũ không đè trạng thái / taskId bộ chạy vừa ghi (25/12/2026)
 @org.hibernate.annotations.DynamicUpdate
-@Table(name = "script_reference", indexes = @Index(name = "ux_script_ref_code", columnList = "projectId, code", unique = true))
+@Table(name = "script_reference", indexes = {
+        @Index(name = "ux_script_ref_code", columnList = "projectId, code", unique = true),
+        @Index(name = "ix_script_ref_image_status", columnList = "imageStatus") // bộ tạo ảnh tìm ảnh PENDING mỗi 1,5 giây
+})
 @Getter
 @Setter
 @NoArgsConstructor

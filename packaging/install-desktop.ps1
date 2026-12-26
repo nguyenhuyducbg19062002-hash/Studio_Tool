@@ -65,7 +65,7 @@ if ($Source -ne $target) {
 }
 
 $javaw = Join-Path $target 'runtime\bin\javaw.exe'
-$javaArgs = '-Dark.desktop=true -Dfile.encoding=UTF-8 -Xmx2g -jar "' + (Join-Path $target 'app\studio-tool-backend.jar') + '"'
+$javaArgs = '-Dark.desktop=true -Dfile.encoding=UTF-8 -Xmx2g -XX:+UseStringDeduplication -jar "' + (Join-Path $target 'app\studio-tool-backend.jar') + '"'
 $shell = New-Object -ComObject WScript.Shell
 $startMenu = Join-Path ([Environment]::GetFolderPath('Programs')) "$appName.lnk"
 $desktop = Join-Path ([Environment]::GetFolderPath('Desktop')) "$appName.lnk"

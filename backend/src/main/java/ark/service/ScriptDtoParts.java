@@ -54,10 +54,19 @@ final class ScriptDtoParts {
 
     /** Nguồn + model đã gửi clip lần gần nhất; clip làm trước khi có ghi nhận này thì suy từ model của file video. */
     String sentVia(ScriptClip c) {
+        return sentVia(c, null);
+    }
+
+    String sentVia(ScriptClip c, Map<Long, ark.entity.GeneratedFile> pageFiles) {
         if (c.getSentVia() != null) return c.getSentVia();
         if (c.getFileId() == null) return null;
-        String m = sr.files.findById(c.getFileId()).map(ark.entity.GeneratedFile::getModel).orElse(null);
+        String m = file(c.getFileId(), pageFiles).map(ark.entity.GeneratedFile::getModel).orElse(null);
         return sentViaOfFileModel(m);
+    }
+
+    private java.util.Optional<ark.entity.GeneratedFile> file(Long id, Map<Long, ark.entity.GeneratedFile> pageFiles) {
+        if (pageFiles != null) return java.util.Optional.ofNullable(pageFiles.get(id));
+        return sr.files.findById(id);
     }
     /** "888-seedance2.0-933" → "888API · seedance2.0-933"; "veo-…" → "Veo · …"; còn lại (BytePlus) giữ nguyên model. */
     static String sentViaOfFileModel(String m) {
@@ -78,7 +87,11 @@ final class ScriptDtoParts {
         }
     }
     GeneratedFileDto fileDto(Long fileId) {
+        return fileDto(fileId, null);
+    }
+
+    GeneratedFileDto fileDto(Long fileId, Map<Long, ark.entity.GeneratedFile> pageFiles) {
         if (fileId == null) return null;
-        return sr.files.findById(fileId).map(sr.fileLibrary::toDto).orElse(null);
+        return file(fileId, pageFiles).map(sr.fileLibrary::toDto).orElse(null);
     }
 }

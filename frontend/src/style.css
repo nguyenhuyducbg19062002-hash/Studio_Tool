@@ -35,7 +35,7 @@ body {
  * Nền đỏ + tuyết; khung nội dung sáng màu kem, điểm nhấn xanh lá – màu đối xứng (bổ túc) của đỏ trên vòng màu.
  * Tắt chủ đề thì về giao diện tối. */
 .christmas body {
-  background: #7f1d1d url('/christmas-bg.jpg') center / cover fixed no-repeat;
+  background: #7f1d1d url('/christmas-bg.jpg') center / cover no-repeat;
 }
 /* Lớp phủ rất nhẹ cho nền đỏ dịu mắt hơn */
 .christmas body::before {
@@ -151,8 +151,9 @@ html.christmas {
   height: 11px;
   border-radius: 50% 50% 50% 50% / 40% 40% 60% 60%;
   background: var(--bulb);
-  box-shadow: 0 0 8px 2px var(--bulb);
+  box-shadow: 0 0 8px 2px var(--bulb); /* quầng sáng cố định – chỉ đổi opacity (GPU), không vẽ lại box-shadow mỗi khung hình */
   animation: xmas-twinkle 2.4s ease-in-out infinite;
+  will-change: opacity;
 }
 @keyframes xmas-twinkle {
   0%, 100% {
@@ -160,7 +161,6 @@ html.christmas {
   }
   50% {
     opacity: 0.25;
-    box-shadow: none;
   }
 }
 @media (prefers-reduced-motion: reduce) {

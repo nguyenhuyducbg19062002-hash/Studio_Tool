@@ -12,16 +12,31 @@ const query = reactive({ page: 1, size: 20 })
 const current = ref(null)
 const jobs = useAsync(() => api.get('/jobs', { params: query, silent: true }), { initial: { items: [], total: 0 } })
 let timer = null
+let pageActive = false // trang đang mở (keep-alive): rời trang giữa lúc đang tải thì không hẹn lượt mới
+let ticking = false // chỉ một vòng hỏi server – quay lại trang không sinh vòng thứ hai
 
 async function tick() {
-  await jobs.run()
-  timer = setTimeout(tick, 3000)
+  clearTimeout(timer)
+  if (ticking) return
+  ticking = true
+  try {
+    if (document.visibilityState !== 'hidden') await jobs.run()
+  } finally {
+    ticking = false
+  }
+  if (pageActive) timer = setTimeout(tick, 3000)
 }
 
 const TYPES = { image: 'Tạo ảnh', video: 'Tạo video', 'asset-push': 'Đẩy asset', download: 'Tải về' }
 
-onActivated(tick)
-onDeactivated(() => clearTimeout(timer))
+onActivated(() => {
+  pageActive = true
+  tick()
+})
+onDeactivated(() => {
+  pageActive = false
+  clearTimeout(timer)
+})
 </script>
 
 <template>

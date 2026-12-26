@@ -6,6 +6,7 @@ import api, { formatTime } from '../../api'
 import StatusBadge from '../StatusBadge.vue'
 
 /** Chrome lấy captcha + cài đặt Veo (số Chrome, số clip mỗi tài khoản, proxy). */
+const props = defineProps({ active: { type: Boolean, default: true } }) // thẻ đang mở – ẩn thẻ thì không hỏi server
 const browsers = ref([])
 const busy = ref('')
 const form = reactive({ autoRefreshMinutes: 3, captchaBrowsers: 1, threadsPerAccount: 20, imageThreadsPerAccount: 50, proxy: '', hideCaptcha: true })
@@ -27,7 +28,7 @@ onMounted(() => {
   loadSettings()
   loadStatus()
 })
-usePolling(loadStatus, 4000)
+usePolling(() => props.active && loadStatus(), 4000)
 
 async function run(name, fn) {
   busy.value = name

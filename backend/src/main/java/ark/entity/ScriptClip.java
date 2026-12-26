@@ -27,7 +27,8 @@ import lombok.Setter;
 @org.hibernate.annotations.DynamicUpdate
 @Table(name = "script_clip", indexes = {
         @Index(name = "ux_script_clip_code", columnList = "projectId, code", unique = true),
-        @Index(name = "ix_script_clip_status", columnList = "projectId, status")
+        @Index(name = "ix_script_clip_status", columnList = "projectId, status"),
+        @Index(name = "ix_script_clip_status_only", columnList = "status") // findByStatus(GENERATING) mỗi phút, không lọc dự án
 })
 @Getter
 @Setter

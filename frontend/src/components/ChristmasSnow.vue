@@ -20,7 +20,7 @@ function resize() {
   canvas.value.width = w * dpr
   canvas.value.height = h * dpr
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
-  const n = Math.round(Math.min(90, (w * h) / 14000))
+  const n = Math.round(Math.min(70, (w * h) / 16000))
   flakes = Array.from({ length: n }, () => flake(true))
 }
 
@@ -39,12 +39,14 @@ function flake(anywhere) {
 
 function draw() {
   ctx.clearRect(0, 0, w, h)
+  ctx.fillStyle = '#fff'
   for (const f of flakes) {
+    ctx.globalAlpha = f.alpha // không tạo chuỗi màu mới mỗi bông mỗi khung hình
     ctx.beginPath()
-    ctx.fillStyle = `rgba(255,255,255,${f.alpha})`
     ctx.arc(f.x, f.y, f.r, 0, Math.PI * 2)
     ctx.fill()
   }
+  ctx.globalAlpha = 1
 }
 
 let last = 0
@@ -63,9 +65,11 @@ function step(t) {
   draw()
 }
 
+/** Chỉ chạy khi cửa sổ đang hiện VÀ đang được dùng (bấm sang app khác thì tuyết đứng yên, không tốn CPU/GPU). */
 function onVisibility() {
   cancelAnimationFrame(raf)
-  if (!document.hidden && !reduce) raf = requestAnimationFrame(step)
+  raf = 0
+  if (!document.hidden && document.hasFocus() && !reduce) raf = requestAnimationFrame(step)
 }
 
 onMounted(() => {
@@ -73,13 +77,17 @@ onMounted(() => {
   resize()
   window.addEventListener('resize', resize)
   document.addEventListener('visibilitychange', onVisibility)
-  if (reduce) draw()
-  else raf = requestAnimationFrame(step)
+  window.addEventListener('focus', onVisibility)
+  window.addEventListener('blur', onVisibility)
+  draw()
+  onVisibility()
 })
 onBeforeUnmount(() => {
   cancelAnimationFrame(raf)
   window.removeEventListener('resize', resize)
   document.removeEventListener('visibilitychange', onVisibility)
+  window.removeEventListener('focus', onVisibility)
+  window.removeEventListener('blur', onVisibility)
 })
 </script>
 

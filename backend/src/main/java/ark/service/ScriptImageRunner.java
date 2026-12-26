@@ -154,8 +154,6 @@ public class ScriptImageRunner {
         if (cd != null && cd.isAfter(Instant.now())) return;
         ScriptProject p = projects.findById(projectId).orElse(null);
         if (p == null) return;
-        Map<String, ScriptReference> all = references.findByProjectIdOrderByKindAscCodeAsc(projectId).stream()
-                .collect(Collectors.toMap(ScriptReference::getCode, r -> r, (a, b) -> a));
         long running = active.values().stream().filter(projectId::equals).count();
         // Vừa bị Google chặn tạm: gửi ít ảnh cùng lúc tới khi tạo được ảnh (09/12/2026: 30 ảnh song song trên 1 tài khoản
         // → Google báo UNUSUAL_ACTIVITY liên tục ~6 phút, mọi ảnh đều hỏng 6 lần)
@@ -166,6 +164,9 @@ public class ScriptImageRunner {
         // (Api888Pool); đã đặt riêng thì theo đúng số người dùng đặt (pool vẫn tự chờ khi tài khoản đủ việc).
         if (!p.isVeo() && !p.hasImageParallel() && Api888Service.isImageModel(model(p).id()) && !rampLimit.containsKey(projectId))
             limit = Math.max(limit, api888.imageCapacity());
+        if (running >= limit) return; // đủ luồng: khỏi tải lại mọi ảnh của dự án mỗi 1,5 giây
+        Map<String, ScriptReference> all = references.findByProjectIdOrderByKindAscCodeAsc(projectId).stream()
+                .collect(Collectors.toMap(ScriptReference::getCode, r -> r, (a, b) -> a));
         // Ảnh gốc trước, rồi theo loại / mã; mã có ảnh đầu vào (PAM Seedance) sau cùng
         List<ScriptReference> ordered = new ArrayList<>(queue);
         ordered.sort((a, b) -> Boolean.compare(a.getIdentityCode() != null || !a.inputList().isEmpty(), b.getIdentityCode() != null || !b.inputList().isEmpty()));
@@ -644,12 +645,17 @@ public class ScriptImageRunner {
         });
     }
 
-    synchronized void update(Long id, Consumer<ScriptReference> change) {
-        references.findById(id).ifPresent(r -> {
-            change.accept(r);
-            if (r.getImageError() != null && r.getImageError().length() > 2000) r.setImageError(r.getImageError().substring(0, 2000));
-            references.save(r);
-        });
+    /** Khoá riêng cho ghi ảnh (26/12/2026): không chờ cả lượt dispatch() mỗi lần luồng tạo ảnh ghi tiến độ. Thứ tự khoá luôn this → refLock. */
+    private final Object refLock = new Object();
+
+    void update(Long id, Consumer<ScriptReference> change) {
+        synchronized (refLock) {
+            references.findById(id).ifPresent(r -> {
+                change.accept(r);
+                if (r.getImageError() != null && r.getImageError().length() > 2000) r.setImageError(r.getImageError().substring(0, 2000));
+                references.save(r);
+            });
+        }
     }
 
 

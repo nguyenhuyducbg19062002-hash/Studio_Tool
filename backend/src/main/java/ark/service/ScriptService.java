@@ -77,12 +77,47 @@ public class ScriptService {
 
     // ---------- dự án ----------
 
+    /**
+     * Danh sách dự án (giao diện hỏi mỗi 4 giây khi đang chạy). 26/12/2026: trước đây mỗi lần hỏi đều tải lại MỌI clip (kèm prompt
+     * dài) và MỌI ảnh của MỌI dự án chỉ để đếm. Giờ dự án không chạy dùng lại số đếm tính trong {@link #LIST_CACHE_MS} gần nhất nếu
+     * trạng thái / lý do dừng không đổi; dự án đang chạy (hoặc đang có ảnh tạo) luôn tính mới. Mở một dự án ({@link #get}) cũng làm
+     * mới bản nhớ của dự án đó.
+     */
     public List<ScriptProjectDto> list() {
-        return projects.findAllByOrderByCreatedAtDesc().stream().map(this::toDto).toList();
+        long now = System.currentTimeMillis();
+        List<ScriptProject> all = projects.findAllByOrderByCreatedAtDesc();
+        listCache.keySet().retainAll(all.stream().map(ScriptProject::getId).collect(Collectors.toSet()));
+        return all.stream().map(p -> {
+            CachedDto c = listCache.get(p.getId());
+            if (c != null && now - c.at < LIST_CACHE_MS && c.sameState(p) && c.dto.imagesPending() == 0
+                    && p.getStatus() != ScriptProject.Status.RUNNING) return c.dto;
+            return remember(p, toDto(p));
+        }).toList();
     }
 
     public ScriptProjectDto get(Long id) {
-        return toDto(project(id));
+        ScriptProject p = project(id);
+        return remember(p, toDto(p));
+    }
+
+    static final long LIST_CACHE_MS = 15_000;
+    private final Map<Long, CachedDto> listCache = new java.util.concurrent.ConcurrentHashMap<>();
+
+    private record CachedDto(ScriptProjectDto dto, long at, ScriptProject.Status status, String reason, String name) {
+        boolean sameState(ScriptProject p) {
+            return status == p.getStatus() && java.util.Objects.equals(reason, p.getPausedReason()) && java.util.Objects.equals(name, p.getName());
+        }
+    }
+
+    private ScriptProjectDto remember(ScriptProject p, ScriptProjectDto dto) {
+        listCache.put(p.getId(), new CachedDto(dto, System.currentTimeMillis(), p.getStatus(), p.getPausedReason(), p.getName()));
+        return dto;
+    }
+
+    /** Quên số đếm đã nhớ của dự án (sau khi nhập / sửa / xoá clip, ảnh) – lần hỏi danh sách sau tính lại. */
+    public void forgetListCache(Long projectId) {
+        if (projectId == null) listCache.clear();
+        else listCache.remove(projectId);
     }
 
     public ScriptProject project(Long id) {
@@ -449,7 +484,12 @@ public class ScriptService {
         }).toList();
         int from = Math.min((Math.max(page, 1) - 1) * size, filtered.size());
         int to = Math.min(from + size, filtered.size());
-        List<ScriptClipDto> items = filtered.subList(from, to).stream().map(c -> toDto(c, check)).toList();
+        List<ScriptClip> pageClips = filtered.subList(from, to);
+        // File video của cả trang tải bằng 1 truy vấn (trước đây 2 truy vấn cho MỖI clip – 100 clip/trang = 200 truy vấn mỗi 4 giây)
+        Map<Long, ark.entity.GeneratedFile> pageFiles = new java.util.HashMap<>();
+        files.findAllById(pageClips.stream().map(ScriptClip::getFileId).filter(java.util.Objects::nonNull).distinct().toList())
+                .forEach(f -> pageFiles.put(f.getId(), f));
+        List<ScriptClipDto> items = pageClips.stream().map(c -> toDto(c, check, pageFiles)).toList();
         return new PageResponse<>(items, filtered.size(), page, size);
     }
 
@@ -898,6 +938,11 @@ public class ScriptService {
     }
 
     private ScriptClipDto toDto(ScriptClip c, ScriptRunner.RefCheck check) {
+        return toDto(c, check, null);
+    }
+
+    /** {@code pageFiles}: file đã tải sẵn cho cả trang (null = tự tra từng file). */
+    private ScriptClipDto toDto(ScriptClip c, ScriptRunner.RefCheck check, Map<Long, ark.entity.GeneratedFile> pageFiles) {
         String err = c.getError();
         if (c.getStatus() == ScriptClip.Status.GENERATING && runner.lastLog(c.getId()) != null) err = runner.lastLog(c.getId());
         // lỗi kỹ thuật → lời dễ hiểu (đang chạy thì err là dòng tiến độ, không dịch)
@@ -907,12 +952,12 @@ public class ScriptService {
                 .missingRefs(check.missing(c)).prompt(c.getPrompt()).promptVi(c.getPromptVi())
                 .dialogue(c.getDialogue()).note(c.getNote()).warnings(c.warningList()).status(c.getStatus())
                 .attempt(c.getAttempt()).taskId(c.getTaskId()).error(err).errorTitle(f == null ? null : f.title()).errorHint(f == null ? null : f.hint())
-                .errorCode(f == null ? null : f.code()).file(dtoParts.fileDto(c.getFileId()))
+                .errorCode(f == null ? null : f.code()).file(dtoParts.fileDto(c.getFileId(), pageFiles))
                 .startedAt(c.getStartedAt()).finishedAt(c.getFinishedAt())
                 .blockAnalysis(ScriptDtoParts.parseAnalysis(c.getBlockAnalysis())).analyzing(blockAnalyzer.isAnalyzing(c.getId()))
                 .runSelected(c.isRunSelected())
                 .engine(runner.engineOf(c)).fallbackReason(c.getFallbackReason())
-                .sentVia(dtoParts.sentVia(c)).refsEdited(c.isRefsEdited())
+                .sentVia(dtoParts.sentVia(c, pageFiles)).refsEdited(c.isRefsEdited())
                 .promptEdited(c.isPromptEdited()).excelPrompt(c.getExcelPrompt()).removedFromSource(c.isRemovedFromSource()).build();
     }
 

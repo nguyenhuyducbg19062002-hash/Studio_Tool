@@ -13,6 +13,17 @@ export default defineConfig({
     }
   },
   build: {
-    chunkSizeWarningLimit: 1500
+    chunkSizeWarningLimit: 1500,
+    rollupOptions: {
+      output: {
+        // Tách thư viện ra file riêng: bản cập nhật app chỉ đổi file code của mình, trình duyệt giữ cache phần thư viện
+        manualChunks(id) {
+          if (!id.includes('node_modules')) return
+          if (id.includes('@element-plus/icons-vue')) return 'vendor-icons'
+          if (id.includes('element-plus')) return 'vendor-element'
+          if (/node_modules[\\/](@vue|vue|vue-router|pinia)[\\/]/.test(id)) return 'vendor-vue'
+        }
+      }
+    }
   }
 })

@@ -59,7 +59,11 @@ public class VeoCookieStore {
         String value = normalize(cookie);
         if (value.equals(get(accountId))) return; // không đổi thì thôi
         Path tmp = dir.resolve(accountId + "." + java.util.UUID.randomUUID().toString().substring(0, 8) + ".tmp");
-        Files.writeString(tmp, value, StandardCharsets.UTF_8);
+        try (java.nio.channels.FileChannel ch = java.nio.channels.FileChannel.open(tmp, java.nio.file.StandardOpenOption.CREATE,
+                java.nio.file.StandardOpenOption.WRITE, java.nio.file.StandardOpenOption.TRUNCATE_EXISTING)) {
+            ch.write(java.nio.ByteBuffer.wrap(value.getBytes(StandardCharsets.UTF_8)));
+            ch.force(true); // ép xuống ổ trước khi đổi tên (máy tắt ngang không ra file toàn byte 0)
+        }
         try {
             for (int i = 0; ; i++) {
                 try {
@@ -119,10 +123,9 @@ public class VeoCookieStore {
             if (totp.isBlank()) p.remove("totp");
             else p.setProperty("totp", totp.replaceAll("\\s", ""));
         }
-        Files.createDirectories(dir);
-        try (var w = Files.newBufferedWriter(loginFile(accountId), StandardCharsets.UTF_8)) {
-            p.store(w, "Studio Tool – dang nhap Google");
-        }
+        java.io.StringWriter w = new java.io.StringWriter();
+        p.store(w, "Studio Tool – dang nhap Google");
+        ark.config.SafeFiles.writeDurable(loginFile(accountId), w.toString());
     }
 
     /**

@@ -117,6 +117,7 @@ const {
               :src="r.pendingFile.thumbUrl || r.pendingFile.url"
               :preview-src-list="r.file ? [r.pendingFile.url, r.file.url] : [r.pendingFile.url]"
               preview-teleported
+              lazy
               fit="cover"
               class="h-full w-full"
             />

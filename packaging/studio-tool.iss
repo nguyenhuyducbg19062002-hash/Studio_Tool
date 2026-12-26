@@ -12,7 +12,7 @@
   #define Stage "..\build-desktop\Studio Tool"
 #endif
 ; Giá trị chèn vào Parameters: "..." nên dấu " quanh đường dẫn jar phải là "" (và nhân đôi lần nữa trong chuỗi #define)
-#define JavaArgs "-Dark.desktop=true -Dfile.encoding=UTF-8 -Xmx2g -jar """"{app}\app\studio-tool-backend.jar"""""
+#define JavaArgs "-Dark.desktop=true -Dfile.encoding=UTF-8 -Xmx2g -XX:+UseStringDeduplication -jar """"{app}\app\studio-tool-backend.jar"""""
 
 [Setup]
 AppId={{08F58D08-5DB7-463C-B73D-B965950AC1CC}
@@ -226,7 +226,7 @@ begin
     RunCleanup(ExpandConstant('{app}\cleanup-old-installs.ps1'), '-NewDir "' + ExpandConstant('{app}') + '"');
     if RelaunchRequested() and JarInstalled() then
       Exec(ExpandConstant('{app}\runtime\bin\javaw.exe'),
-        '-Dark.desktop=true -Dfile.encoding=UTF-8 -Xmx2g -jar "' + ExpandConstant('{app}\app\studio-tool-backend.jar') + '"',
+        '-Dark.desktop=true -Dfile.encoding=UTF-8 -Xmx2g -XX:+UseStringDeduplication -jar "' + ExpandConstant('{app}\app\studio-tool-backend.jar') + '"',
         ExpandConstant('{app}'), SW_SHOWNORMAL, ewNoWait, Code);
   end;
 end;

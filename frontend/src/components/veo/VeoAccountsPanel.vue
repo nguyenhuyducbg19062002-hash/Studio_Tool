@@ -1,9 +1,10 @@
 <script setup>
-import { ref, reactive, onMounted } from 'vue'
+import { ref, reactive, computed, onMounted } from 'vue'
 import { usePolling } from '../../composables/usePolling'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import api, { formatTime } from '../../api'
 import StatusBadge from '../StatusBadge.vue'
+import { useVeo } from '../../composables/useVeo'
 
 /**
  * Tài khoản Google Flow: thêm, sửa, đăng nhập Chrome / dán cookie, kiểm tra, tắt / bật, xoá, nhập từ Vidora.
@@ -22,16 +23,18 @@ const STATUS = {
 }
 
 /** Đang chạy / bị loại tạm theo id (từ bộ chia tài khoản). */
-const live = ref({})
+const props = defineProps({ active: { type: Boolean, default: true } }) // thẻ đang mở – ẩn thẻ thì không hỏi server
+const veo = useVeo()
+// Lấy từ dữ liệu Veo dùng chung (trang Veo đã hỏi /veo/accounts định kỳ) – không hỏi trùng lần nữa ở đây
+const live = computed(() => Object.fromEntries((veo.accounts.value || []).map((a) => [a.id, a])))
 
 /** quiet = làm mới ngầm mỗi 5 giây (không hiện vòng xoay); cookie / credit / đăng nhập ngầm hiện theo thời gian thực. */
 async function load(quiet = false) {
   if (!quiet) loading.value = true
   try {
-    const [list, pool, chrome] = await Promise.all([api.get('/veo-accounts', { silent: true }), api.get('/veo/accounts', { silent: true }),
+    const [list, , chrome] = await Promise.all([api.get('/veo-accounts', { silent: true }), quiet ? null : veo.load(),
       api.get('/veo-accounts/chrome', { silent: true }).catch(() => null)])
     if (JSON.stringify(list) !== JSON.stringify(rows.value)) rows.value = list
-    live.value = Object.fromEntries(pool.map((a) => [a.id, a]))
     if (chrome) logins.value = { ...logins.value, ...chrome }
     error.value = ''
   } catch (e) {
@@ -41,7 +44,7 @@ async function load(quiet = false) {
   }
 }
 onMounted(() => load())
-usePolling(() => load(true), 5000)
+usePolling(() => props.active && load(true), 5000)
 const autoMinutes = ref(3)
 onMounted(async () => {
   const s = await api.get('/veo-flow/settings', { silent: true }).catch(() => null)
@@ -58,7 +61,7 @@ async function pollLogins() {
     if (st && !st.active) await load()
   }
 }
-usePolling(pollLogins, 2000)
+usePolling(() => props.active && pollLogins(), 2000)
 async function login(row) {
   const st = await api.post(`/veo-accounts/${row.id}/login`)
   logins.value = { ...logins.value, [row.id]: st }

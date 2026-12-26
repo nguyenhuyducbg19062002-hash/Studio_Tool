@@ -80,6 +80,8 @@ Thứ tự đợt: nhân vật, đạo cụ → ảnh 3D không gian `LOC-X.spac
 | `backend/src/main/java/ark/ArkStudioApplication.java` | Điểm vào Spring Boot |
 | `backend/src/main/java/ark/desktop/DesktopLauncher.java` | Điểm vào bản desktop (cửa sổ, cổng 18090) |
 | `backend/src/main/java/ark/config/Config.java` | Đọc/ghi `config.properties` ngoài repo |
+| `backend/src/main/java/ark/config/SafeFiles.java` | Ghi file cấu hình / tài khoản an toàn khi máy tắt ngang (file tạm → ép xuống ổ → đổi tên) + bản chụp mỗi ngày `.ngay-YYYY-MM-DD` (giữ 7) |
+| `backend/src/main/java/ark/config/ListCacheResetFilter.java` | Mọi lệnh sửa (/api/ không phải GET) → quên số đếm dự án đã nhớ 15 s của `ScriptService.list()` |
 | `backend/src/main/java/ark/controller/ScriptProjectController.java` | REST kịch bản hàng loạt: nhập, gán ảnh, chạy, làm lại |
 | `backend/src/main/java/ark/controller/VeoController.java` | REST Veo cho màn kịch bản |
 | `backend/src/main/java/ark/controller/VeoAccountController.java` | REST tài khoản Google Flow |

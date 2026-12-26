@@ -291,19 +291,28 @@ function sentSeconds(d, sp = draftSpec.value) {
 /** Thông số gọn của mọi clip (không phân trang) để đếm clip quá giới hạn theo model đang chọn. */
 const specs = useAsync(() => api.get(`/script-projects/${currentId.value}/clip-specs`, { silent: true }), { initial: [] })
 function fitOf(sp) {
-  const r = { cut: [], images: [], prompt: [], total: 0 }
+  const r = { cut: [], images: [], prompt: [], total: 0, ok: 0 }
   for (const c of specs.data.value || []) {
     if (c.status === 'SUCCEEDED') continue
     r.total++
-    if (sentSeconds(c.duration, sp) < c.duration) r.cut.push(c.code)
-    if (sp.maxImages && c.images > sp.maxImages) r.images.push(c.code)
-    if (sp.promptMax && c.promptLen > sp.promptMax) r.prompt.push(c.code)
+    let bad = false // một lượt duyệt: đếm "vừa" luôn, không dò lại 3 danh sách bằng includes (trước đây O(n²) mỗi model)
+    if (sentSeconds(c.duration, sp) < c.duration) (r.cut.push(c.code), (bad = true))
+    if (sp.maxImages && c.images > sp.maxImages) (r.images.push(c.code), (bad = true))
+    if (sp.promptMax && c.promptLen > sp.promptMax) (r.prompt.push(c.code), (bad = true))
+    if (!bad) r.ok++
   }
-  r.ok = (specs.data.value || []).filter((c) => c.status !== 'SUCCEEDED').filter((c) =>
-    !r.cut.includes(c.code) && !r.images.includes(c.code) && !r.prompt.includes(c.code)).length
   return r
 }
-const draftFit = computed(() => fitOf(draftSpec.value))
+/** Nhớ kết quả fitOf theo giới hạn của model; danh sách clip đổi thì tính lại (computed tạo Map mới). */
+const fitCache = computed(() => (specs.data.value, new Map()))
+function fitOfCached(sp) {
+  const key = JSON.stringify([sp.durations, sp.min, sp.max, sp.maxImages, sp.promptMax])
+  const cache = fitCache.value
+  let f = cache.get(key)
+  if (!f) cache.set(key, (f = fitOf(sp)))
+  return f
+}
+const draftFit = computed(() => fitOfCached(draftSpec.value))
 /** Số giây tối đa model đang chọn nhận được (dài hơn là bị cắt). */
 const maxSeconds = (sp) => (sp.durations ? sp.durations[sp.durations.length - 1] : sp.max)
 /** Giới hạn gửi kèm khi lấy danh sách clip: bộ lọc "Cảnh báo" tính theo model đang chọn. */
@@ -312,7 +321,7 @@ function limitParams() {
   return { limImages: sp.maxImages ?? undefined, limSeconds: maxSeconds(sp) ?? undefined, limPrompt: sp.promptMax ?? undefined }
 }
 /** Cảnh báo của một clip = lỗi dữ liệu (từ Excel) + vượt giới hạn của model đang chọn (tính ngay, không lưu). */
-function rowWarnings(row) {
+function computeRowWarnings(row) {
   const sp = draftSpec.value
   const out = [...(row.warnings || [])]
   if (row.status === 'SUCCEEDED') return out
@@ -321,6 +330,16 @@ function rowWarnings(row) {
   if (row.duration && sentSeconds(row.duration) < row.duration) out.push(`${row.duration}s > tối đa ${sentSeconds(row.duration)}s của ${sp.label} – video bị cắt ${row.duration - sentSeconds(row.duration)}s`)
   if (sp.promptMax && row.prompt?.length > sp.promptMax) out.push(`Prompt ${row.prompt.length.toLocaleString()} ký tự > tối đa ${sp.promptMax.toLocaleString()} của ${sp.label}`)
   return out
+}
+/** Cảnh báo của các clip trên trang, tính một lần mỗi khi danh sách / model đổi (bảng gọi 3 lần mỗi dòng mỗi lần vẽ). */
+const rowWarningMap = computed(() => {
+  draftSpec.value // phụ thuộc model đang chọn
+  const m = new Map()
+  for (const row of clips.data.value?.items || []) m.set(row.id, computeRowWarnings(row))
+  return m
+})
+function rowWarnings(row) {
+  return rowWarningMap.value.get(row.id) ?? computeRowWarnings(row)
 }
 /** Số clip có cảnh báo theo model đang chọn (ô "Cảnh báo"). */
 const warningCount = computed(() => {
@@ -333,7 +352,7 @@ watch(() => JSON.stringify(limitParams()), () => filter.value === 'WARNING' && c
 /** "vừa 60/68" cho từng model trong danh sách chọn. */
 const fitLabel = (provider, id) => {
   if (!specs.data.value?.length) return ''
-  const f = fitOf(specOf(provider, id))
+  const f = fitOfCached(specOf(provider, id))
   return f.total ? `vừa ${f.ok}/${f.total} clip` : ''
 }
 const codesHint = (list) => (list.length > 12 ? list.slice(0, 12).join(', ') + ` … (+${list.length - 12})` : list.join(', '))
@@ -445,7 +464,8 @@ const refGroups = computed(() => {
   return Object.keys(KIND).filter((k) => by[k]?.length).map((k) => ({
     kind: k,
     label: KIND[k],
-    items: by[k].slice().sort((a, b) => STATE_ORDER[refState(a)] - STATE_ORDER[refState(b)] || a.code.localeCompare(b.code))
+    // tính trạng thái 1 lần mỗi mã rồi sắp (không gọi refState trong hàm so sánh)
+    items: by[k].map((x) => [STATE_ORDER[refState(x)], x]).sort((a, b) => a[0] - b[0] || a[1].code.localeCompare(b[1].code)).map((p) => p[1])
   }))
 })
 /** Mã có ảnh AI chờ duyệt / thiếu ảnh được đưa lên đầu lưới; lọc theo ô đã bấm. */
@@ -904,7 +924,14 @@ async function clearFace(r) {
   })
 }
 /** Các trang phục lấy mặt từ ảnh chính code. */
-const variantsOf = (code) => (refs.data.value || []).filter((x) => x.identityCode === code).map((x) => x.code)
+/** Mã trang phục lấy mặt từ từng mã – gom một lần (lưới ảnh gọi nhiều lần mỗi thẻ, trước đây quét cả danh sách mỗi lần). */
+const variantIndex = computed(() => {
+  const m = new Map()
+  for (const x of refs.data.value || []) if (x.identityCode) (m.get(x.identityCode) || m.set(x.identityCode, []).get(x.identityCode)).push(x.code)
+  return m
+})
+const NO_VARIANTS = Object.freeze([])
+const variantsOf = (code) => variantIndex.value.get(code) || NO_VARIANTS
 /** Tạo lại các trang phục theo mặt hiện tại của ảnh chính. */
 async function syncOutfits(r) {
   const codes = variantsOf(r.code)

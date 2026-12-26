@@ -364,6 +364,28 @@ public class MuseAccounts {
         return file.resolveSibling(file.getFileName() + ".bak");
     }
 
+    /** Bản dự phòng theo thứ tự thử: .bak, rồi bản chụp mỗi ngày (SafeFiles.dailySnapshot) mới nhất trước. */
+    private List<Path> fallbacks() {
+        List<Path> out = new ArrayList<>();
+        if (Files.isRegularFile(backup())) out.add(backup());
+        List<Path> days = new ArrayList<>();
+        try (var ds = Files.newDirectoryStream(file.toAbsolutePath().getParent(), file.getFileName() + ".ngay-*")) {
+            for (Path p : ds) days.add(p);
+        } catch (IOException ignored) {
+            // không liệt kê được
+        }
+        days.sort(java.util.Comparator.reverseOrder());
+        out.addAll(days);
+        return out;
+    }
+
+    /** File chính và mọi bản dự phòng đều toàn byte 0 (hỏng do máy tắt ngang) – không có nội dung nào cần bảo vệ. */
+    private boolean allZeroFilled() {
+        if (!ark.config.SafeFiles.zeroFilled(file)) return false;
+        for (Path p : fallbacks()) if (!ark.config.SafeFiles.zeroFilled(p)) return false;
+        return true;
+    }
+
     /** Đọc JSON danh sách tài khoản; thử lại vài lần (diệt virus hay khoá file chốc lát). Không phải mảng = hỏng. */
     private static List<?> readList(Path f) throws Exception {
         Exception last = null;
@@ -393,6 +415,7 @@ public class MuseAccounts {
     private void load() {
         list.clear();
         boolean existed = Files.isRegularFile(file);
+        boolean zeroReset = false;
         readOnly = false;
         try {
             if (Files.isRegularFile(file)) {
@@ -400,14 +423,30 @@ public class MuseAccounts {
                 try {
                     parsed = readList(file);
                 } catch (Exception bad) {
-                    if (!Files.isRegularFile(backup())) throw bad;
-                    log.warn("Không đọc được {} ({}) – dùng bản sao lưu {}", file, bad.toString(), backup().getFileName());
                     try {
                         Files.copy(file, file.resolveSibling(file.getFileName() + ".hong-" + System.currentTimeMillis()));
                     } catch (IOException ignored) {
                         // giữ file hỏng để xem lại nếu chép được
                     }
-                    parsed = readList(backup());
+                    parsed = null;
+                    for (Path alt : fallbacks()) { // .bak rồi các bản chụp mỗi ngày, mới trước
+                        try {
+                            parsed = readList(alt);
+                            log.warn("Không đọc được {} ({}) – dùng bản {}", file, bad.toString(), alt.getFileName());
+                            break;
+                        } catch (Exception ignored) {
+                            // thử bản kế
+                        }
+                    }
+                    if (parsed == null) {
+                        if (!allZeroFilled()) throw bad;
+                        // 26/12/2026: máy tắt ngang → file chính và .bak toàn byte 0, không còn gì để giữ. Khoá ghi (như khi file
+                        // sửa tay bị sai) chỉ làm trang Muse không lưu được gì. Đã cất bản hỏng (.hong-…) → bắt đầu danh sách mới.
+                        log.error("{} và bản sao lưu đều toàn byte 0 (máy tắt ngang lúc đang ghi) – không khôi phục được, bắt đầu danh sách"
+                                + " trống; nhập lại tài khoản ở trang Muse", file);
+                        parsed = List.of();
+                        zeroReset = true;
+                    }
                 }
                 Object o = parsed;
                 if (o instanceof List<?> l) {
@@ -456,7 +495,7 @@ public class MuseAccounts {
                 fixed = true;
             }
         }
-        if (fixed) save();
+        if (fixed || zeroReset) save(); // zeroReset: ghi ngay danh sách trống hợp lệ thay cho file toàn byte 0
         if (list.isEmpty() && !existed) { // lần đầu: bản trước chỉ có một tài khoản (hồ sơ muse-chrome) → thành tài khoản 1
             Account a = new Account();
             a.id = "1";
@@ -498,15 +537,11 @@ public class MuseAccounts {
                 m.put("createdAt", a.createdAt);
                 out.add(m);
             }
-            Files.createDirectories(file.getParent());
-            Path tmp = Files.createTempFile(file.getParent(), file.getFileName() + ".", ".tmp"); // tên riêng: 2 tiến trình không đè nhau
-            try {
-                Files.writeString(tmp, Json.write(out), StandardCharsets.UTF_8);
-                if (Files.isRegularFile(file) && readableQuick(file)) Files.copy(file, backup(), StandardCopyOption.REPLACE_EXISTING); // bản trước (đọc được) = sao lưu
-                Files.move(tmp, file, StandardCopyOption.REPLACE_EXISTING);
-            } finally {
-                Files.deleteIfExists(tmp);
+            if (Files.isRegularFile(file) && readableQuick(file)) {
+                ark.config.SafeFiles.copyDurable(file, backup()); // bản trước (đọc được) = sao lưu
+                ark.config.SafeFiles.dailySnapshot(file, 7); // thêm 1 bản mỗi ngày (giữ 7 ngày) – không hỏng cùng lúc với .bak
             }
+            ark.config.SafeFiles.writeDurable(file, Json.write(out)); // ép xuống ổ đĩa rồi mới đổi tên – máy tắt ngang không ra file toàn byte 0
         } catch (IOException e) {
             log.warn("Không ghi được {}: {}", file, e.toString());
         }

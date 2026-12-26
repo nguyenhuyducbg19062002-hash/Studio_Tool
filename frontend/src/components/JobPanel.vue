@@ -1,5 +1,5 @@
 <script setup>
-import { ref, watch, onBeforeUnmount, nextTick } from 'vue'
+import { ref, shallowRef, watch, onBeforeUnmount, onActivated, onDeactivated, nextTick } from 'vue'
 import api, { formatTime } from '../api'
 import FileGrid from './FileGrid.vue'
 import StatusBadge from './StatusBadge.vue'
@@ -7,18 +7,29 @@ import StatusBadge from './StatusBadge.vue'
 /** Theo dõi 1 job ở backend: GET /api/v1/jobs/{id} mỗi 1.5s, hiện log + kết quả. */
 const props = defineProps({ jobId: String })
 const emit = defineEmits(['done'])
-const job = ref(null)
+const job = shallowRef(null) // job thay nguyên cục mỗi lượt – không cần theo dõi sâu từng dòng log / file
 const pollError = ref(null)
 const logBox = ref(null)
 let timer = null
+let paused = false // trang chứa panel đã rời (keep-alive) → ngừng hỏi, quay lại thì hỏi tiếp
 
 async function poll() {
-  if (!props.jobId) return
+  clearTimeout(timer)
+  if (!props.jobId || paused) return
+  if (document.visibilityState === 'hidden') {
+    timer = setTimeout(poll, 1500) // cửa sổ ẩn: không hỏi server, chờ lượt sau
+    return
+  }
   try {
+    const box = logBox.value
+    const atBottom = !box || box.scrollHeight - box.scrollTop - box.clientHeight < 24
     job.value = await api.get(`/jobs/${props.jobId}`, { silent: true })
     pollError.value = null
-    await nextTick()
-    if (logBox.value) logBox.value.scrollTop = logBox.value.scrollHeight
+    if (atBottom) {
+      // chỉ kéo xuống cuối khi người dùng đang ở cuối log (đang đọc đoạn trên thì không giật)
+      await nextTick()
+      if (logBox.value) logBox.value.scrollTop = logBox.value.scrollHeight
+    }
     if (job.value.status === 'RUNNING') timer = setTimeout(poll, 1500)
     else emit('done', job.value)
   } catch (e) {
@@ -40,6 +51,15 @@ watch(
   },
   { immediate: true }
 )
+onDeactivated(() => {
+  paused = true
+  clearTimeout(timer)
+})
+onActivated(() => {
+  if (!paused) return
+  paused = false
+  if (!job.value || job.value.status === 'RUNNING') poll()
+})
 onBeforeUnmount(() => clearTimeout(timer))
 </script>
 

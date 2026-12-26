@@ -200,6 +200,8 @@ public class ScriptRunner {
     private void dispatch(ScriptProject p) {
         if (p.getCooldownUntil() != null && p.getCooldownUntil().isAfter(Instant.now())) return;
         long running = active.values().stream().filter(p.getId()::equals).count();
+        // Đủ luồng rồi thì thôi, khỏi tải lại toàn bộ ảnh / clip chờ của dự án mỗi 1,5 giây (kết quả y như vòng lặp dưới)
+        if (running > 0 && running >= p.getMaxParallel()) return;
         Map<String, ScriptReference> refs = references.findByProjectIdOrderByKindAscCodeAsc(p.getId()).stream()
                 .collect(Collectors.toMap(ScriptReference::getCode, r -> r, (a, b) -> a));
         List<ScriptClip> queue = clips.findByProjectIdAndStatusOrderByRunPriorityDescSeqAsc(p.getId(), ScriptClip.Status.PENDING);
@@ -871,12 +873,21 @@ public class ScriptRunner {
         });
     }
 
-    synchronized void updateClip(Long id, Consumer<ScriptClip> change) {
-        clips.findById(id).ifPresent(c -> {
-            change.accept(c);
-            if (c.getError() != null && c.getError().length() > 2000) c.setError(c.getError().substring(0, 2000));
-            clips.save(c);
-        });
+    /**
+     * Khoá riêng cho ghi clip (26/12/2026): trước đây dùng chung khoá với dispatch() → mỗi lần luồng chạy clip ghi tiến độ phải
+     * chờ cả lượt điều phối quét xong. dispatch() không lưu thực thể clip (chỉ dùng câu lệnh có điều kiện claim / moveIf), nên
+     * tách khoá vẫn an toàn; @DynamicUpdate chỉ ghi cột đã đổi.
+     */
+    private final Object clipLock = new Object();
+
+    void updateClip(Long id, Consumer<ScriptClip> change) {
+        synchronized (clipLock) {
+            clips.findById(id).ifPresent(c -> {
+                change.accept(c);
+                if (c.getError() != null && c.getError().length() > 2000) c.setError(c.getError().substring(0, 2000));
+                clips.save(c);
+            });
+        }
     }
 
     synchronized void updateProject(Long id, Consumer<ScriptProject> change) {

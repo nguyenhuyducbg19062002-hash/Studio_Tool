@@ -61,9 +61,7 @@ public final class ProjectArkDir {
             files.put("voice", p.getVoiceFile());
             m.put("files", files);
             m.put("settings", settings(p));
-            Path tmp = d.resolve(FILE + ".tmp");
-            Files.writeString(tmp, Json.write(m), StandardCharsets.UTF_8);
-            Files.move(tmp, d.resolve(FILE), StandardCopyOption.REPLACE_EXISTING);
+            ark.config.SafeFiles.writeDurable(d.resolve(FILE), Json.write(m));
         } catch (Exception e) {
             log.warn("Không ghi được {}/{} trong {}: {}", DIR, FILE, p.getRootDir(), e.getMessage());
         }

@@ -7,11 +7,21 @@ import { onActivated, onDeactivated, onMounted, onUnmounted } from 'vue'
  */
 export function usePolling(fn, ms) {
   let timer = null
+  let pending = false // lượt trước chưa xong (server chậm) thì bỏ lượt này – không dồn request
+  const tick = async () => {
+    if (pending || document.visibilityState === 'hidden') return
+    pending = true
+    try {
+      await fn()
+    } catch {
+      // lỗi đã được fn tự xử lý / bỏ qua
+    } finally {
+      pending = false
+    }
+  }
   const start = () => {
     if (timer) return
-    timer = setInterval(() => {
-      if (document.visibilityState !== 'hidden') fn()
-    }, ms)
+    timer = setInterval(tick, ms)
   }
   const stop = () => {
     clearInterval(timer)

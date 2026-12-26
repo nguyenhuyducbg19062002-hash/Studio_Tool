@@ -43,10 +43,10 @@ public class Config {
     }
 
     public void save() throws IOException {
-        Files.createDirectories(file.getParent());
-        try (Writer w = Files.newBufferedWriter(file, StandardCharsets.UTF_8)) {
-            props.store(w, "BytePlus ModelArk settings");
-        }
+        java.io.StringWriter w = new java.io.StringWriter();
+        props.store(w, "BytePlus ModelArk settings");
+        if (Files.isRegularFile(file) && !SafeFiles.zeroFilled(file)) SafeFiles.dailySnapshot(file, 7);
+        SafeFiles.writeDurable(file, w.toString()); // trước đây ghi đè thẳng: máy tắt ngang giữa chừng là mất hết API key
     }
 
     public Path file() { return file; }

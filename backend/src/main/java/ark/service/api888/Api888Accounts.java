@@ -229,10 +229,8 @@ public class Api888Accounts {
             Map<String, Object> root = new LinkedHashMap<>();
             root.put("totalThreads", totalThreads);
             root.put("accounts", out);
-            Files.createDirectories(file.getParent());
-            Path tmp = file.resolveSibling(file.getFileName() + ".tmp");
-            Files.writeString(tmp, Json.write(root), StandardCharsets.UTF_8);
-            Files.move(tmp, file, StandardCopyOption.REPLACE_EXISTING);
+            if (Files.isRegularFile(file) && !ark.config.SafeFiles.zeroFilled(file)) ark.config.SafeFiles.dailySnapshot(file, 7);
+            ark.config.SafeFiles.writeDurable(file, Json.write(root));
         } catch (IOException e) {
             log.warn("Không ghi được {}: {}", file, e.toString());
         }
