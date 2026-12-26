@@ -63,6 +63,9 @@ public class MuseAccounts {
         public String mailClientId;
         /** Lúc thêm tài khoản (ms) – để sắp xếp mới nhất / cũ nhất. */
         public long createdAt;
+        /** Hàng chờ: số lần đăng nhập / dùng lỗi liền nhau; đủ {@link #MAX_FAILS} thì {@code failed} = bỏ khỏi hàng chờ. */
+        public int failCount;
+        public boolean failed;
 
         /** Có đủ refresh_token + client_id để đọc mã qua likemmo. */
         public boolean hasHotmail() {
@@ -261,7 +264,52 @@ public class MuseAccounts {
         if (a == null) return;
         a.cookieApplied = ok;
         a.note = ok ? null : note; // đăng nhập được thì xoá ghi chú lỗi cũ
+        if (ok) {
+            a.failCount = 0;
+            a.failed = false;
+        }
         save();
+    }
+
+    /** Hàng chờ: tài khoản đăng nhập / dùng lỗi. Lỗi {@link #MAX_FAILS} lần liền → {@code failed} (không tự thử lại nữa). */
+    public synchronized void markFailed(String id, String note) {
+        Account a = get(id);
+        if (a == null) return;
+        a.cookieApplied = false;
+        a.failCount++;
+        a.failed = a.failCount >= MAX_FAILS;
+        a.note = note;
+        save();
+    }
+
+    /** Hàng chờ: đã xoá hồ sơ Chrome của tài khoản (hết lượt / lỗi) → lần dùng sau phải đăng nhập lại. */
+    public synchronized void retired(String id, String note) {
+        Account a = get(id);
+        if (a == null) return;
+        a.cookieApplied = false;
+        a.ip = null;
+        a.ipCountry = null;
+        a.ipAt = 0;
+        if (note != null) a.note = note;
+        save();
+    }
+
+    /** Số lần lỗi liền nhau thì bỏ tài khoản khỏi hàng chờ. */
+    public static final int MAX_FAILS = 2;
+
+    /** Tài khoản app tự đăng nhập được (cookie, hoặc email + hộp thư đọc mã) → được đưa vào hàng chờ / xoá hồ sơ khi hết lượt. */
+    public static boolean canRotate(Account a) {
+        return (a.cookie != null && !a.cookie.isBlank()) || ark.service.muse.MuseMailboxes.canLogin(a);
+    }
+
+    /** Đang dùng: đã đăng nhập, còn lượt. */
+    public static boolean active(Account a) {
+        return a.enabled && a.cookieApplied && !exhausted(a);
+    }
+
+    /** Đang chờ trong hàng: tự đăng nhập được, chưa đăng nhập, còn lượt, chưa bị bỏ vì lỗi. */
+    public static boolean waiting(Account a) {
+        return a.enabled && canRotate(a) && !a.cookieApplied && !exhausted(a) && !a.failed;
     }
 
     public synchronized void remove(String id) {
@@ -277,6 +325,8 @@ public class MuseAccounts {
         a.since = 0;
         a.exhaustedUntil = 0;
         a.note = null;
+        a.failCount = 0;
+        a.failed = false;
         a.day = today();
         save();
     }
@@ -473,6 +523,8 @@ public class MuseAccounts {
                         a.mailClientId = Json.str(x, "mailClientId");
                         a.createdAt = Json.path(x, "createdAt") instanceof Number n ? n.longValue() : 0;
                         if (a.createdAt <= 0) a.createdAt = ark.service.muse.MuseProfiles.createdAt(a.id); // tài khoản bản cũ
+                        a.failCount = Json.path(x, "failCount") instanceof Number n ? n.intValue() : 0;
+                        a.failed = Boolean.TRUE.equals(Json.path(x, "failed"));
                         list.add(a);
                     }
                 }
@@ -535,6 +587,8 @@ public class MuseAccounts {
                 m.put("mailRefreshToken", a.mailRefreshToken);
                 m.put("mailClientId", a.mailClientId);
                 m.put("createdAt", a.createdAt);
+                if (a.failCount > 0) m.put("failCount", a.failCount);
+                if (a.failed) m.put("failed", true);
                 out.add(m);
             }
             if (Files.isRegularFile(file) && readableQuick(file)) {

@@ -176,6 +176,33 @@ public class Config {
     }
     public void setMuseMaxParallel(int v) { set("muse_max_parallel", String.valueOf(Math.max(1, Math.min(10, v)))); }
 
+    /**
+     * Hàng chờ tài khoản Muse (26/12/2026): nhập 100 tài khoản nhưng chỉ giữ {@link #museActiveLimit()} hồ sơ Chrome đang dùng;
+     * tài khoản hết lượt / lỗi → xoá hồ sơ (đỡ tốn ổ đĩa), đăng nhập tài khoản kế tiếp trong hàng chờ.
+     */
+    public boolean museRotate() { return Boolean.parseBoolean(props.getProperty("muse_rotate", "true")); }
+    public void setMuseRotate(boolean v) { set("muse_rotate", String.valueOf(v)); }
+
+    /** Số tài khoản Muse đang dùng (có hồ sơ Chrome, đã đăng nhập) cùng lúc khi bật hàng chờ. */
+    public int museActiveLimit() {
+        try {
+            return Math.max(1, Math.min(50, Integer.parseInt(props.getProperty("muse_active_limit", "15").trim())));
+        } catch (NumberFormatException e) {
+            return 15;
+        }
+    }
+    public void setMuseActiveLimit(int v) { set("muse_active_limit", String.valueOf(Math.max(1, Math.min(50, v)))); }
+
+    /** Hàng chờ đăng nhập bao nhiêu tài khoản cùng lúc. */
+    public int museRotateParallel() {
+        try {
+            return Math.max(1, Math.min(10, Integer.parseInt(props.getProperty("muse_rotate_parallel", "4").trim())));
+        } catch (NumberFormatException e) {
+            return 4;
+        }
+    }
+    public void setMuseRotateParallel(int v) { set("muse_rotate_parallel", String.valueOf(Math.max(1, Math.min(10, v)))); }
+
     // ---- 888API (888api.xin) – nguồn tạo video thứ ba, xác thực bằng API key "sk-…" ----
 
     public String api888BaseUrl() {

@@ -50,6 +50,9 @@ public class MuseController {
         if (body.get("maxParallel") instanceof Number n) config.setMuseMaxParallel(n.intValue());
         if (body.get("limit") instanceof Number n) config.setMuseVideoLimit(n.intValue());
         if (body.get("cooldownHours") instanceof Number n) config.setMuseCooldownHours(n.intValue());
+        if (body.get("rotate") instanceof Boolean b) config.setMuseRotate(b);
+        if (body.get("activeLimit") instanceof Number n) config.setMuseActiveLimit(n.intValue());
+        if (body.get("rotateParallel") instanceof Number n) config.setMuseRotateParallel(n.intValue());
         config.save();
         return muse.status(false);
     }
@@ -75,7 +78,9 @@ public class MuseController {
         for (MuseAccounts.Parsed r : rows) {
             boolean isNew = r.email() == null || museAccounts.all().stream().noneMatch(x -> r.email().equalsIgnoreCase(x.email));
             MuseAccounts.Account a = museAccounts.addParsed(r);
-            if (isNew) muse.createProfile(a.id); // mỗi tài khoản một hồ sơ Chrome riêng, tạo ngay khi thêm
+            // mỗi tài khoản một hồ sơ Chrome riêng, tạo ngay khi thêm. Bật hàng chờ thì để hàng chờ tạo khi tới lượt (100 tài
+            // khoản không tạo sẵn 100 hồ sơ + 100 bản Urban VPN)
+            if (isNew && !(config.museRotate() && MuseAccounts.canRotate(a))) muse.createProfile(a.id);
         }
         Map<String, Object> m = muse.status(false);
         m.put("imported", rows.size());

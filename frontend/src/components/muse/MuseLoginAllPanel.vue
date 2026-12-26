@@ -9,6 +9,7 @@ import { useMuse } from '../../composables/useMuse'
 const { status, busy, setupLog, setupRun, loginParallel, setLoginParallel, accounts, addOne, loginAll, connectAll, openAll, cleanProfiles } = useMuse()
 
 const template = computed(() => status.value?.vpnTemplate)
+const rot = computed(() => status.value?.rotation)
 const notReady = computed(() => accounts().filter((a) => a.enabled && !a.exhaustedUntil && (!a.cookieApplied || !a.ip)).length)
 </script>
 
@@ -24,7 +25,22 @@ const notReady = computed(() => accounts().filter((a) => a.enabled && !a.exhaust
         </p>
         <el-button v-if="!template" class="mt-2" size="small" :loading="busy === 'add'" @click="addOne">+ Thêm 1 tài khoản & mở Chrome</el-button>
       </li>
-      <li class="rounded-xl p-4 ring-1 ring-inset ring-slate-200 dark:ring-zinc-700">
+      <li v-if="rot?.on" class="rounded-xl p-4 ring-1 ring-inset ring-sky-200 bg-sky-50/60 dark:bg-sky-500/5 dark:ring-sky-500/30">
+        <div class="text-sm font-semibold">2. Hàng chờ đang bật – app tự đăng nhập</div>
+        <p class="hint mt-1">
+          Giữ tối đa <b>{{ rot.limit }}</b> hồ sơ Chrome đang dùng, đăng nhập {{ rot.parallel }} tài khoản một lượt. Hết lượt tuần hoặc lỗi
+          đăng nhập 2 lần → xoá hồ sơ, chuyển sang tài khoản kế tiếp. Không cần bấm Đăng nhập tất cả.
+        </p>
+        <div class="mt-2 flex flex-wrap gap-2 text-sm">
+          <span class="rounded-full bg-emerald-100 px-2.5 py-0.5 text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-300">Đang dùng {{ rot.active }}/{{ rot.limit }}</span>
+          <span v-if="rot.loggingIn" class="rounded-full bg-sky-100 px-2.5 py-0.5 text-sky-700 dark:bg-sky-500/15 dark:text-sky-300">Đang đăng nhập {{ rot.loggingIn }}</span>
+          <span class="rounded-full bg-slate-100 px-2.5 py-0.5 text-slate-700 dark:bg-zinc-700 dark:text-zinc-200">Chờ {{ rot.waiting }}</span>
+          <span class="rounded-full bg-amber-100 px-2.5 py-0.5 text-amber-700 dark:bg-amber-500/15 dark:text-amber-300">Hết lượt {{ rot.spent }}</span>
+          <span v-if="rot.failed" class="rounded-full bg-rose-100 px-2.5 py-0.5 text-rose-700 dark:bg-rose-500/15 dark:text-rose-300">Lỗi {{ rot.failed }}</span>
+        </div>
+        <p class="hint mt-2">Đổi số hồ sơ / tắt hàng chờ ở thẻ Cài đặt.</p>
+      </li>
+      <li v-else class="rounded-xl p-4 ring-1 ring-inset ring-slate-200 dark:ring-zinc-700">
         <div class="text-sm font-semibold">2. Đăng nhập tất cả</div>
         <p class="hint mt-1">
           Các tài khoản chưa sẵn sàng ({{ notReady }}), làm cùng lúc {{ loginParallel }} tài khoản: chép Urban VPN từ mẫu (hoặc dùng proxy riêng) → bật IP Mỹ → đăng nhập.
@@ -51,7 +67,7 @@ const notReady = computed(() => accounts().filter((a) => a.enabled && !a.exhaust
       <span class="hint mr-1">Khác:</span>
       <el-button size="small" :loading="busy === 'connectAll'" @click="connectAll">Bật VPN (US) tất cả</el-button>
       <el-button size="small" :loading="busy === 'openAll'" @click="openAll">Mở Chrome tất cả</el-button>
-      <el-button size="small" :disabled="busy === 'loginAll'" @click="loginAll({ onlyNotReady: false })">Làm lại cho mọi tài khoản</el-button>
+      <el-button v-if="!rot?.on" size="small" :disabled="busy === 'loginAll'" @click="loginAll({ onlyNotReady: false })">Làm lại cho mọi tài khoản</el-button>
       <el-button v-if="status?.orphanProfiles" size="small" type="danger" plain :loading="busy === 'clean'" @click="cleanProfiles">
         Dọn {{ status.orphanProfiles }} hồ sơ Chrome thừa
       </el-button>

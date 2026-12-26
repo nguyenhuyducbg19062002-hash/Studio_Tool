@@ -71,10 +71,10 @@ final class MuseAccountPicker {
                 synchronized (sr.inFlight) {
                     someBusy = sr.inFlight.values().stream().anyMatch(n -> n > 0);
                 }
-                if (!someBusy) throw new MuseService.Exhausted(exhaustedMessage(limit));
+                if (!someBusy && !sr.rotationPending()) throw new MuseService.Exhausted(exhaustedMessage(limit));
             }
             say.accept(anyLeft ? "Chờ tài khoản Muse rảnh (mỗi tài khoản tối đa " + per + " clip cùng lúc)…"
-                    : "Các tài khoản Muse còn lượt đang bận, chờ…");
+                    : sr.rotationPending() ? "Chờ hàng chờ đăng nhập tài khoản Muse kế tiếp…" : "Các tài khoản Muse còn lượt đang bận, chờ…");
             MusePage.sleepUnlessCancelled(5000, cancelled);
         }
     }

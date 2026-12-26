@@ -134,4 +134,36 @@ class MuseAccountsTest {
         assertFalse(p.matcher("Making it now — exactly one 26-second, 16:9 video from your brief, using all 15 reference images").find());
         assertFalse(p.matcher("Helen keeps trimming as she answers, eyes on the stems.").find());
     }
+
+    /** Hàng chờ: tài khoản cookie chờ → đăng nhập được thì "đang dùng"; hết lượt / lỗi 2 lần thì ra khỏi hàng chờ. */
+    @Test
+    void rotationStates() {
+        MuseAccounts a = new MuseAccounts(dir.resolve("muse-accounts.json"));
+        MuseAccounts.Account x = a.addWithCookie("x@mail.com", null, "hatch_sess=abc");
+        assertTrue(MuseAccounts.canRotate(x));
+        assertTrue(MuseAccounts.waiting(a.get(x.id)));
+        a.setCookieApplied(x.id, true, null);
+        assertTrue(MuseAccounts.active(a.get(x.id)));
+        assertFalse(MuseAccounts.waiting(a.get(x.id)));
+        for (int i = 0; i < 5; i++) a.countVideo(x.id, 5, 3_600_000L);
+        assertFalse(MuseAccounts.active(a.get(x.id)));
+        assertFalse(MuseAccounts.waiting(a.get(x.id)));
+        a.retired(x.id, null);
+        assertFalse(a.get(x.id).cookieApplied);
+        a.reset(x.id);
+        assertTrue(MuseAccounts.waiting(a.get(x.id)));
+        a.markFailed(x.id, "lỗi 1");
+        assertTrue(MuseAccounts.waiting(a.get(x.id)), "lỗi 1 lần: còn thử lại");
+        a.markFailed(x.id, "lỗi 2");
+        assertTrue(a.get(x.id).failed);
+        assertFalse(MuseAccounts.waiting(a.get(x.id)));
+        a.setCookieApplied(x.id, true, null);
+        assertFalse(a.get(x.id).failed);
+        // tài khoản đăng nhập tay (không cookie / hộp thư) không vào hàng chờ
+        assertFalse(MuseAccounts.canRotate(a.get("1")));
+        // file lưu giữ trạng thái lỗi
+        a.markFailed(x.id, "a");
+        a.markFailed(x.id, "b");
+        assertTrue(new MuseAccounts(dir.resolve("muse-accounts.json")).get(x.id).failed);
+    }
 }

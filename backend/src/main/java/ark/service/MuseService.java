@@ -72,6 +72,55 @@ public class MuseService {
     private final MuseAccountPicker picker = new MuseAccountPicker(this);
     /** Số clip đang chạy trên từng tài khoản. */
     final Map<String, Integer> inFlight = new HashMap<>();
+    /** Tài khoản hàng chờ đang tự đăng nhập ({@link MuseRotation}). */
+    final java.util.Set<String> rotating = ConcurrentHashMap.newKeySet();
+
+    /** Tài khoản đang có clip chạy. */
+    boolean busy(String acct) {
+        synchronized (inFlight) {
+            return inFlight.getOrDefault(acct, 0) > 0;
+        }
+    }
+
+    /** Hàng chờ còn tài khoản sắp đăng nhập (đang đăng nhập / đang chờ) → clip nên chờ thay vì báo hết lượt. */
+    boolean rotationPending() {
+        if (!config.museRotate()) return false;
+        if (!rotating.isEmpty()) return true;
+        for (MuseAccounts.Account a : accounts.all()) if (MuseAccounts.waiting(a)) return true;
+        return false;
+    }
+
+    /** Tóm tắt hàng chờ cho trang Muse. */
+    Map<String, Object> rotationSummary() {
+        int active = 0, waiting = 0, spent = 0, failed = 0;
+        for (MuseAccounts.Account a : accounts.all()) {
+            if (rotating.contains(a.id)) continue;
+            if (MuseAccounts.active(a)) active++;
+            else if (MuseAccounts.waiting(a)) waiting++;
+            else if (a.enabled && MuseAccounts.exhausted(a)) spent++;
+            else if (a.enabled && a.failed) failed++;
+        }
+        Map<String, Object> m = new LinkedHashMap<>();
+        m.put("on", config.museRotate());
+        m.put("limit", config.museActiveLimit());
+        m.put("parallel", config.museRotateParallel());
+        m.put("active", active);
+        m.put("loggingIn", rotating.size());
+        m.put("waiting", waiting);
+        m.put("spent", spent);
+        m.put("failed", failed);
+        return m;
+    }
+
+    /** Trạng thái hàng chờ của một tài khoản: dang-nhap / het-luot / loi / dang-dung / cho; null = ngoài hàng chờ. */
+    String queueState(MuseAccounts.Account a) {
+        if (!a.enabled) return null;
+        if (rotating.contains(a.id)) return "dang-nhap";
+        if (MuseAccounts.exhausted(a)) return "het-luot";
+        if (a.failed) return "loi";
+        if (a.cookieApplied) return "dang-dung";
+        return MuseAccounts.waiting(a) ? "cho" : null;
+    }
 
     // ---------- Chrome theo tài khoản ----------
 
@@ -584,6 +633,7 @@ public class MuseService {
         m.put("cooldownHours", config.museCooldownHours());
         m.put("vpnTemplate", vpnTemplateName());
         m.put("orphanProfiles", MuseProfiles.orphans(accounts.all()).size());
+        m.put("rotation", rotationSummary());
         List<Map<String, Object>> list = new ArrayList<>();
         for (MuseAccounts.Account a : accounts.all()) {
             Map<String, Object> x = new LinkedHashMap<>();
@@ -594,6 +644,8 @@ public class MuseService {
             x.put("hasCookie", a.cookie != null && !a.cookie.isBlank());
             x.put("hasHotmail", a.hasHotmail());
             x.put("cookieApplied", a.cookieApplied);
+            x.put("queue", queueState(a));
+            x.put("hasProfile", java.nio.file.Files.exists(MuseProfiles.dir(a.id)));
             x.put("hasVpn", hasVpnExtension(a.id));
             x.put("enabled", a.enabled);
             x.put("createdAt", a.createdAt > 0 ? a.createdAt : null);
@@ -731,6 +783,8 @@ public class MuseService {
                 picker.release(acct);
                 acct = null;
             } catch (NotLoggedIn e) {
+                // hàng chờ: mất đăng nhập → đưa lại vào hàng chờ (tự đăng nhập lại; lỗi 2 lần thì xoá hồ sơ, bỏ qua)
+                if (config.museRotate() && info != null && MuseAccounts.canRotate(info)) accounts.markFailed(acct, "Mất đăng nhập lúc tạo video");
                 say.accept(e.getMessage() + " – thử tài khoản khác…");
                 skip.add(acct);
                 picker.release(acct);

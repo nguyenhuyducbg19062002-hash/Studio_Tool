@@ -132,6 +132,7 @@ Thứ tự đợt: nhân vật, đạo cụ → ảnh 3D không gian `LOC-X.spac
 | `backend/src/main/java/ark/service/MuseService.java` | Muse (muse.ai): Chrome theo tài khoản, VPN / proxy, đăng nhập, tạo video |
 | `backend/src/main/java/ark/service/MusePage.java` | Các bước trên trang muse.ai (gắn ảnh, gửi prompt, chờ, tải video) |
 | `backend/src/main/java/ark/service/MuseLoginSteps.java` | Đăng nhập Muse: OTP, cookie, gõ / bấm trên trang |
+| `backend/src/main/java/ark/service/MuseRotation.java` | Hàng chờ tài khoản Muse: giữ 10–20 hồ sơ Chrome đang dùng, tự đăng nhập tài khoản kế tiếp, hết lượt / lỗi thì xoá hồ sơ |
 | `backend/src/main/java/ark/service/MuseAccountPicker.java` | Chọn tài khoản Muse cho clip, ghi IP, kiểm nước IP |
 | `backend/src/main/java/ark/service/MuseAccounts.java` | Danh sách tài khoản Muse (`~/.studio-tool/muse-accounts.json`), nhập dòng tài khoản |
 | `backend/src/main/java/ark/service/muse/` | Muse tách nhỏ: hộp thư nhận mã (`OtpMailbox`, `TempMailInbox` tuan89, `TempMailPlusInbox` tempmail.plus, `LikemmoInbox`, `MuseMailboxes`), hồ sơ Chrome (`MuseProfiles`: tạo / xoá / chép VPN / dọn hồ sơ thừa) |
