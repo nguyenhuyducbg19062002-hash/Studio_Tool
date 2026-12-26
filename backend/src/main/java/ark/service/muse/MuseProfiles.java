@@ -41,7 +41,7 @@ public final class MuseProfiles {
         return hasVpn(dir(acct));
     }
 
-    static boolean hasVpn(Path profile) {
+    public static boolean hasVpn(Path profile) {
         return Files.isDirectory(profile.resolve("Default").resolve("Extensions").resolve(VPN_EXT));
     }
 
@@ -133,6 +133,27 @@ public final class MuseProfiles {
                     vpnBackup().resolve(rel.replace("/", java.io.File.separator)));
         } catch (IOException e) {
             log.warn("Không lưu được Urban VPN của hồ sơ {}: {}", acct, e.toString());
+        }
+    }
+
+    /**
+     * Chép Urban VPN của hồ sơ {@code src} (Chrome đã đóng) sang bản lưu muse-vpn-template nếu chưa có. Chép vào thư mục tạm
+     * rồi đổi tên → bản lưu không bao giờ dở dang.
+     */
+    public static void saveBackup(Path src) {
+        Path dst = vpnBackup();
+        if (src.equals(dst) || hasVpn(dst) || !hasVpn(src)) return;
+        Path tmp = dst.resolveSibling(dst.getFileName() + ".dang-chep");
+        try {
+            deleteDir(tmp);
+            for (String rel : VPN_PARTS) copyTree(src.resolve(rel.replace("/", java.io.File.separator)),
+                    tmp.resolve(rel.replace("/", java.io.File.separator)));
+            deleteDir(dst);
+            Files.move(tmp, dst);
+            log.info("Đã lưu Urban VPN từ {} sang {}", src.getFileName(), dst.getFileName());
+        } catch (IOException e) {
+            log.warn("Không lưu được bản Urban VPN từ {}: {}", src, e.toString());
+            deleteDir(tmp);
         }
     }
 

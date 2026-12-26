@@ -6,7 +6,7 @@ import { useMuse } from '../../composables/useMuse'
  * Đăng nhập tất cả: làm xong 1 tài khoản (Urban VPN Mỹ + đăng nhập) → hồ sơ đó thành mẫu, app chép Urban VPN sang các hồ sơ
  * khác rồi đăng nhập lần lượt (cookie / mã qua likemmo / link hộp thư tạm).
  */
-const { status, busy, setupLog, setupRun, accounts, addOne, loginAll, connectAll, openAll, cleanProfiles } = useMuse()
+const { status, busy, setupLog, setupRun, loginParallel, setLoginParallel, accounts, addOne, loginAll, connectAll, openAll, cleanProfiles } = useMuse()
 
 const template = computed(() => status.value?.vpnTemplate)
 const notReady = computed(() => accounts().filter((a) => a.enabled && !a.exhaustedUntil && (!a.cookieApplied || !a.ip)).length)
@@ -27,11 +27,14 @@ const notReady = computed(() => accounts().filter((a) => a.enabled && !a.exhaust
       <li class="rounded-xl p-4 ring-1 ring-inset ring-slate-200 dark:ring-zinc-700">
         <div class="text-sm font-semibold">2. Đăng nhập tất cả</div>
         <p class="hint mt-1">
-          Lần lượt từng tài khoản chưa sẵn sàng ({{ notReady }}): chép Urban VPN từ mẫu (hoặc dùng proxy riêng) → bật IP Mỹ → đăng nhập.
+          Các tài khoản chưa sẵn sàng ({{ notReady }}), làm cùng lúc {{ loginParallel }} tài khoản: chép Urban VPN từ mẫu (hoặc dùng proxy riêng) → bật IP Mỹ → đăng nhập.
         </p>
         <div class="mt-2 flex flex-wrap items-center gap-2">
           <el-button type="primary" :loading="busy === 'loginAll'" :disabled="!notReady" @click="loginAll()">Đăng nhập tất cả</el-button>
-          <el-button v-if="busy === 'loginAll'" @click="setupRun.stop = true">Dừng sau tài khoản này</el-button>
+          <el-button v-if="busy === 'loginAll'" @click="setupRun.stop = true">Dừng (xong các tài khoản đang làm)</el-button>
+          <span class="hint">Cùng lúc</span>
+          <el-input-number :model-value="loginParallel" :min="1" :max="10" size="small" :disabled="busy === 'loginAll'"
+                           style="width: 100px" @update:model-value="(v) => setLoginParallel(v || 1)" />
           <span v-if="setupRun.total" class="hint">{{ setupRun.done }}/{{ setupRun.total }}</span>
         </div>
       </li>

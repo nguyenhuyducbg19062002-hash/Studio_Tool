@@ -12,6 +12,26 @@ const busy = ref('')
 const loading = ref(false)
 const setupLog = ref([]) // tiến độ "Đăng nhập tất cả": [{ name, steps, ok }]
 const setupRun = ref({ done: 0, total: 0, stop: false })
+// Số tài khoản làm cùng lúc khi "Đăng nhập tất cả" (mỗi tài khoản một Chrome – máy yếu thì để thấp)
+const loginParallel = ref(readParallel())
+
+function readParallel() {
+  try {
+    const n = Number(localStorage.getItem('muse.loginParallel'))
+    return n >= 1 && n <= 10 ? n : 4
+  } catch {
+    return 4
+  }
+}
+
+function setLoginParallel(n) {
+  loginParallel.value = n
+  try {
+    localStorage.setItem('muse.loginParallel', String(n))
+  } catch {
+    // không lưu được thì thôi
+  }
+}
 
 const accounts = () => status.value?.accounts || []
 const canLogin = (a) => a.hasCookie || (a.email && (a.otpUrl || a.hasHotmail))
@@ -85,7 +105,7 @@ async function assignProxies(text, onlyEmpty) {
 }
 
 /**
- * Đăng nhập tất cả: lần lượt từng tài khoản chưa sẵn sàng – chép Urban VPN từ hồ sơ mẫu (tài khoản đã làm xong) → bật US →
+ * Đăng nhập tất cả: các tài khoản chưa sẵn sàng (cùng lúc {@code loginParallel} tài khoản) – chép Urban VPN từ hồ sơ mẫu (tài khoản đã làm xong) → bật US →
  * đăng nhập (cookie / mã qua likemmo / link hộp thư). {@code ids}: chỉ các tài khoản này (vd đang chọn).
  */
 async function loginAll({ onlyNotReady = true, ids = null } = {}) {
@@ -108,9 +128,10 @@ async function loginAll({ onlyNotReady = true, ids = null } = {}) {
   setupLog.value = []
   setupRun.value = { done: 0, total: rows.length, stop: false }
   let ok = 0
-  try {
-    for (const a of rows) {
-      if (setupRun.value.stop) break
+  const queue = [...rows]
+  async function worker() {
+    while (queue.length && !setupRun.value.stop) {
+      const a = queue.shift()
       const item = reactive({ name: label(a), steps: ['Đang làm…'], ok: null })
       setupLog.value.unshift(item)
       try {
@@ -125,6 +146,11 @@ async function loginAll({ onlyNotReady = true, ids = null } = {}) {
       }
       setupRun.value.done++
     }
+  }
+  try {
+    // Làm cùng lúc nhiều tài khoản (mỗi tài khoản Chrome riêng) thay vì lần lượt
+    const n = Math.max(1, Math.min(loginParallel.value || 1, rows.length))
+    await Promise.all(Array.from({ length: n }, worker))
     ElMessage[ok === rows.length ? 'success' : 'warning'](`Đăng nhập tất cả: ${ok}/${rows.length} tài khoản sẵn sàng tạo video`)
   } finally {
     busy.value = ''
@@ -226,6 +252,6 @@ async function act(a, what) {
 }
 
 export function useMuse() {
-  return { status, busy, loading, setupLog, setupRun, accounts, canLogin, label, load, saveSettings, addOne, importText, assignProxies,
+  return { status, busy, loading, setupLog, setupRun, loginParallel, setLoginParallel, accounts, canLogin, label, load, saveSettings, addOne, importText, assignProxies,
     loginAll, connectAll, openAll, remove, act, cleanProfiles }
 }

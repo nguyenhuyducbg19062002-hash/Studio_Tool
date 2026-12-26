@@ -53,6 +53,14 @@ public class MuseService {
     private final Map<String, ChromeCdp> chromes = new ConcurrentHashMap<>();
     /** Đoạn chat đã đếm lượt video (theo dõi tiếp đoạn chat cũ không đếm lần 2). */
     private final java.util.Set<String> countedThreads = ConcurrentHashMap.newKeySet();
+    /** Khoá mở / đóng Chrome theo từng tài khoản (trước đây khoá chung → Đăng nhập tất cả phải chờ nhau). */
+    private final Map<String, Object> chromeLocks = new ConcurrentHashMap<>();
+    /** Chép Urban VPN mỗi lần một hồ sơ (đọc chung bản lưu, tránh hai lượt cùng đóng / chép hồ sơ mẫu). */
+    private static final Object CLONE_LOCK = new Object();
+
+    private Object lockOf(String acct) {
+        return chromeLocks.computeIfAbsent(acct, k -> new Object());
+    }
 
     private boolean firstCount(String threadUrl) {
         return threadUrl == null || countedThreads.add(threadUrl);
@@ -69,7 +77,7 @@ public class MuseService {
 
     /** Chrome của tài khoản (gắn vào Chrome đang mở với hồ sơ đó, không có thì mở mới). */
     public ChromeCdp browser(String acct) throws Exception {
-        synchronized (chromes) {
+        synchronized (lockOf(acct)) { // khoá riêng từng tài khoản: nhiều tài khoản mở Chrome cùng lúc được
             ChromeCdp c = chromes.get(acct);
             if (c != null && c.alive()) return c;
             Path dir = MuseAccounts.profileDir(acct);
@@ -252,18 +260,27 @@ public class MuseService {
     /** {@code mayCloseTemplate=false}: Chrome của hồ sơ mẫu đang mở thì bỏ qua (không tắt ngang lúc đang chạy), để lần Tự làm chép sau. */
     public boolean cloneVpn(String acct, boolean mayCloseTemplate) {
         try {
+          synchronized (CLONE_LOCK) {
             if (hasVpnExtension(acct)) return true;
             if (MuseProfiles.used(acct)) return false; // hồ sơ đã dùng → không đụng (cài tay)
-            java.nio.file.Path src = MuseProfiles.vpnTemplate(accounts.all(), acct);
+            // Ưu tiên bản lưu muse-vpn-template (không bao giờ có Chrome mở) → nhiều tài khoản tự làm cùng lúc không phải
+            // tắt Chrome của tài khoản mẫu đang chạy. Chưa có bản lưu thì đóng hồ sơ mẫu một lần, chép ra bản lưu.
+            java.nio.file.Path backup = MuseProfiles.vpnBackup();
+            boolean fromBackup = MuseProfiles.hasVpn(backup);
+            java.nio.file.Path src = fromBackup ? backup : MuseProfiles.vpnTemplate(accounts.all(), acct);
             if (src == null) return false; // chưa có hồ sơ mẫu nào cài VPN
-            if (!mayCloseTemplate && MuseProfiles.running(src)) return false;
+            if (!fromBackup && !mayCloseTemplate && MuseProfiles.running(src)) return false;
             closeBrowser(acct);
-            MuseProfiles.close(src); // đóng Chrome mẫu để chép LevelDB không bị khoá
-            Thread.sleep(1200);
+            if (!fromBackup) {
+                MuseProfiles.close(src); // đóng Chrome mẫu để chép LevelDB không bị khoá
+                Thread.sleep(1200);
+                MuseProfiles.saveBackup(src);
+            }
             MuseProfiles.copyVpn(src, acct);
             boolean ok = hasVpnExtension(acct);
             log.info("Chép Urban VPN cho {} từ {}: {}", acct, src.getFileName(), ok ? "xong" : "chưa thấy ext");
             return ok;
+          }
         } catch (Exception e) {
             log.warn("Chép VPN cho {} lỗi: {}", acct, e.toString());
             return false;
@@ -411,18 +428,27 @@ public class MuseService {
 
     /** Bật VPN cho mọi tài khoản đã có extension; trả [số nối được, tổng thử]. */
     public int[] connectVpnAll(Consumer<String> say) throws Exception {
-        int ok = 0, total = 0;
-        for (MuseAccounts.Account a : accounts.all()) {
-            if (!a.enabled || !hasVpnExtension(a.id)) continue;
-            total++;
-            say.accept("Đang bật VPN cho " + a.name + "…");
-            try {
-                if (connectVpn(a.id)) ok++;
-            } catch (Exception e) {
-                log.warn("Bật VPN {} lỗi: {}", a.id, e.toString());
-            }
+        List<MuseAccounts.Account> todo = new ArrayList<>();
+        for (MuseAccounts.Account a : accounts.all()) if (a.enabled && hasVpnExtension(a.id)) todo.add(a);
+        if (todo.isEmpty()) return new int[] {0, 0};
+        // Bật cùng lúc tối đa 4 tài khoản (mỗi tài khoản một Chrome riêng) thay vì lần lượt
+        java.util.concurrent.ExecutorService pool = java.util.concurrent.Executors.newFixedThreadPool(Math.min(4, todo.size()));
+        java.util.concurrent.atomic.AtomicInteger ok = new java.util.concurrent.atomic.AtomicInteger();
+        try {
+            List<java.util.concurrent.Future<?>> fs = new ArrayList<>();
+            for (MuseAccounts.Account a : todo) fs.add(pool.submit(() -> {
+                say.accept("Đang bật VPN cho " + a.name + "…");
+                try {
+                    if (connectVpn(a.id)) ok.incrementAndGet();
+                } catch (Exception e) {
+                    log.warn("Bật VPN {} lỗi: {}", a.id, e.toString());
+                }
+            }));
+            for (java.util.concurrent.Future<?> f : fs) f.get();
+        } finally {
+            pool.shutdownNow();
         }
-        return new int[] {ok, total};
+        return new int[] {ok.get(), todo.size()};
     }
 
     /** Mở Chrome của mọi tài khoản bật để người dùng cài Urban VPN; trả số cửa sổ đã mở. */
@@ -601,7 +627,7 @@ public class MuseService {
     }
 
     public void closeBrowser(String acct) {
-        synchronized (chromes) {
+        synchronized (lockOf(acct)) {
             ChromeCdp c = chromes.remove(acct);
             if (c == null) c = ChromeCdp.attach(MuseAccounts.profileDir(acct));
             if (c != null) c.close();
