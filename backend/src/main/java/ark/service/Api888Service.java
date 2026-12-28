@@ -429,7 +429,7 @@ public class Api888Service {
 
     // ---------- link ảnh tham chiếu ----------
 
-    /** host = tên chỗ để ảnh lúc tải lên (Litterbox / pomf2.lain.la / uguu.se / TOS – như Fallback.name). */
+    /** host = tên chỗ để ảnh lúc tải lên (Litterbox / tmpfile.link / pomf2.lain.la / uguu.se / TOS – như Fallback.name). */
     private record HostedUrl(String url, Instant expires, String host) {}
 
     /** fileId|host → link đã tải lên (dùng lại cho các clip khác của dự án khi còn trên 12 giờ). */
@@ -459,7 +459,7 @@ public class Api888Service {
 
     /**
      * fileId → số lần 888API không đọc được link của ảnh này (+ chỗ để ảnh vừa hỏng). Lần tải lại sau bắt đầu từ chỗ để ảnh kế tiếp
-     * (Litterbox → lain.la → uguu.se → TOS), chỗ vừa hỏng xếp cuối (10/12/2026, IDEA 40: 7/10 clip lỗi vì 3 lần đều là link Litterbox).
+     * (Litterbox → tmpfile.link → lain.la → uguu.se → TOS), chỗ vừa hỏng xếp cuối (10/12/2026, IDEA 40: 7/10 clip lỗi vì 3 lần đều là link Litterbox).
      */
     private final Map<Long, Unreadable> unreadable = new ConcurrentHashMap<>();
 
@@ -474,7 +474,7 @@ public class Api888Service {
         synchronized (uploadLocks.computeIfAbsent(f.getId(), k -> new Object())) {
             HostedUrl h = urls.get(cacheKey);
             if (h != null && h.expires().isAfter(Instant.now().plus(Duration.ofHours(12)))) return h.url();
-            // link dự phòng (lain.la / uguu.se) sống ngắn: dùng lại khi còn trên 1 giờ
+            // link dự phòng (tmpfile.link / lain.la / uguu.se) sống ngắn hơn: dùng lại khi còn trên 1 giờ
             if (h != null && !LITTERBOX.equals(h.host()) && h.expires().isAfter(Instant.now().plus(Duration.ofHours(1)))) return h.url();
             String url;
             Instant expires;
@@ -580,6 +580,7 @@ public class Api888Service {
 
     /** Chỗ tạm dự phòng khi Litterbox lỗi, theo thứ tự ưu tiên (thời hạn tính bảo thủ). */
     static final List<Fallback> FALLBACKS = List.of(
+            new Fallback("tmpfile.link", Api888ImageHosts::tmpfile, Duration.ofHours(48)), // trang ghi giữ 7 ngày
             new Fallback("pomf2.lain.la", Api888ImageHosts::lain, Duration.ofHours(3)),
             new Fallback("uguu.se", Api888ImageHosts::uguu, Duration.ofHours(3)));
 
@@ -615,15 +616,25 @@ public class Api888Service {
 
         Multipart file(String name, String filename, byte[] data) {
             write("--" + boundary + "\r\nContent-Disposition: form-data; name=\"" + name + "\"; filename=\"" + filename + "\"\r\n"
-                    + "Content-Type: application/octet-stream\r\n\r\n");
+                    + "Content-Type: " + contentType(filename) + "\r\n\r\n");
             out.writeBytes(data);
             write("\r\n");
             return this;
         }
 
+        /** Khai đúng kiểu ảnh: tmpfile.link trả link theo kiểu đã khai, octet-stream thì bên đọc link có thể không coi là ảnh. */
+        static String contentType(String filename) {
+            String n = filename.toLowerCase(java.util.Locale.ROOT);
+            if (n.endsWith(".png")) return "image/png";
+            if (n.endsWith(".jpg") || n.endsWith(".jpeg")) return "image/jpeg";
+            if (n.endsWith(".webp")) return "image/webp";
+            return "application/octet-stream";
+        }
+
         HttpResponse<String> post(String url) throws IOException, InterruptedException {
             write("--" + boundary + "--\r\n");
-            HttpClient http = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(20)).build();
+            // HTTP/1.1: qua HTTP/2 pomf2.lain.la không trả lời / ngắt kết nối (GOAWAY), mỗi ảnh treo vài phút (28/12/2026)
+            HttpClient http = HttpClient.newBuilder().version(HttpClient.Version.HTTP_1_1).connectTimeout(Duration.ofSeconds(20)).build();
             HttpRequest req = HttpRequest.newBuilder(URI.create(url))
                     .timeout(Duration.ofMinutes(3))
                     .header("User-Agent", UA)

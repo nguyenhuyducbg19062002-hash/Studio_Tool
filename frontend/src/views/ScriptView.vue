@@ -439,7 +439,7 @@ const api888HostNote = computed(() => {
       ? 'Ảnh tải lên TOS riêng tư của bạn (link 48 giờ) trong thư mục của dự án này.'
       : '⚠ Chỗ để ảnh là TOS nhưng chưa nhập AK/SK BytePlus – nhập AK/SK hoặc chọn Litterbox ở Cài đặt › 888API.'
   }
-  return 'Ảnh tải lên Litterbox (link công khai, tự xoá sau 72 giờ); Litterbox lỗi thì tự chuyển sang pomf2.lain.la / uguu.se (link ~3 giờ).'
+  return 'Ảnh tải lên Litterbox (link công khai, tự xoá sau 72 giờ); Litterbox lỗi thì tự chuyển sang tmpfile.link (link công khai, tự xoá sau 7 ngày) rồi pomf2.lain.la / uguu.se.'
 })
 const imageModel = computed(() => models.scriptImage.find((m) => m.id === settings.imageModel))
 const IMAGE_STATUS = {
