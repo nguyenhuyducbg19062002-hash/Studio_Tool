@@ -1,0 +1,69 @@
+# Đẩy code lên nhánh main → GitHub tự chạy test, đóng gói StudioTool-Setup-<bản>.exe và đăng lên Releases.
+# App trên máy người dùng (UpdateService) đọc bản phát hành mới nhất → hiện "Có bản mới" và tự cập nhật, không phải gửi file.
+# Số phiên bản: lấy số trong backend/pom.xml nếu lớn hơn bản đã phát hành; không thì tự lấy bản đã phát hành + 1 (không commit lại).
+# Test hỏng / đóng gói lỗi → không đăng gì, máy người dùng giữ nguyên bản cũ.
+name: Windows release
+on:
+  push:
+    branches: [main]
+    paths-ignore: ['**/*.md', 'docs/**', 'graphify-out/**', 'packaging/mac/**', '.github/workflows/mac.yml']
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: windows-release
+  cancel-in-progress: false
+jobs:
+  windows:
+    runs-on: windows-2022
+    timeout-minutes: 45
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v5
+        with: { fetch-depth: 0 }
+      # Đúng bản JDK đang dùng để đóng gói tay: javaw.exe có chữ ký Oracle, ít bị diệt virus chặn
+      - uses: actions/setup-java@v5
+        with: { distribution: oracle, java-version: '17.0.12', cache: maven }
+      - uses: actions/setup-node@v5
+        with: { node-version: '22', cache: npm, cache-dependency-path: frontend/package-lock.json }
+      - name: Phiên bản + ghi chú
+        id: ver
+        shell: bash
+        run: |
+          set -euo pipefail
+          pom=$(sed -n 's:.*<version>\([0-9][0-9.]*\)</version>.*:\1:p' backend/pom.xml | sed -n 2p)
+          last=$(gh release list --exclude-drafts --exclude-pre-releases --limit 100 --json tagName --jq '.[].tagName' | sed -n 's/^v\([0-9]*\.[0-9]*\.[0-9]*\)$/\1/p' | sort -V | tail -1)
+          v=$pom
+          if [ -n "$last" ] && [ "$(printf '%s\n%s\n' "$last" "$pom" | sort -V | tail -1)" = "$last" ]; then
+            v="${last%.*}.$(( ${last##*.} + 1 ))"
+          fi
+          echo "v=$v" >> "$GITHUB_OUTPUT"
+          echo "pom=$pom, đã phát hành=${last:-chưa có} → bản $v"
+          range=HEAD
+          if [ -n "$last" ] && git rev-parse -q --verify "refs/tags/v$last" >/dev/null; then range="v$last..HEAD"; fi
+          git log --no-merges --max-count=30 --format='- %s' "$range" | grep -viE '^- graphify' > notes.txt || true
+          [ -s notes.txt ] || echo "- Cập nhật Studio Tool $v" > notes.txt
+      - name: Ghi số phiên bản
+        shell: powershell
+        run: packaging\bump-version.ps1 ${{ steps.ver.outputs.v }}
+      - name: Chạy test
+        shell: cmd
+        working-directory: backend
+        run: mvnw.cmd -B -ntp test
+      - name: Inno Setup
+        shell: powershell
+        run: if (-not (Test-Path "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe")) { choco install innosetup -y --no-progress }
+      - name: Đóng gói
+        shell: powershell
+        run: |
+          Push-Location frontend; npm ci; if ($LASTEXITCODE) { throw 'npm ci failed' }; Pop-Location
+          packaging\build-desktop.ps1 -NoInstall
+      - name: Đăng bản phát hành
+        shell: bash
+        run: |
+          set -euo pipefail
+          v="${{ steps.ver.outputs.v }}"
+          f="build-desktop/StudioTool-Setup-$v.exe"
+          test -s "$f"
+          gh release create "v$v" "$f" --target "$GITHUB_SHA" --title "Studio Tool $v" --notes-file notes.txt --latest

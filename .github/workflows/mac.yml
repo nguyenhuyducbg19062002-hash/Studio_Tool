@@ -1,11 +1,9 @@
-# Đóng gói Studio Tool cho macOS (.dmg) trên máy Mac của GitHub mỗi khi đẩy nhãn phiên bản (vd v1.13).
+# Đóng gói Studio Tool cho macOS (.dmg) trên máy Mac của GitHub. CHỈ chạy khi bấm tay (28/12/2026: chỉ phát hành
+# bản Windows): chọn nhãn vX.Y.Z thì đính vào Release của nhãn đó, chọn nhánh main thì chỉ ra file thử, không đăng.
 # Ra 2 file: chip Apple (M1/M2/M3/M4) và chip Intel, đính vào trang Release của nhãn đó.
+# KHÔNG tự tạo Release ở đây: Release chỉ có .dmg mà thành "mới nhất" thì app Windows không thấy bản cập nhật (lỗi v2.1.67).
 name: Mac build
 on:
-  push:
-    tags: ['v*']
-    branches: [main]
-    paths: ['packaging/mac/**', '.github/workflows/mac.yml']
   workflow_dispatch:
 permissions:
   contents: write
@@ -30,6 +28,9 @@ jobs:
           if [[ "$GITHUB_REF" == refs/tags/v* ]]; then v="${GITHUB_REF#refs/tags/v}"; else
             v=$(sed -n 's:.*<version>\([0-9][0-9.]*\)</version>.*:\1:p' backend/pom.xml | sed -n 2p); fi
           echo "v=$v" >> "$GITHUB_OUTPUT"; echo "Phiên bản $v"
+      - name: Ghi số phiên bản
+        shell: pwsh
+        run: ./packaging/bump-version.ps1 ${{ steps.ver.outputs.v }}
       - name: Đóng gói + chạy thử
         run: |
           set -o pipefail
@@ -43,7 +44,7 @@ jobs:
           name: StudioTool-mac-${{ matrix.arch }}
           path: build-mac/*.dmg
       - name: Đính vào Release
-        uses: softprops/action-gh-release@v2
-        with:
-          tag_name: v${{ steps.ver.outputs.v }}
-          files: build-mac/*.dmg
+        if: startsWith(github.ref, 'refs/tags/v')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release upload "$GITHUB_REF_NAME" build-mac/*.dmg --clobber

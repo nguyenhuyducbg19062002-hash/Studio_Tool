@@ -127,7 +127,7 @@ Thứ tự đợt: nhân vật, đạo cụ → ảnh 3D không gian `LOC-X.spac
 | `backend/src/main/java/ark/service/FileLibraryService.java` | Thư viện file đầu ra; xoá lẻ / hàng loạt theo dự án (`POST /api/v1/files/delete`, file trong thư mục dự án chỉ bỏ khỏi thư viện) |
 | `backend/src/main/java/ark/service/UpdateService.java` | Tự cập nhật qua GitHub Releases |
 | `backend/src/main/java/ark/service/Api888Service.java` | 888API: model, tạo ảnh (lấy luồng qua `Api888Pool`), tải ảnh lên link công khai |
-| `backend/src/main/java/ark/service/Api888ImageHosts.java` | Link ảnh công khai cho 888API (Litterbox, pomf, TOS), thứ tự thử |
+| `backend/src/main/java/ark/service/Api888ImageHosts.java` | Link ảnh công khai cho 888API (Litterbox, tmpfile.link, pomf, TOS), thứ tự thử |
 | `backend/src/main/java/ark/service/Api888ImageTasks.java` | Task ảnh bất đồng bộ 888API: gửi, tìm theo khoá, theo dõi tiếp |
 | `backend/src/main/java/ark/service/Api888ModelSpecs.java` | Đọc bảng giá / thông số model 888API |
 | `backend/src/main/java/ark/service/api888/` | Nhiều tài khoản 888API: `Api888Accounts` (`~/.studio-tool/api888-accounts.json`, tổng luồng), `Api888Pool` (chia luồng, hết tiền / lỗi key thì chia lại, kiểm số dư 5 phút) |
@@ -195,6 +195,8 @@ Thứ tự đợt: nhân vật, đạo cụ → ảnh 3D không gian `LOC-X.spac
 | `frontend/src/stores/references.js` | Store Pinia ảnh tham chiếu |
 | `models/catalog.json` | Danh mục model tự cập nhật |
 | `packaging/build-desktop.ps1` | Đóng gói bản cài Windows (bỏ qua test) |
+| `.github/workflows/windows.yml` | Đẩy `main` → test, tự tăng số, đóng gói Setup, đăng GitHub Release (app tự thấy bản mới) |
+| `.github/workflows/mac.yml` | Đóng gói .dmg, chỉ chạy khi bấm tay |
 | `packaging/bump-version.ps1` | Tăng phiên bản phát hành |
 | `scripts/` | Script phụ (giải phóng cổng, QC clip) |
 | `docs/` | Kế hoạch, tài liệu API, hướng dẫn |

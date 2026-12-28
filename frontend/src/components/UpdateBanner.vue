@@ -1,15 +1,20 @@
 <script setup>
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
-import { ElMessage, ElMessageBox } from 'element-plus'
+import { ElMessage, ElMessageBox, ElNotification } from 'element-plus'
 import api, { formatSize } from '../api'
 
 /**
  * Tự cập nhật qua GitHub Releases: thẻ "Có bản mới" ở cuối sidebar + hộp thoại tải về / cài.
- * Backend tự kiểm tra lúc mở app và mỗi 6 tiếng; trang hỏi trạng thái mỗi 10 phút (1 giây khi đang tải).
+ * Backend tự kiểm tra lúc mở app và mỗi 30 phút; trang hỏi trạng thái mỗi 10 phút (1 giây khi đang tải).
  */
 const st = ref(null)
 const open = ref(false)
 const checking = ref(false)
+/** Đã bấm "Cập nhật ngay": tải xong thì cài luôn, không phải bấm lần nữa. */
+let autoInstall = false
+/** Bản đã báo rồi – mỗi bản chỉ hiện thông báo một lần trong một lần mở app. */
+let notified = ''
+let notice = null
 let timer = null
 
 const available = computed(() => st.value?.available)
@@ -26,6 +31,33 @@ async function load(check = false) {
     /* lỗi đã hiện (khi bấm kiểm tra) */
   }
   schedule()
+  if (!check) announce() // bấm kiểm tra tay thì hộp thoại tự mở, khỏi báo thêm
+  if (!autoInstall) return
+  if (st.value?.state === 'ERROR') autoInstall = false
+  else if (st.value?.state === 'READY') {
+    autoInstall = false
+    // đang tạo clip / ảnh thì hỏi lại, không tự tắt app giữa chừng
+    if (st.value.busy?.length) await install()
+    else await runInstall()
+  }
+}
+
+function announce() {
+  const s = st.value
+  if (!s?.available || s.latest === notified || open.value) return
+  notified = s.latest
+  notice?.close()
+  notice = ElNotification({
+    title: `Có bản mới ${s.latest}`,
+    message: 'Bấm vào đây để xem và cập nhật.',
+    type: 'success',
+    position: 'bottom-right',
+    duration: 0,
+    onClick: () => {
+      open.value = true
+      notice?.close()
+    },
+  })
 }
 
 function schedule() {
@@ -45,8 +77,24 @@ async function checkNow() {
   }
 }
 
-async function download() {
-  st.value = await api.post('/app/update/download')
+async function updateNow() {
+  autoInstall = true
+  try {
+    st.value = await api.post('/app/update/download')
+  } catch {
+    autoInstall = false // lỗi đã hiện
+    return
+  }
+  if (st.value.state === 'READY') await load(false)
+  else schedule()
+}
+
+async function runInstall() {
+  try {
+    st.value = await api.post('/app/update/install')
+  } catch {
+    /* lỗi đã hiện */
+  }
   schedule()
 }
 
@@ -64,13 +112,15 @@ async function install() {
   } catch {
     return
   }
-  st.value = await api.post('/app/update/install')
-  schedule()
+  await runInstall()
 }
 
 defineExpose({ checkNow })
 onMounted(() => load(false))
-onBeforeUnmount(() => clearTimeout(timer))
+onBeforeUnmount(() => {
+  clearTimeout(timer)
+  notice?.close()
+})
 </script>
 
 <template>
@@ -114,6 +164,9 @@ onBeforeUnmount(() => clearTimeout(timer))
         <div v-else-if="st.state === 'INSTALLING'" class="rounded-lg bg-indigo-50 px-3 py-2 text-xs text-indigo-700 dark:bg-indigo-500/10 dark:text-indigo-300">
           Đang cài bản mới – app sẽ tự đóng rồi mở lại sau khoảng 1 phút.
         </div>
+        <div v-else-if="st.canInstall && st.state === 'IDLE'" class="text-xs text-slate-500">
+          App tự tải về, tự đóng, cài rồi mở lại (khoảng 1–2 phút). Dữ liệu và cài đặt giữ nguyên.
+        </div>
         <div v-if="!st.canInstall" class="rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-700 dark:bg-amber-500/10 dark:text-amber-300">
           Bản này không tự cài được (đang chạy từ mã nguồn hoặc không phải Windows) – tải file Setup ở
           <a :href="st.pageUrl" target="_blank" class="underline">trang GitHub</a>.
@@ -124,8 +177,8 @@ onBeforeUnmount(() => clearTimeout(timer))
         <el-button
           v-if="st?.canInstall && (st.state === 'IDLE' || st.state === 'ERROR')"
           type="primary"
-          @click="download"
-        >{{ st.state === 'ERROR' ? 'Tải lại' : 'Tải về' }}</el-button>
+          @click="updateNow"
+        >{{ st.state === 'ERROR' ? 'Thử lại' : 'Cập nhật ngay' }}</el-button>
         <el-button v-else-if="st?.state === 'DOWNLOADING'" type="primary" loading>Đang tải…</el-button>
         <el-button v-else-if="st?.state === 'READY'" type="success" @click="install">Cài đặt &amp; mở lại</el-button>
       </template>

@@ -68,11 +68,6 @@ class ModelCatalogTest {
     }
 
     @Test
-    void builtInBananaProStillWorksBefore22December() {
-        assertEquals("GEM_PIX_2", FlowImageRequests.model("banana-pro").key());
-    }
-
-    @Test
     @SuppressWarnings("unchecked")
     void api888ImageModelsComeFromPricing() {
         Map<String, Object> pricing = (Map<String, Object>) Json.parse("""

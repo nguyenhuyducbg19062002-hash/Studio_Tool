@@ -93,8 +93,8 @@ public class UpdateService {
 
     // ---------- kiểm tra ----------
 
-    /** Lúc mở app (sau 20 giây) và mỗi 6 tiếng – chỉ bản desktop. */
-    @Scheduled(initialDelay = 20_000, fixedDelay = 6 * 3600_000L)
+    /** Lúc mở app (sau 20 giây) và mỗi 30 phút (GitHub cho 60 lần hỏi / giờ / mạng) – chỉ bản desktop. */
+    @Scheduled(initialDelay = 20_000, fixedDelay = 30 * 60_000L)
     public void scheduledCheck() {
         if (!Boolean.getBoolean("ark.desktop")) return;
         try {
