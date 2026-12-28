@@ -72,6 +72,7 @@ public class ScriptRunner {
     final ark.service.api888.Api888Pool api888Pool;
     final BoyesirService boyesir;
     final ark.service.oneroute.OneRouteService oneroute;
+    final ark.service.vipprompt.VippromptService vipprompt;
     final ark.service.veo.VeoClipRunner veoRunner;
 
     static final String VEO_PREFIX = ark.service.veo.VeoClipRunner.TASK_PREFIX;
@@ -112,6 +113,7 @@ public class ScriptRunner {
     private final ClipRunnerBotsd botsdPart = new ClipRunnerBotsd(this);
     private final ClipRunnerMuse musePart = new ClipRunnerMuse(this);
     private final ClipRunnerOneRoute oneRoutePart = new ClipRunnerOneRoute(this);
+    private final ClipRunnerVipprompt vippromptPart = new ClipRunnerVipprompt(this);
     private final ClipRunnerBoyesir boyesirPart = new ClipRunnerBoyesir(this);
     final ClipRunnerApi888 api888Part = new ClipRunnerApi888(this);
     final ClipErrorPolicy errors = new ClipErrorPolicy(this);
@@ -467,6 +469,10 @@ public class ScriptRunner {
             }
             if (clip.getTaskId() != null ? clip.getTaskId().startsWith(ONEROUTE_PREFIX) : project.isOneRoute()) {
                 oneRoutePart.runOneRoute(clip, project, say);
+                return;
+            }
+            if (clip.getTaskId() != null ? clip.getTaskId().startsWith(ark.service.vipprompt.VippromptService.TASK_PREFIX) : project.isVipprompt()) {
+                vippromptPart.runVipprompt(clip, project, say);
                 return;
             }
             if (clip.getTaskId() != null ? clip.getTaskId().startsWith(BOYESIR_PREFIX) : project.isBoyesir()) {

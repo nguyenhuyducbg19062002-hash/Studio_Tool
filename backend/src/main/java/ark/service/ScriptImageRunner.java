@@ -78,6 +78,7 @@ public class ScriptImageRunner {
     private final ark.service.veo.VeoImageMaker veoImages;
     private final Api888Service api888;
     private final ark.service.oneroute.OneRouteService oneroute;
+    private final ark.service.vipprompt.VippromptService vipprompt;
 
     private final ExecutorService pool = Executors.newCachedThreadPool(); // giới hạn bằng "song song" của dự án
     /** refId → projectId đang tạo trong tiến trình này. */
@@ -133,6 +134,8 @@ public class ScriptImageRunner {
         if (m888 != null) return m888;
         Models.ImageModel m1r = ark.service.oneroute.OneRouteService.imageModel(id);
         if (m1r != null) return m1r;
+        Models.ImageModel mvp = ark.service.vipprompt.VippromptCatalog.appImageModel(id);
+        if (mvp != null) return mvp;
         return Models.image(DEFAULT_IMAGE_MODEL);
     }
 
@@ -261,7 +264,8 @@ public class ScriptImageRunner {
                 makeWithFlow(r, project, say);
                 return;
             }
-            if (Api888Service.isImageModel(model(project).id()) || ark.service.oneroute.OneRouteService.isImageModel(model(project).id())) {
+            if (Api888Service.isImageModel(model(project).id()) || ark.service.oneroute.OneRouteService.isImageModel(model(project).id())
+                    || ark.service.vipprompt.VippromptCatalog.isImageModel(model(project).id())) {
                 // model ảnh 888API / 1Route (GPT Image / Gemini / Seedream): gửi file ảnh trên máy
                 makeWith888(r, project, say);
                 return;
@@ -382,7 +386,8 @@ public class ScriptImageRunner {
             public String get() { return references.findById(refId).map(ScriptReference::getRemoteJob).orElse(null); }
             public void set(String v) { update(refId, x -> x.setRemoteJob(v)); }
         };
-        if (ark.service.oneroute.OneRouteService.isImageModel(m.id())) oneroute.makeImage(m.id(), prompt, "16:9", level, refs, target, say, memo);
+        if (ark.service.vipprompt.VippromptCatalog.isImageModel(m.id())) vipprompt.makeImage(m.id(), prompt, "16:9", level, refs, target, say, memo);
+        else if (ark.service.oneroute.OneRouteService.isImageModel(m.id())) oneroute.makeImage(m.id(), prompt, "16:9", level, refs, target, say, memo);
         else api888.makeImage(m.id(), prompt, "16:9", level, refs, target, say, memo);
         String real = ReferenceFiles.imageExt(target); // 888API có thể trả JPEG / WebP dù đặt tên .png
         if (!"png".equals(real)) {

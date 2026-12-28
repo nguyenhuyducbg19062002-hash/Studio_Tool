@@ -68,6 +68,7 @@ public class ScriptService {
     final Api888Service api888;
     final BoyesirService boyesir;
     final ark.service.oneroute.OneRouteService oneroute;
+    final ark.service.vipprompt.VippromptService vipprompt;
     final ark.service.veo.VeoAccountPool veoPool;
 
     // các phần tách riêng (25/12/2026)
@@ -148,6 +149,8 @@ public class ScriptService {
         if (req.getApi888Model() != null) p.setApi888Model(req.getApi888Model().trim());
         if (req.getBoyesirModel() != null) p.setBoyesirModel(req.getBoyesirModel().trim());
         if (req.getOnerouteModel() != null) p.setOnerouteModel(req.getOnerouteModel().trim());
+        if (req.getVippromptModel() != null) p.setVippromptModel(req.getVippromptModel().trim());
+        if (req.getVippromptResolution() != null) p.setVippromptResolution(req.getVippromptResolution().isBlank() ? null : req.getVippromptResolution());
         if (req.getBoyesirResolution() != null) p.setBoyesirResolution(req.getBoyesirResolution().isBlank() ? null : req.getBoyesirResolution());
         if (req.getEngine() != null) p.setEngine(req.getEngine());
         if (req.getVeoModel() != null) p.setVeoModel(req.getVeoModel());
@@ -204,6 +207,9 @@ public class ScriptService {
             String im0 = req.getImageModel();
             if (Api888Service.isImageModel(im0)) {
                 if (Api888Service.imageModel(im0) == null) throw new IllegalArgumentException("Model ảnh 888API không rõ: " + im0);
+                p.setImageModel(im0);
+            } else if (ark.service.vipprompt.VippromptCatalog.isImageModel(im0)) {
+                if (im0.length() <= ark.service.vipprompt.VippromptCatalog.IMAGE_PREFIX.length()) throw new IllegalArgumentException("Model ảnh Vipprompt không rõ: " + im0);
                 p.setImageModel(im0);
             } else if (ark.service.oneroute.OneRouteService.isImageModel(im0)) {
                 if (ark.service.oneroute.OneRouteService.imageModel(im0) == null) throw new IllegalArgumentException("Model ảnh 1Route không rõ: " + im0);
@@ -634,6 +640,8 @@ public class ScriptService {
             if (veoPool.candidates(proj.getVeoAccounts(), ark.service.veo.VeoModels.model(ark.service.veo.VeoModels.DEFAULT_MODEL)).isEmpty()) {
                 throw new IllegalStateException("Dự án Veo tạo ảnh tham chiếu bằng Google Flow – chưa có tài khoản Google dùng được (trang Veo)");
             }
+        } else if (ark.service.vipprompt.VippromptCatalog.isImageModel(ScriptImageRunner.model(proj).id())) {
+            if (!vipprompt.configured()) throw new IllegalStateException("Chưa nhập API key Vipprompt – vào Tài khoản Seedance › Vipprompt");
         } else if (ark.service.oneroute.OneRouteService.isImageModel(ScriptImageRunner.model(proj).id())) {
             if (!oneroute.imageConfigured()) throw new IllegalStateException("Chưa nhập API key ảnh 1Route – vào Tài khoản Seedance › 1Route");
         } else if (Api888Service.isImageModel(ScriptImageRunner.model(proj).id())) {
@@ -924,6 +932,7 @@ public class ScriptService {
                 .provider(p.getProvider()).botsdModel(p.getBotsdModel()).botsdResolution(p.getBotsdResolution())
                 .botsdRealPerson(p.getBotsdRealPerson()).api888Model(p.getApi888Model())
                 .boyesirModel(p.getBoyesirModel()).boyesirResolution(p.getBoyesirResolution()).onerouteModel(p.getOnerouteModel())
+                .vippromptModel(p.getVippromptModel()).vippromptResolution(p.getVippromptResolution())
                 .engine(p.getEngine()).veoModel(p.getVeoModel()).veoAccounts(p.getVeoAccounts()).veoFallback(p.isVeoFallback())
                 .fallbackClips((int) all.stream().filter(c -> "SEEDANCE".equals(c.getEngine())).count())
                 .veoImageModel(p.getVeoImageModel())

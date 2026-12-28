@@ -141,6 +141,29 @@ final class ClipErrorPolicy {
             }
             return;
         }
+        if (e instanceof ark.integration.vipprompt.VippromptException ve) {
+            int s = ve.status();
+            if (s == 429) {
+                int wait = ve.retryAfterSeconds() != null ? Math.max(5, ve.retryAfterSeconds()) : (int) ScriptRunner.COOLDOWN_SECONDS;
+                sr.requeue(clipId, "Vipprompt: gửi quá nhanh (429) – chờ " + wait + "s rồi gửi lại");
+                if (project != null) sr.updateProject(project.getId(), p -> p.setCooldownUntil(Instant.now().plusSeconds(wait)));
+            } else if (ve.quota()) {
+                sr.requeue(clipId, msg);
+                sr.pause(project, "Vipprompt: hết 积分 – nạp thêm ở vipprompt.cn rồi bấm Chạy");
+            } else if (s == 401 || s == 403) {
+                sr.requeue(clipId, msg);
+                sr.pause(project, "Vipprompt từ chối key (" + s + "): " + ve.getMessage() + " – kiểm tra key ở Tài khoản Seedance › Vipprompt rồi bấm Chạy");
+            } else if (ve.moderation()) {
+                sr.finish(clipId, ScriptClip.Status.FAILED, "Vipprompt chặn nội dung: " + ve.getMessage() + " – sửa prompt / ảnh rồi tạo lại", true);
+            } else if (s == 404 || s == 410) {
+                transient_(clipId, project, msg, true); // task không còn → gửi task mới
+            } else if (s >= 500) {
+                transient_(clipId, project, msg, false);
+            } else {
+                sr.finish(clipId, ScriptClip.Status.FAILED, "Vipprompt: " + ve.getMessage(), true);
+            }
+            return;
+        }
         if (e instanceof ark.integration.oneroute.OneRouteException oe) {
             int s = oe.status();
             if (s == 429) {

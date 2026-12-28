@@ -136,6 +136,29 @@ final class ImageErrorPolicy {
             sr.fail(refId, msg + (code.contains("sensitive") || code.contains("risk") ? " → sửa prompt rồi tạo lại" : ""));
             return;
         }
+        if (e instanceof ark.integration.vipprompt.VippromptException ve) {
+            if (ve.status() == 429) { // quá nhanh: chưa tạo ảnh → chờ rồi tạo lại, không tính lần thử
+                long wait = ve.retryAfterSeconds() != null ? Math.max(10, ve.retryAfterSeconds()) : ScriptImageRunner.COOLDOWN_SECONDS;
+                if (project != null) sr.cooldown.put(project.getId(), Instant.now().plusSeconds(wait));
+                sr.update(refId, x -> {
+                    x.setImageStatus(ImageStatus.PENDING);
+                    x.setImageError("Vipprompt đang bận (429) – chờ " + wait + "s rồi tạo lại");
+                });
+                return;
+            }
+            if (ve.quota()) {
+                sr.fail(refId, "Vipprompt: hết 积分 – nạp thêm ở vipprompt.cn rồi tạo lại");
+                return;
+            }
+            if (ve.status() >= 500 || ve.status() == 422 && !ve.moderation()) {
+                if (project != null) sr.cooldown.merge(project.getId(), Instant.now().plusSeconds(30), (a, b) -> a.isAfter(b) ? a : b);
+                sr.retryOrFail(refId, max, ve.getMessage());
+                return;
+            }
+            sr.fail(refId, "Vipprompt: " + ve.getMessage() + (ve.status() == 401 || ve.status() == 403
+                    ? " – kiểm tra key ở Tài khoản Seedance › Vipprompt" : ve.moderation() ? " → sửa prompt rồi tạo lại" : ""));
+            return;
+        }
         if (e instanceof ark.integration.oneroute.OneRouteException oe) {
             if (oe.status() == 429) { // hết hạn mức đồng thời: chưa tạo ảnh → chờ rồi tạo lại, không tính lần thử
                 long wait = oe.retryAfterSeconds() != null ? Math.max(10, oe.retryAfterSeconds()) : ScriptImageRunner.COOLDOWN_SECONDS;

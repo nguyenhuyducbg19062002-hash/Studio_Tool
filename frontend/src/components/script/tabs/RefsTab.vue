@@ -49,6 +49,7 @@ const {
         <template v-if="isVeoProject"> · Veo: ảnh gửi thẳng từ máy lên Google Flow (app tự tải lên đúng tài khoản nhận clip), không cần Virtual Portrait.</template>
         <template v-else-if="prov === 'BOTSD'"> · BOTSD: ảnh gửi thẳng từ máy (jpg / png / webp ≤30MB), không cần Virtual Portrait<template v-if="project.botsdModel === 'muse'">; Muse AI chỉ nhận 1 ảnh</template>.</template>
         <template v-else-if="prov === 'MUSE'"> · Muse: ảnh gửi thẳng từ máy vào đoạn chat Muse (jpg / png / webp ≤30MB), không cần Virtual Portrait.</template>
+        <template v-else-if="prov === 'VIPPROMPT'"> · Vipprompt: ảnh tải thẳng từ máy lên vipprompt.cn (ảnh lớn tự thu nhỏ, link giữ 24 giờ), không cần Virtual Portrait / chỗ để ảnh.</template>
         <template v-else-if="prov === 'API888'"> · 888API: {{ api888HostNote }}<template v-if="project.api888Model?.endsWith('-face')"> Model -face chỉ nhận PNG / JPEG ≤10MB.</template></template>
         <template v-else-if="prov === 'BOYESIR'"> · boyesir: ảnh trên máy được app tải lên kho tạm của boyesir (giữ 12 giờ), không cần Virtual Portrait<template v-if="!appSettings.settings?.boyesirKeySet"> – ⚠ chưa nhập API key (Cài đặt › boyesir)</template>.</template>
       </p>

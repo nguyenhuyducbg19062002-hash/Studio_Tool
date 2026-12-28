@@ -2,16 +2,17 @@
 import { inject, computed } from 'vue'
 
 /**
- * Ảnh tham chiếu: chọn NGUỒN tạo ảnh trước (BytePlus / 888API / 1Route), rồi chọn model của nguồn đó – danh sách ngắn, không
+ * Ảnh tham chiếu: chọn NGUỒN tạo ảnh trước (BytePlus / 888API / 1Route / Vipprompt), rồi chọn model của nguồn đó – danh sách ngắn, không
  * phải kéo cả chục model. Kèm kích thước, model viết prompt ảnh, tự duyệt ảnh AI.
  */
 const ctx = inject('runConfig')
 const s = ctx.settings
 
 const SOURCES = [
-  { value: 'BYTEPLUS', label: 'BytePlus (Seedream)', note: 'Dùng API key BytePlus.', match: (id) => !id.startsWith('888:') && !id.startsWith('1r:') },
+  { value: 'BYTEPLUS', label: 'BytePlus (Seedream)', note: 'Dùng API key BytePlus.', match: (id) => !id.startsWith('888:') && !id.startsWith('1r:') && !id.startsWith('vp:') },
   { value: 'API888', label: '888API', note: 'Chạy song song theo số luồng các tài khoản 888API (Tài khoản Seedance).', match: (id) => id.startsWith('888:') },
-  { value: 'ONEROUTE', label: '1Route', note: 'Dùng key ảnh 1Route (Tài khoản Seedance › 1Route); giá ghi trong tên model.', match: (id) => id.startsWith('1r:') }
+  { value: 'ONEROUTE', label: '1Route', note: 'Dùng key ảnh 1Route (Tài khoản Seedance › 1Route); giá ghi trong tên model.', match: (id) => id.startsWith('1r:') },
+  { value: 'VIPPROMPT', label: 'Vipprompt', note: 'Dùng key Vipprompt (Tài khoản Seedance › Vipprompt); giá 积分/ảnh ghi trong tên model.', match: (id) => id.startsWith('vp:') }
 ]
 const sourceOf = (id) => SOURCES.find((x) => x.match(id || '')) || SOURCES[0]
 
@@ -26,8 +27,8 @@ const source = computed({
 })
 const current = computed(() => SOURCES.find((x) => x.value === source.value))
 const options = computed(() => ctx.models.scriptImage.filter((m) => current.value.match(m.id)))
-/** Tên gọn trong danh sách: bỏ tiền tố "888API · " / "1Route · " vì đã chọn nguồn ở trên. */
-const short = (name) => name.replace(/^(888API|1Route)\s*·\s*/, '')
+/** Tên gọn trong danh sách: bỏ tiền tố "888API · " / "1Route · " / "Vipprompt · " vì đã chọn nguồn ở trên. */
+const short = (name) => name.replace(/^(888API|1Route|Vipprompt)\s*·\s*/, '')
 </script>
 
 <template>

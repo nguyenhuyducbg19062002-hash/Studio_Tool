@@ -14,5 +14,7 @@ public record SettingsDto(String apiKey, boolean apiKeySet, String baseUrl, Stri
                           /** boyesir.com: key (che bớt), đã có key chưa. */
                           String boyesirKey, boolean boyesirKeySet,
                           /** 1Route: đã có key video / key ảnh chưa. */
-                          boolean onerouteVideoKeySet, boolean onerouteImageKeySet) {}
+                          boolean onerouteVideoKeySet, boolean onerouteImageKeySet,
+                          /** Vipprompt: đã có key chưa (một key cho video + ảnh). */
+                          boolean vippromptKeySet) {}
 

@@ -122,6 +122,7 @@ final class ClipRunnerVeo {
             case "API888" -> "888API";
             case "BOYESIR" -> "boyesir";
             case "ONEROUTE" -> "1Route";
+            case "VIPPROMPT" -> "Vipprompt";
             case "MUSE" -> "Muse";
             default -> "BytePlus";
         };

@@ -84,6 +84,8 @@ public final class ProjectArkDir {
         s.put("boyesirModel", p.getBoyesirModel());
         s.put("boyesirResolution", p.getBoyesirResolution());
         s.put("onerouteModel", p.getOnerouteModel());
+        s.put("vippromptModel", p.getVippromptModel());
+        s.put("vippromptResolution", p.getVippromptResolution());
         s.put("engine", p.getEngine());
         s.put("veoModel", p.getVeoModel());
         s.put("veoAccounts", p.getVeoAccounts());
@@ -118,6 +120,8 @@ public final class ProjectArkDir {
         r.setBoyesirModel(str(m.get("boyesirModel")));
         r.setBoyesirResolution(str(m.get("boyesirResolution")));
         r.setOnerouteModel(str(m.get("onerouteModel")));
+        r.setVippromptModel(str(m.get("vippromptModel")));
+        r.setVippromptResolution(str(m.get("vippromptResolution")));
         r.setEngine(str(m.get("engine")));
         r.setVeoModel(str(m.get("veoModel")));
         r.setVeoAccounts(str(m.get("veoAccounts")));

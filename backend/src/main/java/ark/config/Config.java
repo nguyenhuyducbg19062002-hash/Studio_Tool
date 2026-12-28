@@ -237,6 +237,11 @@ public class Config {
     public String onerouteImageKey() { return props.getProperty("oneroute_image_key", "").trim(); }
     public void setOnerouteImageKey(String v) { set("oneroute_image_key", v); }
 
+    // ---- Vipprompt / 狼帧 (vipprompt.cn) – một key dùng chung cho video + ảnh ----
+
+    public String vippromptKey() { return props.getProperty("vipprompt_key", "").trim(); }
+    public void setVippromptKey(String v) { set("vipprompt_key", v); }
+
     /** Đọc / ghi cài đặt tự do (các khoá veo_*). */
     public String getString(String key, String def) {
         String v = props.getProperty(key);
