@@ -243,6 +243,12 @@ public final class DesktopLauncher {
      * Nội dung ping của Studio Tool đang chạy (null nếu không có). Bản cũ trước 1.1.0 không trả về "build".
      */
     static String runningBuild() {
+        // Mở được cổng = không ai đang nghe → khỏi chờ hết hạn kết nối (~1 giây mỗi lần mở app trên Windows)
+        try (java.net.ServerSocket free = new java.net.ServerSocket(port(), 1, java.net.InetAddress.getByAddress(new byte[] {127, 0, 0, 1}))) {
+            return null;
+        } catch (IOException e) {
+            // có chương trình đang nghe → hỏi xem có phải Studio Tool không
+        }
         try {
             HttpClient http = HttpClient.newBuilder().connectTimeout(Duration.ofMillis(800)).build();
             HttpResponse<String> r = http.send(HttpRequest.newBuilder(URI.create(url() + "api/v1/app/ping"))

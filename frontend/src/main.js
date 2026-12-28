@@ -15,7 +15,31 @@ const app = createApp(App)
 for (const [name, comp] of Object.entries(Icons)) app.component(name, comp)
 
 // Bản app desktop: báo cho backend biết cửa sổ còn mở (đóng cửa sổ → app thoát hoặc chạy nền nếu còn việc)
-const beat = () => fetch('/api/v1/app/heartbeat', { method: 'POST' }).catch(() => {})
+const beat = () => fetch('/api/v1/app/heartbeat', { method: 'POST' }).catch(waitBack)
+
+// Mất kết nối (app đang cập nhật / khởi động lại): hỏi liên tục, app lên lại với bản khác thì tự tải trang bản mới ngay tại cửa sổ này
+const ping = () => fetch('/api/v1/app/ping').then((r) => (r.ok ? r.json() : Promise.reject(r))).then((r) => r.build)
+let build = ''
+let waiting = false
+ping().then((b) => (build = b)).catch(() => {})
+async function waitBack() {
+  if (waiting) return
+  waiting = true
+  for (;;) {
+    try {
+      const now = await ping()
+      if (build && now && now !== build) {
+        location.replace(`/?v=${encodeURIComponent(now)}${location.hash}`)
+        return
+      }
+      break
+    } catch {
+      await new Promise((r) => setTimeout(r, 500))
+    }
+  }
+  waiting = false
+  beat()
+}
 beat()
 setInterval(beat, 5000)
 window.addEventListener('pagehide', () => navigator.sendBeacon?.('/api/v1/app/closing'))

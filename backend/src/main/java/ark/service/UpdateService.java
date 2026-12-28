@@ -99,6 +99,8 @@ public class UpdateService {
         if (!Boolean.getBoolean("ark.desktop")) return;
         try {
             check();
+            // tải sẵn ở nền → bấm Cập nhật là cài ngay, không phải chờ tải ~120 MB
+            if (state == State.IDLE && status().available() && canInstall()) download();
         } catch (Exception e) {
             log.info("Update check failed: {}", e.getMessage());
         }
@@ -216,6 +218,15 @@ public class UpdateService {
         try {
             Files.createDirectories(dir);
             cleanOld(dir, l.assetName());
+            if (l.sha256() != null && Files.isRegularFile(target) && l.sha256().equals(sha256(target))) {
+                // đã tải sẵn ở lần mở app trước mà chưa cài → dùng lại, không tải nữa
+                downloaded = Files.size(target);
+                readyFile = target;
+                readyVersion = l.version();
+                state = State.READY;
+                log.info("Update {} already downloaded: {}", l.version(), target);
+                return;
+            }
             HttpRequest req = HttpRequest.newBuilder(URI.create(l.downloadUrl())).timeout(Duration.ofMinutes(30))
                     .header("User-Agent", "StudioTool-Updater").GET().build();
             HttpResponse<InputStream> r = http.send(req, HttpResponse.BodyHandlers.ofInputStream());
@@ -254,6 +265,16 @@ public class UpdateService {
         }
     }
 
+    static String sha256(Path file) throws IOException, java.security.NoSuchAlgorithmException {
+        MessageDigest sha = MessageDigest.getInstance("SHA-256");
+        try (InputStream in = Files.newInputStream(file)) {
+            byte[] buf = new byte[1 << 16];
+            int n;
+            while ((n = in.read(buf)) > 0) sha.update(buf, 0, n);
+        }
+        return HexFormat.of().formatHex(sha.digest());
+    }
+
     /** Xoá file Setup của các lần cập nhật trước (giữ lại file đang tải). */
     private static void cleanOld(Path dir, String keep) {
         try (var files = Files.list(dir)) {
@@ -272,7 +293,8 @@ public class UpdateService {
     // ---------- cài đặt ----------
 
     /**
-     * Chạy Setup im lặng (có cửa sổ tiến trình). Setup gọi /app/quit để app này thoát gọn, cài đè rồi mở lại app.
+     * Chạy Setup im lặng (có cửa sổ tiến trình). /FASTUPDATE=1: giao diện bản này biết tự tải lại khi app mở lại, nên Setup tắt app
+     * thẳng qua API (không qua PowerShell), giữ cửa sổ đang mở, mở app trước rồi mới dọn bản cũ. Setup gọi /app/quit để app này thoát gọn, cài đè rồi mở lại app.
      */
     public synchronized Status install() throws IOException {
         if (!canInstall()) throw new IllegalStateException("Chỉ bản app desktop Windows mới tự cài được – tải file Setup ở trang GitHub");
@@ -292,7 +314,7 @@ public class UpdateService {
         }
         Path logFile = DesktopLauncher.home().resolve("logs").resolve("update-setup.log");
         Process p = new ProcessBuilder(readyFile.toString(), "/SILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/RESTARTAPP=1",
-                "/LOG=" + logFile).directory(readyFile.getParent().toFile()).start();
+                "/FASTUPDATE=1", "/LOG=" + logFile).directory(readyFile.getParent().toFile()).start();
         installer = p;
         state = State.INSTALLING;
         installStartedAt = Instant.now();

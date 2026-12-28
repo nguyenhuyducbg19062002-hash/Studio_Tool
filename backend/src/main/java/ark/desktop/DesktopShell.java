@@ -64,7 +64,25 @@ public class DesktopShell {
     public void start() {
         installTray();
         installMacHandlers();
+        if (Boolean.getBoolean("ark.updated") && windowReconnected()) {
+            log.info("Update: open window reconnected, no new window needed");
+            return;
+        }
         show();
+    }
+
+    /** Vừa tự cập nhật xong: cửa sổ cũ còn mở sẽ tự tải lại trang bản mới (main.js) và gửi nhịp → khỏi mở cửa sổ thứ hai. */
+    private boolean windowReconnected() {
+        for (int i = 0; i < 40; i++) {
+            if (lastBeatFromPage != null) return true;
+            try {
+                Thread.sleep(100);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+                return false;
+            }
+        }
+        return false;
     }
 
     /** macOS: bấm biểu tượng Studio Tool ở Dock khi app đang chạy → mở lại cửa sổ; Cmd+Q → thoát như menu Thoát. */

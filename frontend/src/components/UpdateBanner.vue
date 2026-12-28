@@ -102,7 +102,7 @@ async function install() {
   const busy = st.value?.busy || []
   const msg = busy.length
     ? `Đang chạy: ${busy.join(', ')}.\n\nCập nhật sẽ tạm dừng các việc này; app tự mở lại sau khi cài, bấm Chạy để tiếp tục (clip đã gửi không bị gửi lại).`
-    : 'Studio Tool sẽ tự đóng, cài bản mới rồi tự mở lại (khoảng 1 phút).'
+    : 'Studio Tool sẽ tự đóng, cài bản mới rồi tự mở lại (thường chưa tới nửa phút).'
   try {
     await ElMessageBox.confirm(msg, `Cài bản ${st.value.latest}`, {
       confirmButtonText: 'Cài đặt & mở lại',
@@ -162,10 +162,10 @@ onBeforeUnmount(() => {
         </div>
         <div v-else-if="st.state === 'ERROR'" class="rounded-lg bg-rose-50 px-3 py-2 text-xs text-rose-700 dark:bg-rose-500/10 dark:text-rose-300">{{ st.error }}</div>
         <div v-else-if="st.state === 'INSTALLING'" class="rounded-lg bg-indigo-50 px-3 py-2 text-xs text-indigo-700 dark:bg-indigo-500/10 dark:text-indigo-300">
-          Đang cài bản mới – app sẽ tự đóng rồi mở lại sau khoảng 1 phút.
+          Đang cài bản mới – cứ để cửa sổ này mở, app tự chuyển sang bản mới sau ít giây.
         </div>
         <div v-else-if="st.canInstall && st.state === 'IDLE'" class="text-xs text-slate-500">
-          App tự tải về, tự đóng, cài rồi mở lại (khoảng 1–2 phút). Dữ liệu và cài đặt giữ nguyên.
+          App tự cài rồi tự chuyển sang bản mới, thường chưa tới nửa phút sau khi tải xong. Dữ liệu và cài đặt giữ nguyên.
         </div>
         <div v-if="!st.canInstall" class="rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-700 dark:bg-amber-500/10 dark:text-amber-300">
           Bản này không tự cài được (đang chạy từ mã nguồn hoặc không phải Windows) – tải file Setup ở
