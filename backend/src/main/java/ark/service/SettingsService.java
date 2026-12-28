@@ -43,6 +43,7 @@ public class SettingsService {
                 .boyesirKeySet(!config.boyesirKey().isEmpty())
                 .onerouteVideoKeySet(!config.onerouteVideoKey().isEmpty())
                 .onerouteImageKeySet(!config.onerouteImageKey().isEmpty())
+                .vippromptKeySet(!config.vippromptKey().isEmpty())
 
                 .build();
     }

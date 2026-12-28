@@ -9,6 +9,7 @@ import { useSettingsStore } from '../stores/settings'
 import { useApi888Models } from '../composables/useApi888Models'
 import { useBoyesirModels } from '../composables/useBoyesirModels'
 import { useOneRoute } from '../composables/useOneRoute'
+import { useVipprompt } from '../composables/useVipprompt'
 import PageHeader from '../components/PageHeader.vue'
 import AsyncState from '../components/AsyncState.vue'
 import StatusBadge from '../components/StatusBadge.vue'
@@ -73,7 +74,7 @@ const redoDone = ref(false)
 const importing = ref(false)
 const importResult = ref(null)
 const busy = ref('')
-const settings = reactive({ model: '', resolution: '', ratio: '16:9', generateAudio: true, maxParallel: 3, imageParallel: 3, maxAttempts: 3, imageModel: '', imageSize: '', promptModel: '', autoApproveImages: false, refSaveMode: 'PROJECT', refSaveDir: '', provider: 'BYTEPLUS', botsdModel: 'sd25', botsdResolution: 'original', botsdRealPerson: 'OFF', api888Model: 'seedance2.0-933-c5-fast', boyesirModel: 'nd-seedance-2.0-720p', boyesirResolution: '', onerouteModel: 'seedance-2.0-mini-720p', engine: 'SEEDANCE', veoModel: 'veo_3_lite', veoAccounts: [], veoFallback: false, veoImageModel: 'banana-2.1', refFolder: '__auto__', videoFolder: '__auto__' })
+const settings = reactive({ model: '', resolution: '', ratio: '16:9', generateAudio: true, maxParallel: 3, imageParallel: 3, maxAttempts: 3, imageModel: '', imageSize: '', promptModel: '', autoApproveImages: false, refSaveMode: 'PROJECT', refSaveDir: '', provider: 'BYTEPLUS', botsdModel: 'sd25', botsdResolution: 'original', botsdRealPerson: 'OFF', api888Model: 'seedance2.0-933-c5-fast', boyesirModel: 'nd-seedance-2.0-720p', boyesirResolution: '', onerouteModel: 'seedance-2.0-mini-720p', vippromptModel: 'Lz-sd-2.5-官KEY', vippromptResolution: '720P', engine: 'SEEDANCE', veoModel: 'veo_3_lite', veoAccounts: [], veoFallback: false, veoImageModel: 'banana-2.1', refFolder: '__auto__', videoFolder: '__auto__' })
 const settingsErrors = ref({})
 const redo = reactive({ codes: '', note: '' })
 const expanded = ref([])
@@ -110,6 +111,10 @@ const loadBoyesirModels = () => loadBoyesirList(settings.boyesirModel)
 const { models: oneRouteModels, load: loadOneRoute } = useOneRoute()
 const oneRouteModel = computed(() => oneRouteModels.value.find((m) => m.id === settings.onerouteModel))
 watch(() => settings.provider, (p) => p === 'ONEROUTE' && !oneRouteModels.value.length && loadOneRoute(), { immediate: true })
+// Nguồn thứ sáu: Vipprompt / 狼帧 (vipprompt.cn) – danh mục model đọc từ vipprompt.cn (composables/useVipprompt)
+const { models: vippromptModels, load: loadVipprompt } = useVipprompt()
+const vippromptModel = computed(() => vippromptModels.value.find((m) => m.id === settings.vippromptModel))
+watch(() => settings.provider, (p) => p === 'VIPPROMPT' && !vippromptModels.value.length && loadVipprompt(), { immediate: true })
 watch(() => settings.provider, (p) => p === 'BOYESIR' && loadBoyesirModels(), { immediate: true })
 
 // ---------- tính năng theo nguồn video (theo tài liệu từng API) ----------
@@ -119,11 +124,14 @@ const hasBytePlusKey = computed(() => !!appSettings.settings?.apiKeySet)
 const image888 = computed(() => String(project.value?.imageModel || '').startsWith('888:'))
 /** Model ảnh của dự án là 1Route (GPT Image / Seedream / Nano Banana qua 1route.dev) – cần key ảnh 1Route. */
 const image1r = computed(() => String(project.value?.imageModel || '').startsWith('1r:'))
+/** Model ảnh của dự án là Vipprompt (vp:…) – cần key Vipprompt. */
+const imageVp = computed(() => String(project.value?.imageModel || '').startsWith('vp:'))
 /** Tạo ảnh tham chiếu được: Veo dùng Google Flow, model ảnh 888API dùng key 888API, còn lại (Seedream) cần key BytePlus. */
 const canMakeImages = computed(() => project.value?.engine === 'VEO'
-  || (image1r.value ? !!appSettings.settings?.onerouteImageKeySet : image888.value ? !!appSettings.settings?.api888KeySet : hasBytePlusKey.value))
+  || (imageVp.value ? !!appSettings.settings?.vippromptKeySet : image1r.value ? !!appSettings.settings?.onerouteImageKeySet : image888.value ? !!appSettings.settings?.api888KeySet : hasBytePlusKey.value))
 const NEED_KEY = 'Cần API key BytePlus (Cài đặt) – tạo ảnh AI / AI viết prompt luôn chạy bằng BytePlus'
-const NEED_IMG_KEY = computed(() => image1r.value ? 'Cần key ảnh 1Route (Tài khoản Seedance › 1Route) để tạo ảnh bằng model 1Route'
+const NEED_IMG_KEY = computed(() => imageVp.value ? 'Cần key Vipprompt (Tài khoản Seedance › Vipprompt) để tạo ảnh bằng model Vipprompt'
+  : image1r.value ? 'Cần key ảnh 1Route (Tài khoản Seedance › 1Route) để tạo ảnh bằng model 1Route'
   : image888.value ? 'Cần API key 888API (Cài đặt › 888API) để tạo ảnh bằng model 888API' : NEED_KEY)
 /** Nguồn đã lưu của dự án (tab Clip / Ảnh tham chiếu); form cấu hình dùng settings.provider. */
 const prov = computed(() => project.value?.provider || 'BYTEPLUS')
@@ -137,22 +145,22 @@ const imageMaker = computed(() => {
   const p = project.value
   if (!p) return { model: '', source: '' }
   if (p.engine === 'VEO') return { model: FLOW_IMAGE_MODELS.value.find((m) => m.id === p.veoImageModel)?.name || p.veoImageModel || 'Banana 2.1', source: 'Google Flow' }
-  return { model: models.scriptImage.find((m) => m.id === p.imageModel)?.name || p.imageModel, source: String(p.imageModel || '').startsWith('888:') ? '888API' : 'BytePlus' }
+  return { model: models.scriptImage.find((m) => m.id === p.imageModel)?.name || p.imageModel, source: { '888:': '888API', '1r:': '1Route', 'vp:': 'Vipprompt' }[String(p.imageModel || '').slice(0, String(p.imageModel || '').indexOf(':') + 1)] || 'BytePlus' }
 })
 /** Model viết prompt ảnh (đã lưu) – luôn là model ngôn ngữ của BytePlus. */
 const promptWriterName = computed(() => models.text.find((m) => m.id === project.value?.promptModel)?.name || project.value?.promptModel || '')
-const PROVIDER_LABEL = { BYTEPLUS: 'BytePlus', BOTSD: 'BOTSD', API888: '888API', BOYESIR: 'boyesir', ONEROUTE: '1Route', MUSE: 'Muse' }
+const PROVIDER_LABEL = { BYTEPLUS: 'BytePlus', BOTSD: 'BOTSD', API888: '888API', BOYESIR: 'boyesir', ONEROUTE: '1Route', VIPPROMPT: 'Vipprompt', MUSE: 'Muse' }
 /** Nguồn · model theo cấu hình đã lưu của dự án (cùng dạng với clip.sentVia của backend) – để tô vàng clip gửi bằng model khác. */
 const currentVia = computed(() => {
   const p = project.value
   if (!p) return ''
   if (p.engine === 'VEO') return `Veo · ${p.veoModel}`
   const prv = p.provider || 'BYTEPLUS'
-  const model = { API888: p.api888Model, BOTSD: p.botsdModel, BOYESIR: p.boyesirModel, ONEROUTE: p.onerouteModel, MUSE: 'muse.ai' }[prv] ?? p.model
+  const model = { API888: p.api888Model, BOTSD: p.botsdModel, BOYESIR: p.boyesirModel, ONEROUTE: p.onerouteModel, VIPPROMPT: p.vippromptModel, MUSE: 'muse.ai' }[prv] ?? p.model
   return `${PROVIDER_LABEL[prv]} · ${model}`
 })
 /** Nơi task của clip đã được gửi (theo tiền tố mã task). */
-const taskSource = (t) => (!t ? null : t.startsWith('veo:') ? 'Veo' : t.startsWith('botsd:') ? 'BOTSD' : t.startsWith('888:') ? '888API' : t.startsWith('boyesir:') ? 'boyesir' : t.startsWith('1r:') ? '1Route' : t.startsWith('muse:') ? 'Muse' : 'BytePlus')
+const taskSource = (t) => (!t ? null : t.startsWith('veo:') ? 'Veo' : t.startsWith('botsd:') ? 'BOTSD' : t.startsWith('888:') ? '888API' : t.startsWith('boyesir:') ? 'boyesir' : t.startsWith('1r:') ? '1Route' : t.startsWith('vp:') ? 'Vipprompt' : t.startsWith('muse:') ? 'Muse' : 'BytePlus')
 
 /** Model ảnh Banana trên Google Flow (dự án Veo). */
 const { list: FLOW_IMAGE_MODELS } = useFlowImageModels()
@@ -167,6 +175,7 @@ const ratioOptions = computed(() => {
   if (settings.provider === 'API888') return api888Model.value?.ratios || ALL_RATIOS
   if (settings.provider === 'BOYESIR') return ALL_RATIOS
   if (settings.provider === 'ONEROUTE') return oneRouteModel.value?.ratios || ['16:9', '9:16', '1:1', '4:3', '3:4']
+  if (settings.provider === 'VIPPROMPT') return (vippromptModel.value?.ratios || ALL_RATIOS).filter((r) => r !== 'auto')
   if (settings.provider === 'MUSE') return ['16:9', '9:16', '1:1']
   return [...ALL_RATIOS, 'adaptive']
 })
@@ -184,6 +193,11 @@ const durationRule = computed(() => {
     return `Thời lượng: BOTSD chỉ nhận ${s.join(' / ')}s – clip lẻ làm tròn lên mức gần nhất (vd 12s → 15s), clip dài hơn ${s[s.length - 1]}s bị cắt về ${s[s.length - 1]}s.`
   }
   if (settings.provider === 'MUSE') return 'Thời lượng: app ghi số giây của clip (4–30s) vào lời dặn Muse; Muse thường làm đúng, đôi khi lệch 1–2s.'
+  if (settings.provider === 'VIPPROMPT') {
+    const m = vippromptModel.value
+    if (!m) return ''
+    return `Thời lượng: ${m.id} nhận ${m.min}–${m.max}s – clip ngắn hơn gửi ${m.min}s, dài hơn bị cắt về ${m.max}s. Giá ${m.price}.`
+  }
   if (settings.provider === 'ONEROUTE') {
     const m = oneRouteModel.value
     if (!m) return ''
@@ -226,6 +240,11 @@ function specOf(provider, id) {
       promptMax: id === 'sd25' || id === 'sd25hd' ? 15000 : 20000 }
   }
   if (provider === 'MUSE') return { label: 'Muse · muse.ai', maxImages: 30, durations: null, min: 4, max: 30, promptMax: 30000 }
+  if (provider === 'VIPPROMPT') {
+    const m = vippromptModels.value.find((x) => x.id === id)
+    if (!m) return { label: 'Vipprompt · ' + id, maxImages: null, durations: null, min: null, max: null, promptMax: null }
+    return { label: 'Vipprompt · ' + id, maxImages: m.maxImages || null, durations: null, min: m.min, max: m.max, promptMax: null }
+  }
   if (provider === 'ONEROUTE') {
     const m = oneRouteModels.value.find((x) => x.id === id)
     if (!m) return { label: '1Route · ' + id, maxImages: null, durations: null, min: null, max: null, promptMax: 2000 }
@@ -248,7 +267,7 @@ function specOf(provider, id) {
     max: m?.maxDuration ?? null, promptMax: null }
 }
 const modelIdOf = (o) => (o.engine === 'VEO' ? o.veoModel || 'veo_3_lite'
-  : o.provider === 'BOTSD' ? o.botsdModel : o.provider === 'API888' ? o.api888Model : o.provider === 'BOYESIR' ? o.boyesirModel : o.provider === 'ONEROUTE' ? o.onerouteModel : o.provider === 'MUSE' ? 'muse.ai' : o.model)
+  : o.provider === 'BOTSD' ? o.botsdModel : o.provider === 'API888' ? o.api888Model : o.provider === 'BOYESIR' ? o.boyesirModel : o.provider === 'ONEROUTE' ? o.onerouteModel : o.provider === 'VIPPROMPT' ? o.vippromptModel : o.provider === 'MUSE' ? 'muse.ai' : o.model)
 /** Nguồn để đối chiếu giới hạn clip: Veo nếu dự án chạy Veo, không thì nguồn Seedance. */
 const sourceOf = (o) => (o.engine === 'VEO' ? 'VEO' : o.provider || 'BYTEPLUS')
 const draftSpec = computed(() => specOf(sourceOf(settings), modelIdOf(settings)))
@@ -375,6 +394,8 @@ async function loadBalance(p) {
       const left = s.limit ? ok.reduce((n, a) => n + Math.max(0, s.limit - a.used), 0) : null
       balance.value = !acc.length ? '⚠ Muse: chưa có tài khoản – Cài đặt › Muse'
         : `Muse: ${ok.length}/${acc.length} tài khoản còn lượt` + (left != null ? ` · còn khoảng ${left} video tuần này` : '')
+    } else if (p === 'VIPPROMPT') {
+      balance.value = appSettings.settings?.vippromptKeySet ? 'Vipprompt: đã có key (xem 积分 ở vipprompt.cn/recharge)' : '⚠ Vipprompt: chưa có key'
     } else if (p === 'ONEROUTE') {
       balance.value = appSettings.settings?.onerouteVideoKeySet ? '1Route: đã có key video (1Route không có API xem số dư)' : '⚠ 1Route: chưa có key video'
     } else if (p === 'BOYESIR' && appSettings.settings?.boyesirKeySet) {
@@ -637,6 +658,7 @@ function pick(p) {
     botsdRealPerson: p.botsdRealPerson || 'OFF', api888Model: p.api888Model || 'seedance2.0-933-c5-fast',
     boyesirModel: p.boyesirModel || 'nd-seedance-2.0-720p', boyesirResolution: p.boyesirResolution || '',
     onerouteModel: p.onerouteModel || 'seedance-2.0-mini-720p',
+    vippromptModel: p.vippromptModel || 'Lz-sd-2.5-官KEY', vippromptResolution: p.vippromptResolution || '720P',
     engine: p.engine || 'SEEDANCE', veoModel: p.veoModel || 'veo_3_lite',
     veoAccounts: p.veoAccounts ? p.veoAccounts.split(',').map((s) => s.trim()).filter(Boolean) : [], veoFallback: p.veoFallback === true,
     veoImageModel: p.veoImageModel || 'banana-2.1', refFolder: p.refFolder || AUTO, videoFolder: p.videoFolder || AUTO
@@ -1341,7 +1363,7 @@ provide('scriptView', {
               <template #title>
                 <span class="text-sm font-medium">Cấu hình chạy</span>
                 <VeoProjectSummary :project="project" />
-                <span class="hint ml-3"><template v-if="project.engine === 'VEO'"></template><template v-else-if="project.provider === 'BOTSD'"><b class="text-emerald-600 dark:text-emerald-400">BOTSD</b> · {{ botsdModelName(project.botsdModel) }} · {{ project.botsdResolution }} · </template><template v-else-if="project.provider === 'API888'"><b class="text-amber-600 dark:text-amber-400">888API</b> · {{ project.api888Model }} · </template><template v-else-if="project.provider === 'MUSE'"><b class="text-fuchsia-600 dark:text-fuchsia-400">Muse</b> · muse.ai (Chrome) · </template><template v-else-if="project.provider === 'ONEROUTE'"><b class="text-violet-600 dark:text-violet-400">1Route</b> · {{ project.onerouteModel }} · </template><template v-else-if="project.provider === 'BOYESIR'"><b class="text-sky-600 dark:text-sky-400">boyesir</b> · {{ project.boyesirModel }}<template v-if="project.boyesirResolution"> · {{ project.boyesirResolution }}</template> · </template><template v-else>BytePlus · {{ settingsModel?.name || project.model }} · {{ project.resolution }} · </template>{{ project.ratio }} · video {{ project.maxParallel }} luồng · ảnh {{ project.imageParallel }} luồng · thử lại {{ project.maxAttempts }} lần</span>
+                <span class="hint ml-3"><template v-if="project.engine === 'VEO'"></template><template v-else-if="project.provider === 'BOTSD'"><b class="text-emerald-600 dark:text-emerald-400">BOTSD</b> · {{ botsdModelName(project.botsdModel) }} · {{ project.botsdResolution }} · </template><template v-else-if="project.provider === 'API888'"><b class="text-amber-600 dark:text-amber-400">888API</b> · {{ project.api888Model }} · </template><template v-else-if="project.provider === 'MUSE'"><b class="text-fuchsia-600 dark:text-fuchsia-400">Muse</b> · muse.ai (Chrome) · </template><template v-else-if="project.provider === 'VIPPROMPT'"><b class="text-orange-600 dark:text-orange-400">Vipprompt</b> · {{ project.vippromptModel }} · {{ project.vippromptResolution || '720P' }} · </template><template v-else-if="project.provider === 'ONEROUTE'"><b class="text-violet-600 dark:text-violet-400">1Route</b> · {{ project.onerouteModel }} · </template><template v-else-if="project.provider === 'BOYESIR'"><b class="text-sky-600 dark:text-sky-400">boyesir</b> · {{ project.boyesirModel }}<template v-if="project.boyesirResolution"> · {{ project.boyesirResolution }}</template> · </template><template v-else>BytePlus · {{ settingsModel?.name || project.model }} · {{ project.resolution }} · </template>{{ project.ratio }} · video {{ project.maxParallel }} luồng · ảnh {{ project.imageParallel }} luồng · thử lại {{ project.maxAttempts }} lần</span>
               </template>
               <RunConfigPanel />
             </el-collapse-item>

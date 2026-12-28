@@ -132,6 +132,23 @@ public class ScriptProject {
         return onerouteModel == null || onerouteModel.isBlank() ? ark.service.oneroute.OneRouteService.DEFAULT_VIDEO_MODEL : onerouteModel;
     }
 
+    /** Vipprompt / 狼帧 (vipprompt.cn) – video Seedance / HappyWan / Kling… qua vipprompt.cn/v1/videos. */
+    public boolean isVipprompt() {
+        return "VIPPROMPT".equals(provider);
+    }
+
+    /** Mã model video Vipprompt (vd Lz-sd-2.5-官KEY – có chữ Hán, giữ nguyên từng ký tự). null = model mặc định. */
+    @Column(length = 120)
+    private String vippromptModel;
+
+    public String getVippromptModel() {
+        return vippromptModel == null || vippromptModel.isBlank() ? ark.service.vipprompt.VippromptService.DEFAULT_VIDEO_MODEL : vippromptModel;
+    }
+
+    /** Độ phân giải gửi Vipprompt (480P / 720P / 1080P / 2K / 2160P – theo model). null = 720P hoặc mức thấp nhất model nhận. */
+    @Column(length = 10)
+    private String vippromptResolution;
+
     /** Muse (muse.ai) bằng tài khoản Muse của người dùng – app điều khiển Chrome riêng. */
     public boolean isMuse() {
         return "MUSE".equals(provider);
@@ -151,7 +168,7 @@ public class ScriptProject {
 
     /** Nguồn gửi ảnh thẳng từ máy (không cần Virtual Portrait / không bị chặn mặt người kiểu BytePlus). */
     public boolean sendsRawImages() {
-        return isBotsd() || isApi888() || isBoyesir() || isOneRoute() || isMuse() || isVeo(); // Veo: engine tự tải file ảnh lên Google Flow
+        return isBotsd() || isApi888() || isBoyesir() || isOneRoute() || isVipprompt() || isMuse() || isVeo(); // Veo: engine tự tải file ảnh lên Google Flow
     }
 
     /**

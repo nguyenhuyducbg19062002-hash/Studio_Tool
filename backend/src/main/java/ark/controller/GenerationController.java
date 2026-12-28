@@ -46,6 +46,13 @@ public class GenerationController {
         }
         scriptImage.addAll(ark.service.Api888Service.imageModels());
         scriptImage.addAll(ark.service.oneroute.OneRouteService.IMAGE_MODELS); // model ảnh 1Route (key ảnh 1Route)
+        // model ảnh Vipprompt đọc từ danh mục công khai vipprompt.cn (chờ tối đa 5 giây, mạng chậm thì dùng bản đang có)
+        try {
+            java.util.concurrent.CompletableFuture.runAsync(() -> ark.service.vipprompt.VippromptCatalog.load(false)).get(5, java.util.concurrent.TimeUnit.SECONDS);
+        } catch (Exception ignored) {
+            // dùng bản đang có
+        }
+        scriptImage.addAll(ark.service.vipprompt.VippromptCatalog.appImageModels());
         m.put("scriptImage", scriptImage);
         m.put("text", Models.TEXT);
         m.put("videoModes", modes);

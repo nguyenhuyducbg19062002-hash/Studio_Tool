@@ -6,6 +6,7 @@ import BotsdVideoConfig from './providers/BotsdVideoConfig.vue'
 import BoyesirVideoConfig from './providers/BoyesirVideoConfig.vue'
 import MuseVideoConfig from './providers/MuseVideoConfig.vue'
 import OneRouteVideoConfig from './providers/OneRouteVideoConfig.vue'
+import VippromptVideoConfig from './providers/VippromptVideoConfig.vue'
 import FitSummary from './FitSummary.vue'
 
 /** Thẻ Seedance: chọn loại tài khoản, mỗi loại một khung cấu hình riêng (chỉ hiện loại đang chọn) + clip có vừa model không. */
@@ -18,9 +19,10 @@ const PROVIDERS = [
   { value: 'BOTSD', label: 'BOTSD' },
   { value: 'BOYESIR', label: 'boyesir' },
   { value: 'ONEROUTE', label: '1Route' },
+  { value: 'VIPPROMPT', label: 'Vipprompt' },
   { value: 'MUSE', label: 'Muse' }
 ]
-const ACCOUNT_PAGE = { API888: '/seedance-accounts', ONEROUTE: '/seedance-accounts', MUSE: '/muse', BOTSD: '/settings', BOYESIR: '/settings', BYTEPLUS: '/settings' }
+const ACCOUNT_PAGE = { API888: '/seedance-accounts', ONEROUTE: '/seedance-accounts', VIPPROMPT: '/seedance-accounts', MUSE: '/muse', BOTSD: '/settings', BOYESIR: '/settings', BYTEPLUS: '/settings' }
 </script>
 
 <template>
@@ -43,6 +45,7 @@ const ACCOUNT_PAGE = { API888: '/seedance-accounts', ONEROUTE: '/seedance-accoun
       <BotsdVideoConfig v-else-if="s.provider === 'BOTSD'" />
       <BoyesirVideoConfig v-else-if="s.provider === 'BOYESIR'" />
       <OneRouteVideoConfig v-else-if="s.provider === 'ONEROUTE'" />
+      <VippromptVideoConfig v-else-if="s.provider === 'VIPPROMPT'" />
       <MuseVideoConfig v-else-if="s.provider === 'MUSE'" />
     </div>
 

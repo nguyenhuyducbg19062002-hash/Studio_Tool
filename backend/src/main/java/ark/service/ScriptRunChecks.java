@@ -94,6 +94,15 @@ final class ScriptRunChecks {
                 throw new IllegalArgumentException(om.name() + " (1Route) không hỗ trợ tỉ lệ " + p.getRatio() + " – chọn " + String.join(", ", om.ratios()));
             }
             sr.api888.requireImageHost(); // 1Route nhận link ảnh HTTPS → dùng chung chỗ để ảnh với 888API
+        } else if (p.isVipprompt()) {
+            if (!sr.vipprompt.configured()) throw new IllegalStateException("Chưa nhập API key Vipprompt – vào Tài khoản Seedance › Vipprompt trước khi chạy");
+            ark.service.vipprompt.VippromptCatalog.VideoModel vm = ark.service.vipprompt.VippromptCatalog.video(p.getVippromptModel());
+            if (vm == null) {
+                throw new IllegalArgumentException("Không thấy model Vipprompt " + p.getVippromptModel() + " trong danh mục vipprompt.cn – chọn model khác");
+            }
+            if (!vm.ratios().isEmpty() && !vm.ratios().contains(p.getRatio())) {
+                throw new IllegalArgumentException(vm.id() + " (Vipprompt) không hỗ trợ tỉ lệ " + p.getRatio() + " – chọn " + String.join(", ", vm.ratios()));
+            }
         } else if (p.isApi888()) {
             String why = sr.api888.notReady();
             if (why != null) throw new IllegalStateException(why);

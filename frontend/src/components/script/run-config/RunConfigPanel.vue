@@ -27,6 +27,7 @@ const providerMissing = computed(() => {
   if (s.provider === 'BOTSD' && !a.botsdLoggedIn) return 'Chưa đăng nhập BOTSD'
   if (s.provider === 'BOYESIR' && !a.boyesirKeySet) return 'Chưa nhập key boyesir'
   if (s.provider === 'ONEROUTE' && !a.onerouteVideoKeySet) return 'Chưa nhập key video 1Route'
+  if (s.provider === 'VIPPROMPT' && !a.vippromptKeySet) return 'Chưa nhập key Vipprompt'
   if (s.provider === 'BYTEPLUS' && !a.apiKeySet) return 'Chưa nhập API key BytePlus'
   return ''
 })
