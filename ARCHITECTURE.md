@@ -117,6 +117,7 @@ Thứ tự đợt: nhân vật, đạo cụ → ảnh 3D không gian `LOC-X.spac
 | `backend/src/main/java/ark/service/ClipRunnerApi888.java` | Clip chạy 888API (gửi, đổi link ảnh, theo dõi, lỗi riêng); tải video xong lỗi → giữ taskId, không gửi task mới |
 | `backend/src/main/java/ark/service/Api888DownloadRescue.java` | Mở app: clip 888API lỗi TẢI VỀ (task đã xong, vd "URI with undefined scheme" 25/12/2026) → lấy taskId từ log, tải lại video, không tốn tiền |
 | `backend/src/main/java/ark/service/ClipErrorPolicy.java` | Phân loại lỗi clip: thử lại / chờ / tạm dừng dự án / kiểm duyệt |
+| `backend/src/main/java/ark/service/Api888Outage.java` | 888API trục trặc: dự án nghỉ tăng dần rồi gửi lại, không trừ lần thử; quá lâu thì tạm dừng |
 | `backend/src/main/java/ark/service/ScriptImageRunner.java` | Hàng đợi tạo ảnh tham chiếu Seedream |
 | `backend/src/main/java/ark/service/ImageErrorPolicy.java` | Phân loại lỗi tạo ảnh (mạng, kiểm duyệt, thử lại) |
 | `backend/src/main/java/ark/service/PamBoardMaker.java` | Bảng bối cảnh PAM ghép bằng máy |

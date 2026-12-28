@@ -1355,7 +1355,7 @@ provide('scriptView', {
             <el-link type="primary" @click="tab = 'refs'">mở tab Ảnh tham chiếu</el-link> để duyệt / tạo lại. Clip dùng các mã này chờ đến khi ảnh được duyệt.
           </p>
           <p v-if="project.cooldownUntil && project.status === 'RUNNING'" class="mt-1 text-xs text-amber-600">
-            BytePlus đang giới hạn tốc độ – tạm nghỉ đến {{ formatTime(project.cooldownUntil) }}
+            {{ project.provider === 'API888' ? '888API đang bận / trục trặc' : 'Máy chủ đang giới hạn tốc độ' }} – tạm nghỉ đến {{ formatTime(project.cooldownUntil) }}, app tự chạy tiếp
           </p>
           <!-- cấu hình -->
           <el-collapse :class="project.pausedReason || project.imagesPending || project.imagesReview ? 'mt-3' : ''">
