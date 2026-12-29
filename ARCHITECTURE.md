@@ -127,6 +127,7 @@ Thứ tự đợt: nhân vật, đạo cụ → ảnh 3D không gian `LOC-X.spac
 | `backend/src/main/java/ark/service/ModelCatalogService.java` | Tải `models/catalog.json` tự cập nhật |
 | `backend/src/main/java/ark/service/FileLibraryService.java` | Thư viện file đầu ra; xoá lẻ / hàng loạt theo dự án (`POST /api/v1/files/delete`, file trong thư mục dự án chỉ bỏ khỏi thư viện) |
 | `backend/src/main/java/ark/service/UpdateService.java` | Tự cập nhật qua GitHub Releases |
+| `backend/src/main/java/ark/service/ReleasePageReader.java` | Đọc bản mới nhất từ trang web GitHub Releases khi API hết lượt (403 / 429) |
 | `backend/src/main/java/ark/service/Api888Service.java` | 888API: model, tạo ảnh (lấy luồng qua `Api888Pool`), tải ảnh lên link công khai |
 | `backend/src/main/java/ark/service/Api888ImageHosts.java` | Link ảnh công khai cho 888API (Litterbox, tmpfile.link, pomf, TOS), thứ tự thử |
 | `backend/src/main/java/ark/service/Api888ImageTasks.java` | Task ảnh bất đồng bộ 888API: gửi, tìm theo khoá, theo dõi tiếp |

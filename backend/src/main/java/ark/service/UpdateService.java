@@ -13,6 +13,8 @@ import java.nio.file.StandardCopyOption;
 import java.security.MessageDigest;
 import java.time.Duration;
 import java.time.Instant;
+import java.time.ZoneId;
+import java.time.format.DateTimeFormatter;
 import java.util.HexFormat;
 import java.util.List;
 import java.util.regex.Pattern;
@@ -75,16 +77,19 @@ public class UpdateService {
     /** Địa chỉ đọc bản phát hành mới nhất + tiền tố URL file được phép tải (đổi được để thử nghiệm với máy chủ giả). */
     private final String apiUrl;
     private final String downloadPrefix;
+    private final ReleasePageReader releasePage;
 
     public UpdateService(ObjectMapper json, ObjectProvider<DesktopShell> shell,
             @Value("${app.update.repo:nguyenhuyducbg19062002-hash/Studio_Tool}") String repo,
             @Value("${app.update.api-url:}") String apiUrl,
-            @Value("${app.update.download-prefix:}") String downloadPrefix) {
+            @Value("${app.update.download-prefix:}") String downloadPrefix,
+            @Value("${app.update.page-url:}") String pageUrl) {
         this.json = json;
         this.shell = shell;
         this.repo = repo;
         this.apiUrl = apiUrl.isBlank() ? "https://api.github.com/repos/" + repo + "/releases/latest" : apiUrl;
         this.downloadPrefix = downloadPrefix.isBlank() ? defaultPrefix(repo) : downloadPrefix;
+        this.releasePage = new ReleasePageReader(http, pageUrl.isBlank() ? "https://github.com/" + repo : pageUrl, this.downloadPrefix);
     }
 
     static String defaultPrefix(String repo) {
@@ -116,8 +121,13 @@ public class UpdateService {
             latest = null;
             return status();
         }
-        if (r.statusCode() != 200) throw new IOException("GitHub trả về HTTP " + r.statusCode());
-        latest = parseRelease(json.readTree(r.body()), downloadPrefix);
+        if (r.statusCode() == 403 || r.statusCode() == 429) {
+            latest = latestFromPage(r);
+        } else if (r.statusCode() != 200) {
+            throw new IOException("GitHub trả về HTTP " + r.statusCode());
+        } else {
+            latest = parseRelease(json.readTree(r.body()), downloadPrefix);
+        }
         // đã tải xong bản cũ hơn (vd 2.1.6) mà GitHub giờ có bản mới hơn (2.1.7) → hiện lại nút Tải về, không cài nhầm bản cũ
         if (latest != null && !readyFor(latest) && (state == State.READY || (state == State.ERROR && readyVersion != null))) {
             // kể cả lần cài trước lỗi (ERROR) với file Setup cũ: hiện "Có bản mới" của bản mới nhất thay vì lỗi cũ
@@ -128,6 +138,28 @@ public class UpdateService {
             log.info("Update available: {} -> {}", AppVersion.version(), latest.version());
         }
         return status();
+    }
+
+    /** API hết lượt hỏi → đọc trang web Releases; trang cũng lỗi thì báo dễ hiểu kèm giờ thử lại. */
+    private Release latestFromPage(HttpResponse<String> limited) throws IOException, InterruptedException {
+        try {
+            Release r = releasePage.latest();
+            Release old = latest;
+            // cùng bản đã đọc được từ API trước đó → giữ lại vì có ghi chú phát hành
+            return old != null && old.version().equals(r.version()) ? old : r;
+        } catch (IOException e) {
+            log.info("Release page fallback failed: {}", e.getMessage());
+            throw new IOException(limitMessage(limited.headers().firstValue("X-RateLimit-Reset").orElse(null), ZoneId.systemDefault()));
+        }
+    }
+
+    static String limitMessage(String resetEpoch, ZoneId zone) {
+        String when = "ít phút nữa";
+        if (resetEpoch != null && resetEpoch.matches("\\d{1,11}")) {
+            when = "sau " + DateTimeFormatter.ofPattern("HH:mm").withZone(zone).format(Instant.ofEpochSecond(Long.parseLong(resetEpoch)));
+        }
+        return "GitHub đang tạm giới hạn lượt hỏi từ mạng này (hay gặp khi bật VPN / WARP hoặc dùng chung mạng) – thử lại " + when
+                + ". App vẫn dùng bình thường.";
     }
 
     /** Bản phát hành có file Setup hợp lệ (null nếu không có). */
