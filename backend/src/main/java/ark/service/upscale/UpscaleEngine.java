@@ -146,6 +146,7 @@ final class UpscaleEngine {
         ProcessBuilder pb = new ProcessBuilder(cmd).redirectErrorStream(true);
         if (dir != null) pb.directory(dir.toFile());
         pb.environment().put("PYTHONIOENCODING", "utf-8");
+        pb.environment().put("PYTHONUNBUFFERED", "1"); // SeedVR2: không có thì log dồn tới cuối, giao diện không thấy tiến độ
         if (!s.ffmpeg().isBlank()) { // SeedVR2 gọi "ffmpeg" trong PATH
             String bin = Path.of(s.ffmpeg()).getParent().toString();
             pb.environment().merge("PATH", bin, (a, b) -> b + java.io.File.pathSeparator + a);
