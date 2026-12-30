@@ -79,6 +79,12 @@ public class Upscale4kService {
                 log.warn("Không ghi được mốc nâng 4K: {}", e.toString());
             }
         }
+        try {
+            int k = UpscaleEngine.killOrphans(settings());
+            if (k > 0) log.info("Đã tắt {} tiến trình nâng 4K còn sót từ lần chạy trước", k);
+        } catch (Exception e) {
+            log.warn("Không tắt được tiến trình 4K cũ: {}", e.toString());
+        }
         // app tắt giữa chừng → clip đang nâng quay lại hàng đợi
         for (ClipUpscale u : rows.findByStatusOrderByQueuedAtAsc(ClipUpscale.Status.RUNNING)) {
             u.setStatus(ClipUpscale.Status.QUEUED);

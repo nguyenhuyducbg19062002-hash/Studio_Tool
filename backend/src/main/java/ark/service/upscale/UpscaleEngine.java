@@ -54,8 +54,11 @@ final class UpscaleEngine {
         if (in.shortSide() >= side) return false;
         int[] target = target(in, side);
         Files.createDirectories(out.getParent());
-        Path tmp = out.resolveSibling(stem(out) + ".part.mp4");
-        Path tmp2 = out.resolveSibling(stem(out) + ".part2.mp4");
+        // tên tạm riêng cho mỗi lần chạy: Video2X mồ côi của lần app trước (bị tắt khi cập nhật) có thể vẫn giữ file .part cũ
+        String run = Long.toString(System.currentTimeMillis(), 36);
+        cleanOldParts(out);
+        Path tmp = out.resolveSibling(stem(out) + ".part-" + run + ".mp4");
+        Path tmp2 = out.resolveSibling(stem(out) + ".part2-" + run + ".mp4");
         try {
             Engine e = s.engineEnum();
             if (e == Engine.SEEDVR2) seedvr2(src, tmp, side);
@@ -81,6 +84,41 @@ final class UpscaleEngine {
             Files.deleteIfExists(tmp);
             Files.deleteIfExists(tmp2);
         }
+    }
+
+    /** Xoá file tạm .part* còn sót của clip này (file đang bị giữ thì để đó, lần sau xoá). */
+    private static void cleanOldParts(Path out) {
+        String prefix = stem(out) + ".part";
+        try (java.util.stream.Stream<Path> s = Files.list(out.getParent())) {
+            s.filter(p -> p.getFileName().toString().startsWith(prefix)).forEach(p -> {
+                try {
+                    Files.deleteIfExists(p);
+                } catch (IOException ignored) {
+                    // đang bị tiến trình cũ giữ
+                }
+            });
+        } catch (IOException ignored) {
+            // thư mục chưa có
+        }
+    }
+
+    /**
+     * Tắt Video2X / SeedVR2 mồ côi: app bị tắt (cập nhật, đóng cửa sổ) khi đang nâng thì tiến trình con vẫn chạy tiếp, chiếm
+     * card đồ hoạ và giữ file tạm. Chỉ tắt tiến trình khởi động TRƯỚC app này và chạy đúng file của công cụ 4K đã cài.
+     */
+    static int killOrphans(UpscaleSettings s) {
+        java.time.Instant appStart = ProcessHandle.current().info().startInstant().orElse(java.time.Instant.now());
+        java.util.Set<String> exes = new java.util.HashSet<>();
+        exes.add(Path.of(s.video2xExe()).toAbsolutePath().normalize().toString().toLowerCase());
+        exes.add(s.seedvr2Python().toAbsolutePath().normalize().toString().toLowerCase());
+        int[] n = {0};
+        ProcessHandle.allProcesses().forEach(p -> {
+            ProcessHandle.Info i = p.info();
+            String cmd = i.command().map(c -> Path.of(c).toAbsolutePath().normalize().toString().toLowerCase()).orElse(null);
+            if (cmd == null || !exes.contains(cmd)) return;
+            if (i.startInstant().map(t -> t.isBefore(appStart)).orElse(false) && p.destroyForcibly()) n[0]++;
+        });
+        return n[0];
     }
 
     /** Kích thước đích giữ tỉ lệ: cạnh ngắn = side, cạnh dài làm tròn số chẵn. */
