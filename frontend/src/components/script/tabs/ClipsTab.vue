@@ -7,6 +7,9 @@ import ClipEngineTag from '../../veo/ClipEngineTag.vue'
 import ClipRefEditor from '../../script/ClipRefEditor.vue'
 import Upscale4kBar from '../../upscale/Upscale4kBar.vue'
 import ClipUpscaleCell from '../../upscale/ClipUpscaleCell.vue'
+import { useUpscale4k } from '../../../composables/useUpscale4k'
+
+const { clipVideoUrl } = useUpscale4k()
 
 const {
   CLIP_STATUS, PROVIDER_LABEL, VEO_SPECS, analyzeBlock, busy, cancelClip, clearSelection, clipTable,
@@ -160,7 +163,7 @@ const {
                 </details>
               </div>
               <div class="space-y-3">
-                <video v-if="row.file" :src="row.file.url" controls preload="metadata" class="w-full rounded-xl bg-black" />
+                <video v-if="row.file" :src="clipVideoUrl(row)" controls preload="metadata" class="w-full rounded-xl bg-black" />
                 <div v-if="row.dialogue">
                   <label class="field-label">Lời thoại</label>
                   <pre class="whitespace-pre-wrap rounded-lg bg-slate-50 p-3 font-sans text-xs text-slate-600 dark:bg-zinc-900/50 dark:text-zinc-300">{{ row.dialogue }}</pre>
@@ -258,7 +261,7 @@ const {
           <template #default="{ row }">
             <!-- các nút luôn chung một dòng -->
             <div class="flex flex-nowrap items-center justify-start gap-1 whitespace-nowrap [&_.el-button]:!ml-0 [&_.el-button]:!px-1" @click.stop>
-              <el-button v-if="row.file" size="small" text type="primary" tag="a" :href="row.file.url" target="_blank"><el-icon><VideoCamera /></el-icon></el-button>
+              <el-button v-if="row.file" size="small" text type="primary" tag="a" :href="clipVideoUrl(row)" target="_blank" :title="row.upscale?.hasFile && !row.upscale.stale ? 'Xem bản 4K' : 'Xem video'"><el-icon><VideoCamera /></el-icon></el-button>
               <el-button v-if="row.status === 'GENERATING' || row.status === 'PENDING'" size="small" text :loading="busy === 'clip' + row.id"
                 :title="row.status === 'GENERATING' && taskSource(row.taskId) !== 'BytePlus' ? 'Nguồn này không có lệnh huỷ – chỉ ngừng theo dõi' : ''" @click="cancelClip(row)">
                 {{ row.status === 'GENERATING' && taskSource(row.taskId) && taskSource(row.taskId) !== 'BytePlus' ? 'Ngừng theo dõi' : 'Dừng' }}

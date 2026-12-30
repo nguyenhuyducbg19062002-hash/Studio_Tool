@@ -48,6 +48,13 @@ async function cancel(clipId) {
 
 const videoUrl = (clipId) => `/api/v1${BASE}/clips/${clipId}/video`
 
+/** Video để xem của một dòng clip: có bản 4K (của video hiện tại) thì dùng 4K, chưa có thì bản gốc. */
+const clipVideoUrl = (row) => (row?.upscale?.hasFile && !row.upscale.stale ? videoUrl(row.id) : row?.file?.url)
+
+async function install() {
+  status.value = await api.post(`${BASE}/install`)
+}
+
 export const ENGINES = [
   { value: 'FAST', label: 'Nhanh – Video2X', hint: '~3 phút / clip 30 s (RTX 3060), nét sạch, da hơi mịn' },
   { value: 'QUALITY', label: 'Đẹp – Video2X plus', hint: 'Nét nhất (da, chi tiết) nhưng chậm ~25 lần: hơn 1 giờ / clip 30 s' },
@@ -55,5 +62,5 @@ export const ENGINES = [
 ]
 
 export function useUpscale4k() {
-  return { status, busy, load, save, queueClips, queueProject, cancel, videoUrl }
+  return { status, busy, load, save, queueClips, queueProject, cancel, videoUrl, clipVideoUrl, install }
 }

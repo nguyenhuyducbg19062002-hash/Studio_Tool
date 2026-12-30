@@ -9,7 +9,7 @@ import { useUpscale4k, ENGINES } from '../../composables/useUpscale4k'
  */
 const props = defineProps({ projectId: Number })
 const emit = defineEmits(['changed'])
-const { status, busy, load, save, queueProject } = useUpscale4k()
+const { status, busy, load, save, queueProject, install } = useUpscale4k()
 const showPaths = ref(false)
 const paths = ref({ video2x: '', seedvr2: '', ffmpeg: '' })
 let timer = null
@@ -76,7 +76,15 @@ async function allProject() {
       </span>
       <el-button text size="small" class="!ml-auto" @click="showPaths = !showPaths">Đường dẫn tool</el-button>
     </div>
-    <p v-if="status.notReady && (status.enabled || status.queued)" class="mt-2 text-xs font-medium text-rose-600">⚠ {{ status.notReady }} – bấm “Đường dẫn tool” để chỉ chỗ cài.</p>
+    <p v-if="status.installing" class="mt-2 text-xs font-medium text-indigo-600">⬇ {{ status.installing }} (chỉ tải một lần, xong là tự nâng 4K)</p>
+    <p v-else-if="status.installError" class="mt-2 text-xs font-medium text-rose-600">
+      ⚠ {{ status.installError }}
+      <el-button size="small" type="primary" link @click="install">Thử tải lại</el-button>
+    </p>
+    <p v-else-if="status.notReady && (status.enabled || status.queued)" class="mt-2 text-xs font-medium text-rose-600">
+      ⚠ {{ status.notReady }}
+      <el-button size="small" type="primary" link @click="install">Cài công cụ 4K tự động</el-button>
+    </p>
     <p class="hint mt-1">
       Clip nâng lần lượt từng cái một (một card đồ hoạ). File 4K lưu ở thư mục <b>Videos/4K</b> cạnh video gốc, cùng tên. Video gốc giữ nguyên.
       Tự nâng chỉ áp dụng cho clip xong <b>sau</b> lúc bật. Clip cũ thì bấm nút 4K ở từng dòng, hoặc “Nâng 4K mọi clip đã xong”.

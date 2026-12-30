@@ -145,7 +145,7 @@ Thứ tự đợt: nhân vật, đạo cụ → ảnh 3D không gian `LOC-X.spac
 | `backend/src/main/java/ark/integration/likemmo/LikemmoClient.java` | API likemmo đọc mã Hotmail/Outlook (gom lô, giữ dưới 60 lần/phút, graph → oauth) |
 | `backend/src/main/java/ark/service/oneroute/` | `OneRouteService`: model video Seedance 1Route, gửi / chờ / tải video, tạo ảnh tham chiếu (model `1r:…`), key video + key ảnh |
 | `backend/src/main/java/ark/service/vipprompt/` | `VippromptCatalog` (danh mục model video / ảnh đọc từ `/api/relay/groups`, nhớ 10 phút), `VippromptService` (key, tải ảnh tham chiếu, body video, chờ / tải video, ảnh model `vp:…`) |
-| `backend/src/main/java/ark/service/upscale/` | Nâng 4K: `Upscale4kService` (hàng đợi 1 clip/lần, tự nhặt clip SUCCEEDED sau lúc bật, file ra `Videos/4K/`), `UpscaleEngine` (Video2X / SeedVR2 + ffmpeg), `UpscaleSettings` (khoá `upscale_*`) |
+| `backend/src/main/java/ark/service/upscale/` | Nâng 4K: `Upscale4kService` (hàng đợi 1 clip/lần, tự nhặt clip SUCCEEDED sau lúc bật, file ra `Videos/4K/`), `UpscaleEngine` (Video2X / SeedVR2 + ffmpeg), `UpscaleSettings` (khoá `upscale_*`, mặc định bật), `UpscaleInstaller` (tự tải Video2X + ffmpeg về `.studio-tool/tools`) |
 | `backend/src/main/java/ark/service/veo/VeoClipRunner.java` | Chạy một clip Veo, đổi tài khoản khi lỗi |
 | `backend/src/main/java/ark/service/veo/VeoAccountPool.java` | Chia clip cho tài khoản, giới hạn luồng Flow |
 | `backend/src/main/java/ark/service/veo/VeoPromptBuilder.java` | Prompt / ảnh / thời lượng gửi Veo |

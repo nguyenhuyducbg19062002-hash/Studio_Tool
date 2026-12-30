@@ -24,7 +24,11 @@ public record UpscaleSettings(boolean enabled, String engine, Instant since, Str
     static final String DEFAULT_VIDEO2X = "D:/Dev/upscale/video2x/video2x.exe";
     static final String DEFAULT_SEEDVR2 = "D:/Dev/upscale/seedvr2";
 
-    public static UpscaleSettings read(Config c) {
+    public static UpscaleSettings read(Config real) {
+        Getter c = (k, d) -> {
+            String v = real.getString(k, d);
+            return v == null ? d : v; // Config giả (test) trả null
+        };
         String since = c.getString("upscale_since", "");
         Instant s;
         try {
@@ -32,11 +36,34 @@ public record UpscaleSettings(boolean enabled, String engine, Instant since, Str
         } catch (Exception e) {
             s = Instant.now();
         }
-        return new UpscaleSettings(Boolean.parseBoolean(c.getString("upscale_enabled", "false")),
+        // 30/12/2026: mặc định BẬT (mọi máy dùng 4K) – thiếu tool thì Upscale4kService tự tải về .studio-tool/tools
+        return new UpscaleSettings(Boolean.parseBoolean(c.getString("upscale_enabled", "true")),
                 engineOf(c.getString("upscale_engine", "FAST")).name(), s,
-                c.getString("upscale_video2x", DEFAULT_VIDEO2X), c.getString("upscale_seedvr2", DEFAULT_SEEDVR2),
-                c.getString("upscale_ffmpeg", ""), c.getString("upscale_ffprobe", ""),
-                Math.max(720, Math.min(4320, c.getInt("upscale_short_side", 2160))));
+                orDefault(c.getString("upscale_video2x", ""), UpscaleInstaller.video2xExe().toString(), DEFAULT_VIDEO2X),
+                c.getString("upscale_seedvr2", DEFAULT_SEEDVR2),
+                orDefault(c.getString("upscale_ffmpeg", ""), UpscaleInstaller.ffmpegExe().toString(), null),
+                c.getString("upscale_ffprobe", ""),
+                Math.max(720, Math.min(4320, intOf(c.getString("upscale_short_side", "2160")))));
+    }
+
+    private interface Getter {
+        String getString(String key, String def);
+    }
+
+    private static int intOf(String v) {
+        try {
+            return Integer.parseInt(v.trim());
+        } catch (NumberFormatException e) {
+            return 2160;
+        }
+    }
+
+    /** Đã điền thì giữ; trống thì lấy bản app tự cài nếu có, rồi tới chỗ cài tay cũ; không có gì thì bản app sẽ cài. */
+    private static String orDefault(String set, String appInstalled, String legacy) {
+        if (!set.isBlank()) return set;
+        if (Files.isRegularFile(Path.of(appInstalled))) return appInstalled;
+        if (legacy != null && Files.isRegularFile(Path.of(legacy))) return legacy;
+        return legacy == null ? "" : appInstalled; // ffmpeg: trống = dùng PATH
     }
 
     static Engine engineOf(String v) {

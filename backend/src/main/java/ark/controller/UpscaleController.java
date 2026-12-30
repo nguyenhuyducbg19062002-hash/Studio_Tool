@@ -40,6 +40,13 @@ public class UpscaleController {
         return upscale.status();
     }
 
+    /** Tự tải Video2X + ffmpeg về .studio-tool/tools (chạy nền, xem tiến độ ở trường installing). */
+    @PostMapping("/install")
+    public Map<String, Object> install() {
+        upscale.install();
+        return upscale.status();
+    }
+
     /** Xếp hàng các clip {clipIds:[…]}; again=true nâng lại cả clip đã có 4K. */
     @PostMapping("/clips")
     public Map<String, Object> queue(@RequestBody Map<String, List<Long>> body, @RequestParam(defaultValue = "false") boolean again) {

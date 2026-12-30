@@ -587,7 +587,8 @@ public class ScriptService {
         if (w.equals("all") || w.equals("videos")) {
             for (ScriptClip c : clips.findByProjectIdOrderBySeq(id)) {
                 if (c.getStatus() != ScriptClip.Status.SUCCEEDED || c.getFileId() == null) continue;
-                files.findById(c.getFileId()).ifPresent(f -> out.add(new ZipExport.Item("video/" + f.getName(), fileLibrary.pathOf(f))));
+                java.nio.file.Path k4 = upscale.current4k(c); // có bản 4K thì tải bản 4K (cùng tên file)
+                files.findById(c.getFileId()).ifPresent(f -> out.add(new ZipExport.Item("video/" + f.getName(), k4 != null ? k4 : fileLibrary.pathOf(f))));
             }
         }
         if (w.equals("all") || w.equals("images")) {

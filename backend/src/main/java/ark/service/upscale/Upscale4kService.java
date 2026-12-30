@@ -55,8 +55,30 @@ public class Upscale4kService {
     /** Báo "chưa cài tool" một lần thôi, không lặp mỗi 4 giây. */
     private volatile String lastNotReady;
 
+    /** Đang tự tải công cụ 4K (null = không) và lỗi lần cài gần nhất. */
+    private volatile String installing;
+    private volatile String installError;
+    private volatile long installFailedAt;
+    /** ffmpeg trong PATH: kiểm một lần (chạy tiến trình mỗi 4 giây thì phí). */
+    private volatile Boolean ffmpegOnPath;
+    private volatile boolean fakeConfig;
+
     @PostConstruct
     void recover() {
+        // 4K bật mặc định: ghi mốc ngay lần đầu, không thì mỗi lần đọc mốc = "bây giờ" và không clip nào đủ điều kiện
+        String since = config.getString("upscale_since", "");
+        if (since == null) { // Config giả trong test: không chạy hàng đợi / không tự tải tool
+            fakeConfig = true;
+            return;
+        }
+        if (since.isEmpty()) {
+            config.setString("upscale_since", Instant.now().toString());
+            try {
+                config.save();
+            } catch (java.io.IOException e) {
+                log.warn("Không ghi được mốc nâng 4K: {}", e.toString());
+            }
+        }
         // app tắt giữa chừng → clip đang nâng quay lại hàng đợi
         for (ClipUpscale u : rows.findByStatusOrderByQueuedAtAsc(ClipUpscale.Status.RUNNING)) {
             u.setStatus(ClipUpscale.Status.QUEUED);
@@ -106,7 +128,9 @@ public class Upscale4kService {
         m.put("shortSide", s.shortSide());
         m.put("video2xInstalled", s.video2xInstalled());
         m.put("seedvr2Installed", s.seedvr2Installed());
-        m.put("notReady", s.notReady());
+        m.put("notReady", installing != null ? null : s.notReady());
+        m.put("installing", installing);
+        m.put("installError", installError);
         Long r = runningClip;
         m.put("runningClipId", r);
         m.put("runningCode", r == null ? null : clips.findById(r).map(ScriptClip::getCode).orElse(null));
@@ -167,11 +191,61 @@ public class Upscale4kService {
         });
     }
 
+    /** Còn thiếu công cụ cho chế độ Nhanh / Đẹp (Video2X, ffmpeg)? SeedVR2 nặng ~7 GB nên không tự cài. */
+    private boolean missingTools(UpscaleSettings s) {
+        if (s.engineEnum() == UpscaleSettings.Engine.SEEDVR2) return false;
+        if (!s.video2xInstalled()) return true;
+        return s.ffmpeg().isBlank() && !ffmpegOnPath();
+    }
+
+    private boolean ffmpegOnPath() {
+        if (ffmpegOnPath == null) ffmpegOnPath = UpscaleInstaller.onPath("ffmpeg") && UpscaleInstaller.onPath("ffprobe");
+        return ffmpegOnPath;
+    }
+
+    /** Tải Video2X / ffmpeg ở nền (bấm "Cài công cụ 4K", hoặc tự chạy khi 4K đang bật mà thiếu). */
+    public synchronized void install() {
+        if (installing != null) return;
+        installing = "Chuẩn bị tải công cụ 4K…";
+        installError = null;
+        Thread t = new Thread(() -> {
+            try {
+                UpscaleInstaller in = new UpscaleInstaller(line -> installing = line);
+                UpscaleSettings s = settings();
+                if (!s.video2xInstalled()) {
+                    Path exe = in.installVideo2x();
+                    config.setString("upscale_video2x", exe.toString());
+                }
+                if (s.ffmpeg().isBlank() && !ffmpegOnPath()) {
+                    Path exe = in.installFfmpeg();
+                    config.setString("upscale_ffmpeg", exe.toString());
+                }
+                config.save();
+                log.info("Đã cài công cụ 4K vào {}", UpscaleInstaller.toolsDir());
+            } catch (Throwable e) {
+                installError = "Không tải được công cụ 4K: " + (e.getMessage() == null ? e.toString() : e.getMessage());
+                installFailedAt = System.currentTimeMillis();
+                log.warn(installError);
+            } finally {
+                installing = null;
+                lastNotReady = null;
+            }
+        }, "upscale-install");
+        t.setDaemon(true);
+        t.start();
+    }
+
     @Scheduled(fixedDelay = 4000, initialDelay = 15000)
     public void tick() {
-        if (runningClip != null) return;
+        if (runningClip != null || installing != null || fakeConfig) return;
         try {
             UpscaleSettings s = settings();
+            if (missingTools(s)) {
+                // tự cài khi 4K đang bật hoặc có clip xếp tay; lỗi mạng thì 10 phút sau thử lại
+                boolean want = s.enabled() || rows.countByStatus(ClipUpscale.Status.QUEUED) > 0;
+                if (want && System.currentTimeMillis() - installFailedAt > 600_000) install();
+                return;
+            }
             ScriptClip next = pickNext(s);
             if (next == null) return;
             String nr = s.notReady();
@@ -248,6 +322,14 @@ public class Upscale4kService {
         u.setError(msg != null && msg.length() > 1900 ? msg.substring(0, 1900) : msg);
         u.setFinishedAt(Instant.now());
         rows.save(u);
+    }
+
+    /** Bản 4K ứng với video HIỆN TẠI của clip (không phải của video cũ trước khi tạo lại) – null nếu chưa có. */
+    public Path current4k(ScriptClip c) {
+        if (c.getFileId() == null) return null;
+        return rows.findById(c.getId())
+                .filter(u -> u.getStatus() == ClipUpscale.Status.DONE && u.getOutPath() != null && c.getFileId().equals(u.getSourceFileId()))
+                .map(u -> Path.of(u.getOutPath())).filter(Files::isRegularFile).orElse(null);
     }
 
     /** File 4K của clip (để phát / tải) – null nếu chưa có. */
