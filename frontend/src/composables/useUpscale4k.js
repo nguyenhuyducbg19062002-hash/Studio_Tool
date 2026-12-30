@@ -56,7 +56,7 @@ async function install() {
 }
 
 export const ENGINES = [
-  { value: 'RTX', label: 'Siêu nhanh – NVIDIA RTX', hint: '~15 giây / clip 30 s (RTX 3060), giữ chi tiết da tự nhiên – cần card RTX 20 trở lên' },
+  { value: 'RTX', label: 'Siêu nhanh – NVIDIA RTX', hint: '~20 giây / clip 30 s (RTX 3060), làm nét rồi phóng: rõ nếp da, sợi tóc, vân vải – cần card RTX 20 trở lên' },
   { value: 'FAST', label: 'Nhanh – Video2X', hint: '~3,5 phút / clip 30 s (RTX 3060), nét sạch, da hơi mịn – chạy mọi card' },
   { value: 'QUALITY', label: 'Đẹp – Video2X plus', hint: 'Nét nhất (da, chi tiết) nhưng chậm ~25 lần: hơn 1 giờ / clip 30 s' },
   { value: 'SEEDVR2', label: 'SeedVR2 (AI diffusion)', hint: 'Dựng lại chi tiết bằng AI, chậm, ăn gần hết 12 GB VRAM' }

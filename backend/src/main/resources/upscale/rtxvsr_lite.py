@@ -1,7 +1,7 @@
 """Nâng video bằng NVIDIA RTX Video Super Resolution – chỉ cần Python + nvidia-vfx (không PyTorch / CuPy / numpy).
 
 ffmpeg giải mã ra x2bgr10le (= R10G10B10A2 đóng gói 32 bit) -> chép lên card bằng cudart (kèm sẵn trong nvidia-vfx)
--> VideoSuperRes (ImageEncoding.RGB10A2) -> chép về -> ffmpeg NVENC H.264 (HEVC trình xem trong app / Chrome không phát được). Giải mã / nâng / nén chạy song song.
+-> làm nét DEBLUR 1:1 -> VideoSuperRes phóng (ImageEncoding.RGB10A2, cả hai trên card) -> chép về -> ffmpeg NVENC H.264 (HEVC trình xem trong app / Chrome không phát được). Giải mã / nâng / nén chạy song song.
 Bộ đệm RAM là bộ nhớ "pinned" cấp một lần rồi dùng vòng: chép card <-> RAM nhanh gấp ~2 lần bộ nhớ thường.
   python rtxvsr_lite.py in.mp4 out.mp4 --width 3840 --height 2160 --quality ULTRA
 In ra "RTX VSR frame=n/total (x%); fps=f" để Studio Tool hiện tiến độ.
@@ -92,6 +92,19 @@ class CudaFrame:
         return (2, 0)
 
 
+class Shaped:
+    """Ảnh ra của một hiệu ứng nvvfx (DLPack, không có .shape) → đưa thẳng vào hiệu ứng sau, vẫn nằm trên card."""
+
+    def __init__(self, img, h, w):
+        self.img, self.shape = img, (h, w)
+
+    def __dlpack__(self, *args, **kw):
+        return self.img.__dlpack__(*args, **kw)
+
+    def __dlpack_device__(self):
+        return self.img.__dlpack_device__()
+
+
 class Pinned:
     """Vòng bộ đệm RAM pinned (cudaMallocHost) – không cấp phát mới mỗi khung."""
 
@@ -136,6 +149,7 @@ def main():
     ap.add_argument("--ffmpeg", default="ffmpeg")
     ap.add_argument("--ffprobe", default="ffprobe")
     ap.add_argument("--cq", default="19")
+    ap.add_argument("--pre", default="DEBLUR_ULTRA", help="làm nét ở độ phân giải gốc trước khi phóng (NONE = bỏ)")
     a = ap.parse_args()
 
     w, h, fr, total = probe(a.ffprobe, a.src)
@@ -152,6 +166,11 @@ def main():
     sr = nvvfx.VideoSuperRes(QualityLevel[a.quality], 1.0, 0, ImageEncoding.RGB10A2)
     sr.output_width, sr.output_height = W, H
     sr.load()
+    pre = None
+    if a.pre and a.pre.upper() != "NONE":
+        pre = nvvfx.VideoSuperRes(QualityLevel[a.pre.upper()], 1.0, 0, ImageEncoding.RGB10A2)
+        pre.output_width, pre.output_height = w, h  # DEBLUR / DENOISE chỉ chạy 1:1
+        pre.load()
 
     inq, outq = queue.Queue(), queue.Queue()
     insz, outsz = w * h * 4, W * H * 4
@@ -192,10 +211,11 @@ def main():
             break
         frame.upload(b)
         inpool.free.put(b)
-        r = sr.run(frame)
+        r0 = pre.run(frame) if pre else None
+        r = sr.run(Shaped(r0.image, h, w) if r0 else frame)
         out = outpool.free.get()
         download(r.image, outsz, out)
-        del r
+        del r, r0
         outq.put(out)
         n += 1
         if n % 24 == 0:
@@ -204,6 +224,8 @@ def main():
     outq.put(None)
     tw.join()
     sr.close()
+    if pre:
+        pre.close()
     cudart.cudaFree(frame.ptr)
     inpool.close()
     outpool.close()
