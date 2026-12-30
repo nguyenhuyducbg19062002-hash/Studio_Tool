@@ -104,9 +104,31 @@ final class UpscaleEngine {
         int f = factor(e, in.shortSide(), s.shortSide());
         String model = e == Engine.QUALITY ? "realesrgan-plus" : "realesr-animevideov3";
         say.accept("Video2X " + model + " ×" + f + "…");
-        exec(List.of(s.video2xExe(), "-i", src.toString(), "-o", tmp.toString(), "-p", "realesrgan", "--realesrgan-model", model,
-                "-s", String.valueOf(f), "-d", "0", "-c", "libx264", "--pix-fmt", "yuv420p", "-e", "crf=16", "-e", "preset=medium"),
-                Path.of(s.video2xExe()).getParent(), "Video2X");
+        try {
+            exec(List.of(s.video2xExe(), "-i", src.toString(), "-o", tmp.toString(), "-p", "realesrgan", "--realesrgan-model", model,
+                    "-s", String.valueOf(f), "-d", "0", "-c", "libx264", "--pix-fmt", "yuv420p", "-e", "crf=16", "-e", "preset=medium"),
+                    Path.of(s.video2xExe()).getParent(), "Video2X");
+        } catch (IOException err) {
+            // 30/12/2026: Video2X 6.4 hay crash lúc tắt (0xC0000005 khi giải phóng Vulkan) SAU khi đã xử lý hết khung hình và đóng
+            // file – trước đây app xoá mất file 4K đã làm xong. Có bảng tổng kết + file đủ dài như video gốc thì coi là xong.
+            if (!finishedAnyway(err, src, tmp)) throw err;
+            say.accept("Video2X đã xong (bỏ qua lỗi lúc tắt)");
+        }
+    }
+
+    private boolean finishedAnyway(IOException e, Path src, Path tmp) {
+        if (e.getMessage() == null || !e.getMessage().contains("Processing summary") || !Files.isRegularFile(tmp)) return false;
+        try {
+            double a = duration(src), b = duration(tmp);
+            return a > 0 && b >= a - 0.5;
+        } catch (Exception x) {
+            return false;
+        }
+    }
+
+    double duration(Path f) throws Exception {
+        String out = capture(List.of(s.ffprobeCmd(), "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", f.toString()));
+        return Double.parseDouble(out.trim().split("\\s+")[0]);
     }
 
     private void seedvr2(Path src, Path tmp, int side) throws Exception {
@@ -196,7 +218,7 @@ final class UpscaleEngine {
                     if (line.isEmpty()) continue;
                     synchronized (tail) {
                         tail.addLast(line.length() > 300 ? line.substring(0, 300) : line);
-                        while (tail.size() > 6) tail.removeFirst();
+                        while (tail.size() > 12) tail.removeFirst();
                     }
                     say.accept(line.length() > 160 ? line.substring(0, 160) : line);
                 } else {
