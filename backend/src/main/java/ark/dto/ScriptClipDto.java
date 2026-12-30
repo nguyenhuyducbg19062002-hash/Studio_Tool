@@ -26,4 +26,6 @@ public record ScriptClipDto(Long id, String code, int seq, String sceneTitle, St
                             /** Prompt sửa tay; excelPrompt = bản Excel khác bản sửa tay (null = giống / chưa nhập lại). */
                             boolean promptEdited, String excelPrompt,
                             /** Lần nhập lại gần nhất Excel không còn clip này – không chạy nữa. */
-                            boolean removedFromSource) {}
+                            boolean removedFromSource,
+                            /** Nâng 4K (null = chưa đưa đi nâng). */
+                            ClipUpscaleDto upscale) {}

@@ -1,0 +1,76 @@
+package ark.service.upscale;
+
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.time.Instant;
+
+import ark.config.Config;
+
+/**
+ * Cài đặt nâng 4K, lưu trong config.properties (khoá upscale_*).
+ * <ul>
+ * <li>{@code enabled}: tự nâng mọi clip kịch bản xong SAU lúc bật ({@code since}) – clip cũ không tự chạy, bấm "Nâng 4K" từng clip / cả dự án;</li>
+ * <li>{@code engine}: FAST (Video2X realesr-animevideov3, ~3 phút / clip 30 s trên RTX 3060), QUALITY (Video2X realesrgan-plus,
+ * nét nhất nhưng ~25 lần chậm hơn), SEEDVR2 (diffusion SeedVR2 3B);</li>
+ * <li>đường dẫn video2x.exe, thư mục SeedVR2 (có .venv), ffmpeg / ffprobe (trống = lấy trong PATH).</li>
+ * </ul>
+ */
+public record UpscaleSettings(boolean enabled, String engine, Instant since, String video2xExe, String seedvr2Dir,
+                              String ffmpeg, String ffprobe, int shortSide) {
+
+    public enum Engine { FAST, QUALITY, SEEDVR2 }
+
+    /** Chỗ cài mặc định trên máy làm phim (tải từ GitHub về D:/Dev/upscale). */
+    static final String DEFAULT_VIDEO2X = "D:/Dev/upscale/video2x/video2x.exe";
+    static final String DEFAULT_SEEDVR2 = "D:/Dev/upscale/seedvr2";
+
+    public static UpscaleSettings read(Config c) {
+        String since = c.getString("upscale_since", "");
+        Instant s;
+        try {
+            s = since.isEmpty() ? Instant.now() : Instant.parse(since);
+        } catch (Exception e) {
+            s = Instant.now();
+        }
+        return new UpscaleSettings(Boolean.parseBoolean(c.getString("upscale_enabled", "false")),
+                engineOf(c.getString("upscale_engine", "FAST")).name(), s,
+                c.getString("upscale_video2x", DEFAULT_VIDEO2X), c.getString("upscale_seedvr2", DEFAULT_SEEDVR2),
+                c.getString("upscale_ffmpeg", ""), c.getString("upscale_ffprobe", ""),
+                Math.max(720, Math.min(4320, c.getInt("upscale_short_side", 2160))));
+    }
+
+    static Engine engineOf(String v) {
+        try {
+            return Engine.valueOf(v == null ? "FAST" : v.trim().toUpperCase());
+        } catch (IllegalArgumentException e) {
+            return Engine.FAST;
+        }
+    }
+
+    public Engine engineEnum() { return engineOf(engine); }
+
+    String ffmpegCmd() { return ffmpeg.isBlank() ? "ffmpeg" : ffmpeg; }
+
+    String ffprobeCmd() {
+        if (!ffprobe.isBlank()) return ffprobe;
+        if (!ffmpeg.isBlank()) { // cùng thư mục với ffmpeg đã chỉ định
+            Path p = Path.of(ffmpeg).resolveSibling(ffmpeg.toLowerCase().endsWith(".exe") ? "ffprobe.exe" : "ffprobe");
+            if (Files.isRegularFile(p)) return p.toString();
+        }
+        return "ffprobe";
+    }
+
+    Path seedvr2Python() { return Path.of(seedvr2Dir, ".venv", "Scripts", "python.exe"); }
+
+    boolean video2xInstalled() { return !video2xExe.isBlank() && Files.isRegularFile(Path.of(video2xExe)); }
+
+    boolean seedvr2Installed() {
+        return !seedvr2Dir.isBlank() && Files.isRegularFile(Path.of(seedvr2Dir, "inference_cli.py")) && Files.isRegularFile(seedvr2Python());
+    }
+
+    /** Lý do chế độ đang chọn chưa chạy được (null = sẵn sàng). */
+    String notReady() {
+        if (engineEnum() == Engine.SEEDVR2) return seedvr2Installed() ? null : "Chưa có SeedVR2 ở " + seedvr2Dir + " (cần inference_cli.py và .venv)";
+        return video2xInstalled() ? null : "Chưa có video2x.exe ở " + video2xExe;
+    }
+}

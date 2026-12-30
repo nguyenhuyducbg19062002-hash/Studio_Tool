@@ -5,6 +5,8 @@ import AsyncState from '../../AsyncState.vue'
 import StatusBadge from '../../StatusBadge.vue'
 import ClipEngineTag from '../../veo/ClipEngineTag.vue'
 import ClipRefEditor from '../../script/ClipRefEditor.vue'
+import Upscale4kBar from '../../upscale/Upscale4kBar.vue'
+import ClipUpscaleCell from '../../upscale/ClipUpscaleCell.vue'
 
 const {
   CLIP_STATUS, PROVIDER_LABEL, VEO_SPECS, analyzeBlock, busy, cancelClip, clearSelection, clipTable,
@@ -48,6 +50,8 @@ const {
       <el-checkbox v-model="redoDone" title="Mặc định bỏ qua clip đã có video">Tạo lại cả clip đã xong</el-checkbox>
       <span class="hint w-full">Tick ô đầu dòng (chọn được qua nhiều trang) hoặc chọn cảnh rồi bấm chạy – chỉ những clip đó được gửi, các clip khác giữ nguyên. “Chạy tất cả clip” ở trên mới chạy cả kịch bản.</span>
     </div>
+
+    <Upscale4kBar :project-id="project?.id" @changed="clips.run()" />
 
     <div v-if="draftFit.total" class="mb-3 rounded-lg px-3 py-2 text-xs ring-1 ring-inset"
         :class="draftFit.ok === draftFit.total ? 'bg-emerald-50 text-emerald-700 ring-emerald-200 dark:bg-emerald-500/10 dark:text-emerald-300 dark:ring-emerald-500/30' : 'bg-amber-50 text-amber-800 ring-amber-200 dark:bg-amber-500/10 dark:text-amber-300 dark:ring-amber-500/30'">
@@ -242,6 +246,7 @@ const {
               </div>
             </el-tooltip>
             <div v-else-if="row.error" class="mt-1 line-clamp-2 text-xs" :class="row.status === 'FAILED' ? 'text-rose-600' : 'text-slate-500'" :title="row.error">{{ row.error }}</div>
+            <ClipUpscaleCell :clip="row" @changed="clips.run()" />
           </template>
         </el-table-column>
         <el-table-column label="Nền tảng" width="110">

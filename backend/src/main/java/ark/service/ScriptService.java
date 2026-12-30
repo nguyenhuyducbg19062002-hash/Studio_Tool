@@ -64,6 +64,7 @@ public class ScriptService {
     private final AssetLibraryService assetLibrary;
     private final ScriptPromptWriter promptWriter;
     private final ScriptBlockAnalyzer blockAnalyzer;
+    private final ark.service.upscale.Upscale4kService upscale;
     final BotsdService botsd;
     final Api888Service api888;
     final BoyesirService boyesir;
@@ -495,7 +496,8 @@ public class ScriptService {
         Map<Long, ark.entity.GeneratedFile> pageFiles = new java.util.HashMap<>();
         files.findAllById(pageClips.stream().map(ScriptClip::getFileId).filter(java.util.Objects::nonNull).distinct().toList())
                 .forEach(f -> pageFiles.put(f.getId(), f));
-        List<ScriptClipDto> items = pageClips.stream().map(c -> toDto(c, check, pageFiles)).toList();
+        Map<Long, ark.entity.ClipUpscale> pageUps = upscale.of(pageClips.stream().map(ScriptClip::getId).toList());
+        List<ScriptClipDto> items = pageClips.stream().map(c -> toDto(c, check, pageFiles, pageUps)).toList();
         return new PageResponse<>(items, filtered.size(), page, size);
     }
 
@@ -947,11 +949,12 @@ public class ScriptService {
     }
 
     private ScriptClipDto toDto(ScriptClip c, ScriptRunner.RefCheck check) {
-        return toDto(c, check, null);
+        return toDto(c, check, null, upscale.of(List.of(c.getId())));
     }
 
-    /** {@code pageFiles}: file đã tải sẵn cho cả trang (null = tự tra từng file). */
-    private ScriptClipDto toDto(ScriptClip c, ScriptRunner.RefCheck check, Map<Long, ark.entity.GeneratedFile> pageFiles) {
+    /** {@code pageFiles}: file đã tải sẵn cho cả trang (null = tự tra từng file); {@code ups}: trạng thái 4K của trang. */
+    private ScriptClipDto toDto(ScriptClip c, ScriptRunner.RefCheck check, Map<Long, ark.entity.GeneratedFile> pageFiles,
+                                Map<Long, ark.entity.ClipUpscale> ups) {
         String err = c.getError();
         if (c.getStatus() == ScriptClip.Status.GENERATING && runner.lastLog(c.getId()) != null) err = runner.lastLog(c.getId());
         // lỗi kỹ thuật → lời dễ hiểu (đang chạy thì err là dòng tiến độ, không dịch)
@@ -967,7 +970,8 @@ public class ScriptService {
                 .runSelected(c.isRunSelected())
                 .engine(runner.engineOf(c)).fallbackReason(c.getFallbackReason())
                 .sentVia(dtoParts.sentVia(c, pageFiles)).refsEdited(c.isRefsEdited())
-                .promptEdited(c.isPromptEdited()).excelPrompt(c.getExcelPrompt()).removedFromSource(c.isRemovedFromSource()).build();
+                .promptEdited(c.isPromptEdited()).excelPrompt(c.getExcelPrompt()).removedFromSource(c.isRemovedFromSource())
+                .upscale(ark.dto.ClipUpscaleDto.of(ups.get(c.getId()), c, upscale.logOf(c.getId()))).build();
     }
 
 

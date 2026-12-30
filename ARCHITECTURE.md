@@ -90,8 +90,10 @@ Thứ tự đợt: nhân vật, đạo cụ → ảnh 3D không gian `LOC-X.spac
 | `backend/src/main/java/ark/controller/Api888AccountController.java` | REST tài khoản 888API (`/api/v1/api888/accounts`): nhập key, ghim luồng, tổng luồng, số dư |
 | `backend/src/main/java/ark/controller/OneRouteController.java` | REST key 1Route (`/api/v1/settings/oneroute`) |
 | `backend/src/main/java/ark/controller/VippromptController.java` | REST key Vipprompt 狼帧 (`/api/v1/settings/vipprompt`) + danh mục model |
+| `backend/src/main/java/ark/controller/UpscaleController.java` | REST nâng 4K (`/api/v1/upscale`): cài đặt, hàng đợi, xếp hàng clip / cả dự án, huỷ, phát file 4K |
 | `backend/src/main/java/ark/dto/` | DTO request/response |
 | `backend/src/main/java/ark/entity/ScriptClip.java` | Một clip: prompt, `refCodes` theo thứ tự ảnh, trạng thái |
+| `backend/src/main/java/ark/entity/ClipUpscale.java` | Trạng thái nâng 4K của clip (bảng riêng `clip_upscale`, khoá = id clip, `sourceFileId` = video đã nâng) |
 | `backend/src/main/java/ark/entity/ScriptReference.java` | Một mã ảnh tham chiếu (CHAR/LOC/PROP) + ảnh gán |
 | `backend/src/main/java/ark/entity/ScriptProject.java` | Dự án kịch bản + cấu hình chạy |
 | `backend/src/main/java/ark/entity/VeoUpload.java` | Ảnh đã tải lên Flow (chống tải lại) |
@@ -141,6 +143,7 @@ Thứ tự đợt: nhân vật, đạo cụ → ảnh 3D không gian `LOC-X.spac
 | `backend/src/main/java/ark/integration/likemmo/LikemmoClient.java` | API likemmo đọc mã Hotmail/Outlook (gom lô, giữ dưới 60 lần/phút, graph → oauth) |
 | `backend/src/main/java/ark/service/oneroute/` | `OneRouteService`: model video Seedance 1Route, gửi / chờ / tải video, tạo ảnh tham chiếu (model `1r:…`), key video + key ảnh |
 | `backend/src/main/java/ark/service/vipprompt/` | `VippromptCatalog` (danh mục model video / ảnh đọc từ `/api/relay/groups`, nhớ 10 phút), `VippromptService` (key, tải ảnh tham chiếu, body video, chờ / tải video, ảnh model `vp:…`) |
+| `backend/src/main/java/ark/service/upscale/` | Nâng 4K: `Upscale4kService` (hàng đợi 1 clip/lần, tự nhặt clip SUCCEEDED sau lúc bật, file ra `Videos/4K/`), `UpscaleEngine` (Video2X / SeedVR2 + ffmpeg), `UpscaleSettings` (khoá `upscale_*`) |
 | `backend/src/main/java/ark/service/veo/VeoClipRunner.java` | Chạy một clip Veo, đổi tài khoản khi lỗi |
 | `backend/src/main/java/ark/service/veo/VeoAccountPool.java` | Chia clip cho tài khoản, giới hạn luồng Flow |
 | `backend/src/main/java/ark/service/veo/VeoPromptBuilder.java` | Prompt / ảnh / thời lượng gửi Veo |
@@ -192,6 +195,8 @@ Thứ tự đợt: nhân vật, đạo cụ → ảnh 3D không gian `LOC-X.spac
 | `frontend/src/composables/useOneRoute.js` | Trạng thái key + model video 1Route (dùng chung) |
 | `frontend/src/components/vipprompt/` | `VippromptCard`: key Vipprompt + bảng model video lọc được (trang Tài khoản Seedance) |
 | `frontend/src/composables/useVipprompt.js` | Trạng thái key + danh mục model video Vipprompt (dùng chung) |
+| `frontend/src/components/upscale/` | `Upscale4kBar` (bật tự nâng 4K, chế độ, hàng đợi – trên bảng clip), `ClipUpscaleCell` (nhãn / nút 4K từng dòng) |
+| `frontend/src/composables/useUpscale4k.js` | Trạng thái + lệnh hàng đợi nâng 4K (dùng chung) |
 | `frontend/src/stores/references.js` | Store Pinia ảnh tham chiếu |
 | `models/catalog.json` | Danh mục model tự cập nhật |
 | `packaging/build-desktop.ps1` | Đóng gói bản cài Windows (bỏ qua test) |
