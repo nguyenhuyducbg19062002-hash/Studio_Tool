@@ -91,6 +91,7 @@ Thứ tự đợt: nhân vật, đạo cụ → ảnh 3D không gian `LOC-X.spac
 | `backend/src/main/java/ark/controller/OneRouteController.java` | REST key 1Route (`/api/v1/settings/oneroute`) |
 | `backend/src/main/java/ark/controller/VippromptController.java` | REST key Vipprompt 狼帧 (`/api/v1/settings/vipprompt`) + danh mục model |
 | `backend/src/main/java/ark/controller/UpscaleController.java` | REST nâng 4K (`/api/v1/upscale`): cài đặt, hàng đợi, xếp hàng clip / cả dự án, huỷ, phát file 4K |
+| `backend/src/main/java/ark/controller/MusicController.java` | Nhạc nền giao diện (`/api/v1/music`): bài nằm ở `~/.studio-tool/music/` từng máy (không đóng gói – repo công khai), đổi bài / phát / xoá |
 | `backend/src/main/java/ark/dto/` | DTO request/response |
 | `backend/src/main/java/ark/entity/ScriptClip.java` | Một clip: prompt, `refCodes` theo thứ tự ảnh, trạng thái |
 | `backend/src/main/java/ark/entity/ClipUpscale.java` | Trạng thái nâng 4K của clip (bảng riêng `clip_upscale`, khoá = id clip, `sourceFileId` = video đã nâng) |
@@ -176,6 +177,7 @@ Thứ tự đợt: nhân vật, đạo cụ → ảnh 3D không gian `LOC-X.spac
 | `frontend/src/api.js` | Cổng gọi backend |
 | `frontend/src/router.js` | Định tuyến các trang |
 | `frontend/src/views/ScriptView.vue` | Màn kịch bản hàng loạt |
+| `frontend/src/components/BackgroundMusic.vue` | Nhạc nền ở sidebar: phát lặp, bật / tắt + âm lượng nhớ theo máy, bị chặn tự phát thì chờ cú bấm đầu tiên, Đổi bài |
 | `frontend/src/components/script/tabs/ClipsTab.vue` | Tab Clip của màn kịch bản: bảng clip, Chi tiết clip (prompt, ảnh tham chiếu, lỗi, phân tích chặn); dữ liệu qua `provide('scriptView')` của ScriptView |
 | `frontend/src/components/script/tabs/RefsTab.vue` | Tab Ảnh tham chiếu: tổng quan mã, lưới ảnh, duyệt / tạo lại / tải lên |
 | `frontend/src/composables/usePolling.js` | Hỏi server định kỳ chỉ khi trang đang mở và cửa sổ đang hiện |

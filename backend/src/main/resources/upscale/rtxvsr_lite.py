@@ -148,7 +148,7 @@ def main():
     ap.add_argument("--quality", default="ULTRA")
     ap.add_argument("--ffmpeg", default="ffmpeg")
     ap.add_argument("--ffprobe", default="ffprobe")
-    ap.add_argument("--cq", default="19")
+    ap.add_argument("--cq", default="15")  # ưu tiên chất lượng: giữ chi tiết làm nét (19 mất vân da / tóc)
     ap.add_argument("--pre", default="DEBLUR_ULTRA", help="làm nét ở độ phân giải gốc trước khi phóng (NONE = bỏ)")
     a = ap.parse_args()
 

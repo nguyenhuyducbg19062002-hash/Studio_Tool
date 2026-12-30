@@ -7,6 +7,7 @@ import { useUiStore } from './stores/ui'
 import StatusBadge from './components/StatusBadge.vue'
 import ChristmasSnow from './components/ChristmasSnow.vue'
 import UpdateBanner from './components/UpdateBanner.vue'
+import BackgroundMusic from './components/BackgroundMusic.vue'
 
 /** Dây đèn Giáng sinh: màu bóng lặp lại, mỗi bóng nhấp nháy lệch nhịp. */
 const BULBS = ['#ef4444', '#facc15', '#22c55e', '#38bdf8', '#f472b6']
@@ -100,6 +101,7 @@ onMounted(() => {
           <span>{{ ui.dark ? 'Giao diện tối' : 'Giao diện sáng' }}</span>
           <el-icon><component :is="ui.dark ? 'Moon' : 'Sunny'" /></el-icon>
         </button>
+        <BackgroundMusic />
         <UpdateBanner />
       </div>
     </aside>
