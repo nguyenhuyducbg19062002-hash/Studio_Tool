@@ -76,7 +76,7 @@ async function allProject() {
       </span>
       <el-button text size="small" class="!ml-auto" @click="showPaths = !showPaths">Đường dẫn tool</el-button>
     </div>
-    <p v-if="status.notReady" class="mt-2 text-xs font-medium text-rose-600">⚠ {{ status.notReady }} – bấm “Đường dẫn tool” để chỉ chỗ cài.</p>
+    <p v-if="status.notReady && (status.enabled || status.queued)" class="mt-2 text-xs font-medium text-rose-600">⚠ {{ status.notReady }} – bấm “Đường dẫn tool” để chỉ chỗ cài.</p>
     <p class="hint mt-1">
       Clip nâng lần lượt từng cái một (một card đồ hoạ). File 4K lưu ở thư mục <b>Videos/4K</b> cạnh video gốc, cùng tên. Video gốc giữ nguyên.
       Tự nâng chỉ áp dụng cho clip xong <b>sau</b> lúc bật. Clip cũ thì bấm nút 4K ở từng dòng, hoặc “Nâng 4K mọi clip đã xong”.
