@@ -64,6 +64,7 @@ class FolderDeletedFilesTest {
     @Autowired ScriptClipRepository clips;
     @Autowired ScriptReferenceRepository refs;
     @Autowired ark.repository.ScriptProjectRepository projects;
+    @Autowired ark.repository.ClipUpscaleRepository ups;
 
     @Test
     void deletedVideosAndImagesAreDroppedOnRescan() throws Exception {
@@ -120,6 +121,39 @@ class FolderDeletedFilesTest {
         sy = folders.rescan(id).synced();
         assertEquals(0, sy.scenesReopened());
         assertEquals(0, sy.refsCleared());
+    }
+
+    @Test
+    void deleted4kFileIsRequeuedOnRescan() throws Exception {
+        Path root = Files.createTempDirectory("Xoa 4K ");
+        try (XSSFWorkbook wb = new XSSFWorkbook(); OutputStream out = Files.newOutputStream(root.resolve("prompts.xlsx"))) {
+            Sheet s = wb.createSheet("seedance");
+            row(s, 0, "STT", "Segment ID", "Thời lượng", "ID reference", "Prompt Seedance");
+            row(s, 1, "1", "001", "15", "", "Walk.");
+            row(s, 2, "2", "002", "15", "", "Sit.");
+            wb.write(out);
+        }
+        Long id = folders.open(root.toString(), null).project().id();
+        Path videos = Files.createDirectories(ProjectFolderService.videoDirOf(projects.findById(id).orElseThrow()));
+        Files.write(videos.resolve("001.mp4"), new byte[] {1});
+        Files.write(videos.resolve("002.mp4"), new byte[] {1});
+        assertEquals(2, folders.rescan(id).synced().scenesDone());
+        Path dir4k = Files.createDirectories(videos.resolve("4K"));
+        List<ScriptClip> cs = clips.findByProjectIdOrderBySeq(id);
+        for (ScriptClip c : cs) {
+            ark.entity.ClipUpscale u = new ark.entity.ClipUpscale(c.getId(), id);
+            u.setStatus(ark.entity.ClipUpscale.Status.DONE);
+            u.setSourceFileId(c.getFileId());
+            u.setOutPath(Files.write(dir4k.resolve(c.getSeq() + ".mp4"), new byte[] {4}).toString());
+            ups.save(u);
+        }
+        Files.delete(Path.of(ups.findById(cs.get(1).getId()).orElseThrow().getOutPath()));
+
+        assertEquals(1, folders.rescan(id).synced().upscaleLost());
+        assertEquals(ark.entity.ClipUpscale.Status.DONE, ups.findById(cs.get(0).getId()).orElseThrow().getStatus());
+        org.junit.jupiter.api.Assertions.assertNotEquals(ark.entity.ClipUpscale.Status.DONE,
+                ups.findById(cs.get(1).getId()).map(ark.entity.ClipUpscale::getStatus).orElse(null));
+        assertEquals(0, folders.rescan(id).synced().upscaleLost());
     }
 
     private static void row(Sheet s, int i, String... v) {

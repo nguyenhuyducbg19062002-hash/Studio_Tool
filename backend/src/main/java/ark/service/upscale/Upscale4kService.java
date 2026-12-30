@@ -184,6 +184,24 @@ public class Upscale4kService {
         return queue(clips.findByProjectIdOrderBySeq(projectId).stream().map(ScriptClip::getId).toList(), again);
     }
 
+    /**
+     * Quét lại dự án: clip ghi "đã có 4K" mà file 4K không còn (bị xoá / chuyển đi) → xoá dấu 4K, 4K đang bật thì xếp hàng nâng lại.
+     * @return số clip mất bản 4K.
+     */
+    public synchronized int recheckProject(Long projectId) {
+        List<Long> lost = new java.util.ArrayList<>();
+        for (ClipUpscale u : rows.findByProjectIdAndStatus(projectId, ClipUpscale.Status.DONE)) {
+            if (u.getOutPath() != null && Files.isRegularFile(Path.of(u.getOutPath()))) continue;
+            rows.delete(u);
+            lost.add(u.getClipId());
+        }
+        if (!lost.isEmpty()) {
+            int queued = settings().enabled() ? queue(lost, true) : 0;
+            log.info("Dự án {}: {} clip mất file 4K → xoá dấu 4K, xếp nâng lại {}", projectId, lost.size(), queued);
+        }
+        return lost.size();
+    }
+
     /** Huỷ: clip đang nâng thì dừng tool; clip đang chờ thì bỏ khỏi hàng. */
     public synchronized void cancel(Long clipId) {
         if (clipId.equals(runningClip)) {

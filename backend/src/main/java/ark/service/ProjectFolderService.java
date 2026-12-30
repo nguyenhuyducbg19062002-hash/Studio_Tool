@@ -47,6 +47,7 @@ public class ProjectFolderService {
     private final FileLibraryService fileLibrary;
     private final ark.repository.ScriptReferenceRepository references;
     private final ark.repository.ScriptClipRepository clips;
+    private final ark.service.upscale.Upscale4kService upscale;
 
     // ---------- thư mục con của dự án ----------
 
@@ -125,8 +126,8 @@ public class ProjectFolderService {
 
     // ---------- đồng bộ ảnh / video có sẵn trong thư mục ----------
 
-    /** Kết quả đồng bộ: số mã được gán ảnh trong thư mục, số cảnh nhận video có sẵn. */
-    public record SyncResult(int refsAssigned, int scenesDone, int scenesReopened, int refsCleared) {}
+    /** Kết quả đồng bộ: số mã được gán ảnh trong thư mục, số cảnh nhận video có sẵn, số clip mất file 4K (xếp nâng lại). */
+    public record SyncResult(int refsAssigned, int scenesDone, int scenesReopened, int refsCleared, int upscaleLost) {}
 
     /**
      * Ảnh trong {@code Ảnh tham chiếu/} (tên file = mã, chỉ ngay trong thư mục – bỏ qua _cu/_bo/_loi) đưa vào thư viện của
@@ -134,7 +135,7 @@ public class ProjectFolderService {
      * hơn → đổi sang ảnh mới hơn. Video trong {@code Videos/} (001.mp4, 001_(1).mp4, 001_v2.mp4…) → cảnh đó Xong.
      */
     public SyncResult sync(ScriptProject p) {
-        int refs = 0, done = 0, reopened = 0, cleared = 0;
+        int refs = 0, done = 0, reopened = 0, cleared = 0, lost4k = 0;
         try {
             int[] im = syncImages(p);
             refs = im[0];
@@ -149,7 +150,12 @@ public class ProjectFolderService {
         } catch (Exception e) {
             log.warn("Không đọc được video trong thư mục dự án {}: {}", p.getRootDir(), GlobalExceptionHandler.describe(e));
         }
-        return new SyncResult(refs, done, reopened, cleared);
+        try {
+            lost4k = upscale.recheckProject(p.getId()); // file 4K bị xoá ngoài app → bỏ dấu 4K, nâng lại
+        } catch (Exception e) {
+            log.warn("Không kiểm tra được file 4K của dự án {}: {}", p.getId(), GlobalExceptionHandler.describe(e));
+        }
+        return new SyncResult(refs, done, reopened, cleared, lost4k);
     }
 
     private record Disk(ark.entity.GeneratedFile file, Path path, Instant modified) {}

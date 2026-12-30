@@ -18,6 +18,8 @@ public interface ClipUpscaleRepository extends JpaRepository<ClipUpscale, Long> 
 
     long countByStatus(ClipUpscale.Status status);
 
+    List<ClipUpscale> findByProjectIdAndStatus(Long projectId, ClipUpscale.Status status);
+
     /**
      * Clip xong (có video) sau mốc {@code since} mà video hiện tại chưa được nâng 4K (chưa có dòng, hoặc dòng ứng với file cũ).
      * Clip xếp hàng bằng tay không cần mốc – lấy riêng bằng {@link #findByStatusOrderByQueuedAtAsc}.

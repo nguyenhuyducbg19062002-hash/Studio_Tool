@@ -2,6 +2,7 @@
 
 ffmpeg giải mã ra x2bgr10le (= R10G10B10A2 đóng gói 32 bit) -> chép lên card bằng cudart (kèm sẵn trong nvidia-vfx)
 -> VideoSuperRes (ImageEncoding.RGB10A2) -> chép về -> ffmpeg NVENC. Giải mã / nâng / nén chạy song song.
+Bộ đệm RAM là bộ nhớ "pinned" cấp một lần rồi dùng vòng: chép card <-> RAM nhanh gấp ~2 lần bộ nhớ thường.
   python rtxvsr_lite.py in.mp4 out.mp4 --width 3840 --height 2160 --quality ULTRA
 In ra "RTX VSR frame=n/total (x%); fps=f" để Studio Tool hiện tiến độ.
 """
@@ -24,6 +25,8 @@ cudart = ctypes.CDLL(os.path.join(_libs, "cudart64_12.dll"))
 cudart.cudaMalloc.argtypes = [ctypes.POINTER(ctypes.c_void_p), ctypes.c_size_t]
 cudart.cudaMemcpy.argtypes = [ctypes.c_void_p, ctypes.c_void_p, ctypes.c_size_t, ctypes.c_int]
 cudart.cudaFree.argtypes = [ctypes.c_void_p]
+cudart.cudaMallocHost.argtypes = [ctypes.POINTER(ctypes.c_void_p), ctypes.c_size_t]
+cudart.cudaFreeHost.argtypes = [ctypes.c_void_p]
 H2D, D2H = 1, 2
 
 
@@ -80,7 +83,7 @@ class CudaFrame:
         self._mt.deleter = _noop
 
     def upload(self, buf):
-        ck(cudart.cudaMemcpy(self.ptr, (ctypes.c_char * self.nbytes).from_buffer(buf), self.nbytes, H2D), "H2D")
+        ck(cudart.cudaMemcpy(self.ptr, buf, self.nbytes, H2D), "H2D")
 
     def __dlpack__(self, stream=None, max_version=None, dl_device=None, copy=None):
         return PyCapsule_New(ctypes.addressof(self._mt), b"dltensor", None)
@@ -89,12 +92,28 @@ class CudaFrame:
         return (2, 0)
 
 
+class Pinned:
+    """Vòng bộ đệm RAM pinned (cudaMallocHost) – không cấp phát mới mỗi khung."""
+
+    def __init__(self, nbytes, count):
+        self.nbytes, self.ptrs, self.free = nbytes, [], queue.Queue()
+        for _ in range(count):
+            p = ctypes.c_void_p()
+            ck(cudart.cudaMallocHost(ctypes.byref(p), nbytes), "cudaMallocHost")
+            self.ptrs.append(p)
+            self.free.put((ctypes.c_char * nbytes).from_address(p.value))
+
+    def close(self):
+        for p in self.ptrs:
+            cudart.cudaFreeHost(p)
+
+
 def download(dl_obj, nbytes, out):
     """Chép ảnh ra (DLPack của nvvfx) về bộ nhớ máy."""
     cap = dl_obj.__dlpack__()
     mt = ctypes.cast(PyCapsule_GetPointer(cap, b"dltensor"), ctypes.POINTER(DLManagedTensor)).contents
     src = mt.dl_tensor.data + mt.dl_tensor.byte_offset
-    ck(cudart.cudaMemcpy((ctypes.c_char * nbytes).from_buffer(out), src, nbytes, D2H), "D2H")
+    ck(cudart.cudaMemcpy(out, src, nbytes, D2H), "D2H")
     del cap  # capsule chưa dùng → hàm huỷ của nvvfx tự gọi deleter
 
 
@@ -134,15 +153,22 @@ def main():
     sr.output_width, sr.output_height = W, H
     sr.load()
 
-    inq, outq = queue.Queue(6), queue.Queue(6)
+    inq, outq = queue.Queue(), queue.Queue()
     insz, outsz = w * h * 4, W * H * 4
+    inpool, outpool = Pinned(insz, 8), Pinned(outsz, 6)
 
     def reader():
         while True:
-            b = dec.stdout.read(insz)
-            if not b or len(b) < insz:
+            b = inpool.free.get()
+            mv, got = memoryview(b).cast("B"), 0
+            while got < insz:
+                k = dec.stdout.readinto(mv[got:])
+                if not k:
+                    break
+                got += k
+            if got < insz:
                 break
-            inq.put(bytearray(b))
+            inq.put(b)
         inq.put(None)
 
     def writer():
@@ -150,7 +176,8 @@ def main():
             b = outq.get()
             if b is None:
                 break
-            enc.stdin.write(b)
+            enc.stdin.write(memoryview(b).cast("B"))
+            outpool.free.put(b)
         enc.stdin.close()
 
     threading.Thread(target=reader, daemon=True).start()
@@ -164,8 +191,9 @@ def main():
         if b is None:
             break
         frame.upload(b)
+        inpool.free.put(b)
         r = sr.run(frame)
-        out = bytearray(outsz)
+        out = outpool.free.get()
         download(r.image, outsz, out)
         del r
         outq.put(out)
@@ -177,6 +205,8 @@ def main():
     tw.join()
     sr.close()
     cudart.cudaFree(frame.ptr)
+    inpool.close()
+    outpool.close()
     rc = enc.wait()
     dec.wait()
     print(f"RTX VSR xong: {n} khung, {n / max(1e-6, time.time() - t0):.1f} fps", flush=True)
