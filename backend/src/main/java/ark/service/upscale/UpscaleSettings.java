@@ -18,7 +18,13 @@ import ark.config.Config;
 public record UpscaleSettings(boolean enabled, String engine, Instant since, String video2xExe, String seedvr2Dir,
                               String ffmpeg, String ffprobe, int shortSide) {
 
-    public enum Engine { FAST, QUALITY, SEEDVR2 }
+    /** RTX = NVIDIA RTX Video Super Resolution (nvidia-vfx, nhân Tensor): ~41 khung/giây trên RTX 3060, ~10 lần Video2X. */
+    public enum Engine { RTX, FAST, QUALITY, SEEDVR2 }
+
+    /** Chưa chọn chế độ: máy có card NVIDIA RTX (Turing trở lên) → RTX, không thì Video2X Nhanh. */
+    static Engine autoEngine() {
+        return GpuInfo.rtx() ? Engine.RTX : Engine.FAST;
+    }
 
     /** Chỗ cài mặc định trên máy làm phim (tải từ GitHub về D:/Dev/upscale). */
     static final String DEFAULT_VIDEO2X = "D:/Dev/upscale/video2x/video2x.exe";
@@ -38,7 +44,7 @@ public record UpscaleSettings(boolean enabled, String engine, Instant since, Str
         }
         // 30/12/2026: mặc định BẬT (mọi máy dùng 4K) – thiếu tool thì Upscale4kService tự tải về .studio-tool/tools
         return new UpscaleSettings(Boolean.parseBoolean(c.getString("upscale_enabled", "true")),
-                engineOf(c.getString("upscale_engine", "FAST")).name(), s,
+                (c.getString("upscale_engine", "").isBlank() ? autoEngine() : engineOf(c.getString("upscale_engine", ""))).name(), s,
                 orDefault(c.getString("upscale_video2x", ""), UpscaleInstaller.video2xExe().toString(), DEFAULT_VIDEO2X),
                 c.getString("upscale_seedvr2", DEFAULT_SEEDVR2),
                 orDefault(c.getString("upscale_ffmpeg", ""), UpscaleInstaller.ffmpegExe().toString(), null),
@@ -95,9 +101,17 @@ public record UpscaleSettings(boolean enabled, String engine, Instant since, Str
         return !seedvr2Dir.isBlank() && Files.isRegularFile(Path.of(seedvr2Dir, "inference_cli.py")) && Files.isRegularFile(seedvr2Python());
     }
 
+    boolean rtxInstalled() {
+        return Files.isRegularFile(UpscaleInstaller.rtxPython()) && Files.isRegularFile(UpscaleInstaller.rtxScript());
+    }
+
     /** Lý do chế độ đang chọn chưa chạy được (null = sẵn sàng). */
     String notReady() {
         if (engineEnum() == Engine.SEEDVR2) return seedvr2Installed() ? null : "Chưa có SeedVR2 ở " + seedvr2Dir + " (cần inference_cli.py và .venv)";
+        if (engineEnum() == Engine.RTX) {
+            if (!GpuInfo.rtx()) return "Máy không có card NVIDIA RTX – chọn chế độ Video2X";
+            return rtxInstalled() ? null : "Chưa cài RTX Video Super Resolution";
+        }
         return video2xInstalled() ? null : "Chưa có video2x.exe ở " + video2xExe;
     }
 }

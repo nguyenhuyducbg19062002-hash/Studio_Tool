@@ -11,6 +11,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.time.Duration;
+import java.util.List;
 import java.util.Optional;
 import java.util.function.Consumer;
 import java.util.stream.Stream;
@@ -37,6 +38,77 @@ final class UpscaleInstaller {
     static Path video2xExe() { return toolsDir().resolve("video2x").resolve("video2x.exe"); }
 
     static Path ffmpegExe() { return toolsDir().resolve("ffmpeg").resolve("bin").resolve("ffmpeg.exe"); }
+
+    static final String UV_URL = "https://github.com/astral-sh/uv/releases/latest/download/uv-x86_64-pc-windows-msvc.zip";
+
+    static Path rtxDir() { return toolsDir().resolve("rtxvsr"); }
+
+    static Path rtxPython() { return rtxDir().resolve(".venv").resolve("Scripts").resolve("python.exe"); }
+
+    static Path rtxScript() { return rtxDir().resolve("rtxvsr_lite.py"); }
+
+    /** Chép script RTX VSR (nằm trong app) ra tools/rtxvsr – mỗi bản app mới ghi lại cho khớp. */
+    static Path ensureRtxScript() throws IOException {
+        Files.createDirectories(rtxDir());
+        try (InputStream in = UpscaleInstaller.class.getResourceAsStream("/upscale/rtxvsr_lite.py")) {
+            if (in == null) throw new IOException("Thiếu upscale/rtxvsr_lite.py trong app");
+            byte[] b = in.readAllBytes();
+            Path p = rtxScript();
+            if (!Files.isRegularFile(p) || !java.util.Arrays.equals(Files.readAllBytes(p), b)) Files.write(p, b);
+            return p;
+        }
+    }
+
+    /**
+     * RTX Video Super Resolution: uv (~16 MB) → Python 3.12 riêng (uv tự tải, ~30 MB) → gói nvidia-vfx của NVIDIA (~540 MB).
+     * Không cần PyTorch: script chép khung hình lên card bằng cudart đi kèm nvidia-vfx.
+     */
+    Path installRtx() throws Exception {
+        ensureRtxScript();
+        Path uvDir = toolsDir().resolve("uv");
+        Path uv = uvDir.resolve("uv.exe");
+        if (!Files.isRegularFile(uv)) {
+            install("uv", UV_URL, uvDir);
+            uv = find(uvDir, "uv.exe").orElseThrow(() -> new IOException("Gói uv tải về không có uv.exe"));
+        }
+        Path cache = toolsDir().resolve("uv-cache");
+        java.util.Map<String, String> env = java.util.Map.of("UV_PYTHON_INSTALL_DIR", toolsDir().resolve("python").toString(),
+                "UV_CACHE_DIR", cache.toString(), "UV_PYTHON_PREFERENCE", "only-managed");
+        Path venv = rtxDir().resolve(".venv");
+        if (!Files.isRegularFile(rtxPython())) {
+            say.accept("Đang cài Python cho RTX VSR…");
+            deleteTree(venv);
+            run(List.of(uv.toString(), "venv", "--python", "3.12", venv.toString()), env, "uv venv");
+        }
+        say.accept("Đang tải gói NVIDIA RTX Video Super Resolution (~540 MB)…");
+        run(List.of(uv.toString(), "pip", "install", "--python", rtxPython().toString(), "nvidia-vfx"), env, "uv pip install nvidia-vfx");
+        run(List.of(rtxPython().toString(), "-c", "import nvvfx; print(nvvfx.get_sdk_version())"), env, "kiểm tra nvidia-vfx");
+        try {
+            run(List.of(uv.toString(), "cache", "clean"), env, "uv cache clean"); // bỏ bản sao 540 MB trong cache
+        } catch (Exception ignored) {
+            // không quan trọng
+        }
+        return rtxPython();
+    }
+
+    private void run(List<String> cmd, java.util.Map<String, String> env, String what) throws Exception {
+        ProcessBuilder pb = new ProcessBuilder(cmd).redirectErrorStream(true);
+        pb.environment().putAll(env);
+        Process p = pb.start();
+        StringBuilder tail = new StringBuilder();
+        try (java.io.BufferedReader r = new java.io.BufferedReader(new java.io.InputStreamReader(p.getInputStream(),
+                java.nio.charset.StandardCharsets.UTF_8))) {
+            String line;
+            while ((line = r.readLine()) != null) {
+                line = line.strip();
+                if (line.isEmpty()) continue;
+                tail.append(line).append(" | ");
+                if (tail.length() > 1500) tail.delete(0, tail.length() - 1500);
+                say.accept(what + ": " + (line.length() > 140 ? line.substring(0, 140) : line));
+            }
+        }
+        if (p.waitFor() != 0) throw new IOException(what + " lỗi (mã " + p.exitValue() + "): " + tail);
+    }
 
     private final Consumer<String> say;
     private final HttpClient http = HttpClient.newBuilder().followRedirects(HttpClient.Redirect.ALWAYS)

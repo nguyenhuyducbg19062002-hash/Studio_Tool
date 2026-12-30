@@ -57,8 +57,8 @@ async function allProject() {
     <div class="flex flex-wrap items-center gap-3">
       <span class="text-sm font-semibold text-violet-700 dark:text-violet-300">Nâng 4K</span>
       <el-switch :model-value="status.enabled" :loading="busy === 'save'" active-text="Tự nâng clip vừa tải về" @change="toggle" />
-      <el-select :model-value="status.engine" size="default" class="!w-56" @change="setEngine">
-        <el-option v-for="e in ENGINES" :key="e.value" :value="e.value" :label="e.label">
+      <el-select :model-value="status.engine" size="default" class="!w-64" @change="setEngine">
+        <el-option v-for="e in ENGINES" :key="e.value" :value="e.value" :label="e.label" :disabled="e.value === 'RTX' && !status.rtxGpu">
           <div class="leading-tight">
             <div>{{ e.label }}</div>
             <div class="text-[11px] text-slate-400">{{ e.hint }}</div>
@@ -100,6 +100,8 @@ async function allProject() {
         <el-button type="primary" :loading="busy === 'save'" @click="savePaths">Lưu đường dẫn</el-button>
         <span class="ml-3 text-xs" :class="status.video2xInstalled ? 'text-emerald-600' : 'text-rose-600'">Video2X {{ status.video2xInstalled ? '✓' : '✗' }}</span>
         <span class="ml-2 text-xs" :class="status.seedvr2Installed ? 'text-emerald-600' : 'text-rose-600'">SeedVR2 {{ status.seedvr2Installed ? '✓' : '✗' }}</span>
+        <span class="ml-2 text-xs" :class="status.rtxInstalled ? 'text-emerald-600' : 'text-slate-400'">RTX VSR {{ status.rtxInstalled ? '✓' : '✗' }}</span>
+        <span class="ml-2 text-xs text-slate-400">Card: {{ status.gpuName || 'không có NVIDIA RTX' }}</span>
       </div>
     </div>
   </div>

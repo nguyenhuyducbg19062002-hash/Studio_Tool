@@ -62,6 +62,7 @@ final class UpscaleEngine {
         try {
             Engine e = s.engineEnum();
             if (e == Engine.SEEDVR2) seedvr2(src, tmp, side);
+            else if (e == Engine.RTX) rtx(src, tmp, target);
             else video2x(src, tmp, e, in);
             Probe got = probe(tmp);
             boolean sizeOk = got.width() == target[0] && got.height() == target[1];
@@ -111,11 +112,14 @@ final class UpscaleEngine {
         java.util.Set<String> exes = new java.util.HashSet<>();
         exes.add(Path.of(s.video2xExe()).toAbsolutePath().normalize().toString().toLowerCase());
         exes.add(s.seedvr2Python().toAbsolutePath().normalize().toString().toLowerCase());
+        exes.add(UpscaleInstaller.rtxPython().toAbsolutePath().normalize().toString().toLowerCase());
         int[] n = {0};
         ProcessHandle.allProcesses().forEach(p -> {
             ProcessHandle.Info i = p.info();
             String cmd = i.command().map(c -> Path.of(c).toAbsolutePath().normalize().toString().toLowerCase()).orElse(null);
-            if (cmd == null || !exes.contains(cmd)) return;
+            // python.exe của venv (uv) chỉ là bộ khởi chạy, Python thật nằm ở tools/python/… → tính cả nó
+            String py = UpscaleInstaller.toolsDir().resolve("python").toAbsolutePath().normalize().toString().toLowerCase();
+            if (cmd == null || !(exes.contains(cmd) || cmd.startsWith(py))) return;
             if (i.startInstant().map(t -> t.isBefore(appStart)).orElse(false) && p.destroyForcibly()) n[0]++;
         });
         return n[0];
@@ -167,6 +171,15 @@ final class UpscaleEngine {
     double duration(Path f) throws Exception {
         String out = capture(List.of(s.ffprobeCmd(), "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", f.toString()));
         return Double.parseDouble(out.trim().split("\\s+")[0]);
+    }
+
+    /** RTX Video Super Resolution (script rtxvsr_lite.py): ra thẳng đúng kích thước, kèm tiếng gốc, nén NVENC HEVC. */
+    private void rtx(Path src, Path tmp, int[] target) throws Exception {
+        say.accept("RTX Video Super Resolution → " + target[0] + "×" + target[1] + "…");
+        Path script = UpscaleInstaller.ensureRtxScript();
+        exec(List.of(UpscaleInstaller.rtxPython().toString(), "-u", script.toString(), src.toString(), tmp.toString(),
+                "--width", String.valueOf(target[0]), "--height", String.valueOf(target[1]), "--quality", "ULTRA",
+                "--ffmpeg", s.ffmpegCmd(), "--ffprobe", s.ffprobeCmd()), script.getParent(), "RTX VSR");
     }
 
     private void seedvr2(Path src, Path tmp, int side) throws Exception {

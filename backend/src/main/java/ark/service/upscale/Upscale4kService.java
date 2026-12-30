@@ -134,6 +134,9 @@ public class Upscale4kService {
         m.put("shortSide", s.shortSide());
         m.put("video2xInstalled", s.video2xInstalled());
         m.put("seedvr2Installed", s.seedvr2Installed());
+        m.put("rtxInstalled", s.rtxInstalled());
+        m.put("rtxGpu", GpuInfo.rtx());
+        m.put("gpuName", GpuInfo.name());
         m.put("notReady", installing != null ? null : s.notReady());
         m.put("installing", installing);
         m.put("installError", installError);
@@ -199,8 +202,9 @@ public class Upscale4kService {
 
     /** Còn thiếu công cụ cho chế độ Nhanh / Đẹp (Video2X, ffmpeg)? SeedVR2 nặng ~7 GB nên không tự cài. */
     private boolean missingTools(UpscaleSettings s) {
-        if (s.engineEnum() == UpscaleSettings.Engine.SEEDVR2) return false;
-        if (!s.video2xInstalled()) return true;
+        UpscaleSettings.Engine e = s.engineEnum();
+        if (e == UpscaleSettings.Engine.SEEDVR2) return false;
+        if (e == UpscaleSettings.Engine.RTX ? GpuInfo.rtx() && !s.rtxInstalled() : !s.video2xInstalled()) return true;
         return s.ffmpeg().isBlank() && !ffmpegOnPath();
     }
 
@@ -218,7 +222,9 @@ public class Upscale4kService {
             try {
                 UpscaleInstaller in = new UpscaleInstaller(line -> installing = line);
                 UpscaleSettings s = settings();
-                if (!s.video2xInstalled()) {
+                if (s.engineEnum() == UpscaleSettings.Engine.RTX) {
+                    if (!s.rtxInstalled()) in.installRtx();
+                } else if (!s.video2xInstalled()) {
                     Path exe = in.installVideo2x();
                     config.setString("upscale_video2x", exe.toString());
                 }
