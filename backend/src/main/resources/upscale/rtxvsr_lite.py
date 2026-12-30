@@ -1,7 +1,7 @@
 """Nâng video bằng NVIDIA RTX Video Super Resolution – chỉ cần Python + nvidia-vfx (không PyTorch / CuPy / numpy).
 
 ffmpeg giải mã ra x2bgr10le (= R10G10B10A2 đóng gói 32 bit) -> chép lên card bằng cudart (kèm sẵn trong nvidia-vfx)
--> VideoSuperRes (ImageEncoding.RGB10A2) -> chép về -> ffmpeg NVENC. Giải mã / nâng / nén chạy song song.
+-> VideoSuperRes (ImageEncoding.RGB10A2) -> chép về -> ffmpeg NVENC H.264 (HEVC trình xem trong app / Chrome không phát được). Giải mã / nâng / nén chạy song song.
 Bộ đệm RAM là bộ nhớ "pinned" cấp một lần rồi dùng vòng: chép card <-> RAM nhanh gấp ~2 lần bộ nhớ thường.
   python rtxvsr_lite.py in.mp4 out.mp4 --width 3840 --height 2160 --quality ULTRA
 In ra "RTX VSR frame=n/total (x%); fps=f" để Studio Tool hiện tiến độ.
@@ -145,8 +145,8 @@ def main():
                            stdout=subprocess.PIPE, bufsize=w * h * 4 * 4)
     enc = subprocess.Popen([a.ffmpeg, "-v", "error", "-y", "-f", "rawvideo", "-pix_fmt", fmt, "-s", f"{W}x{H}",
                             "-framerate", fr, "-i", "-", "-i", a.src, "-map", "0:v:0", "-map", "1:a?",
-                            "-c:v", "hevc_nvenc", "-preset", "p5", "-rc", "vbr", "-cq", a.cq, "-b:v", "0",
-                            "-pix_fmt", "yuv420p", "-tag:v", "hvc1", "-c:a", "copy", "-movflags", "+faststart", a.dst],
+                            "-c:v", "h264_nvenc", "-preset", "p5", "-profile:v", "high", "-rc", "vbr", "-cq", a.cq, "-b:v", "0",
+                            "-pix_fmt", "yuv420p", "-c:a", "copy", "-movflags", "+faststart", a.dst],
                            stdin=subprocess.PIPE)
 
     sr = nvvfx.VideoSuperRes(QualityLevel[a.quality], 1.0, 0, ImageEncoding.RGB10A2)
