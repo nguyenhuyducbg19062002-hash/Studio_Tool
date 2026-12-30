@@ -438,6 +438,9 @@ public class ScriptRunner {
 
     // ---------- chạy một clip ----------
 
+    /** 888API trục trặc: nghỉ rồi gửi lại, không trừ lần thử. */
+    final Api888Outage api888Outage = new Api888Outage();
+
     static final class TaskFailed extends Exception {
         final String code;
 

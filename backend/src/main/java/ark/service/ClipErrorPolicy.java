@@ -83,6 +83,11 @@ final class ClipErrorPolicy {
             sr.finish(clipId, ScriptClip.Status.FAILED, msg, true);
             return;
         }
+        if (e instanceof ScriptRunner.TaskFailed tf && tf.code.equals("Api888Unstable") && project != null
+                && !sr.api888Outage.clipExhausted(clipId)) {
+            api888Unstable(clipId, project, msg);
+            return;
+        }
         if (e instanceof ScriptRunner.TaskFailed tf) {
             String code = tf.code.toLowerCase(Locale.ROOT);
             if (isOutputModeration(tf.code)) {
@@ -349,6 +354,28 @@ final class ClipErrorPolicy {
         if (sr.clips.findById(clipId).map(c -> c.getStatus() == ScriptClip.Status.FAILED).orElse(false)) {
             sr.blockAnalyzer.analyzeLater(clipId, code, msg); // chặn hẳn → chỉ ra đoạn nghi vấn bằng tiếng Việt
         }
+    }
+    /** 888API trục trặc: task đã chết → clip về hàng chờ (không trừ lần thử), cả dự án nghỉ rồi gửi lại; mãi không được thì tạm dừng. */
+    void api888Unstable(Long clipId, ScriptProject project, String msg) {
+        Api888Outage.Decision d = sr.api888Outage.failed(project.getId(), project.getApi888Model(), Instant.now());
+        // nghỉ / tạm dừng dự án TRƯỚC rồi mới trả clip về hàng chờ, không thì bộ điều phối kịp gửi lại ngay
+        // (project là bản chụp lúc bắt đầu chạy clip: người dùng đã đổi model thì không bắt model mới nghỉ theo)
+        boolean sameModel = sr.projects.findById(project.getId())
+                .map(p -> p.isApi888() && java.util.Objects.equals(p.getApi888Model(), project.getApi888Model())).orElse(false);
+        if (!sameModel) {
+            log.info("Clip {}: dự án đã đổi khỏi model {} – không nghỉ", clipId, project.getApi888Model());
+        } else if (d.until() != null) {
+            sr.updateProject(project.getId(), p -> p.setCooldownUntil(d.until()));
+        } else {
+            sr.pause(project, "Model " + project.getApi888Model() + " trên 888API vẫn trục trặc sau nhiều lần chờ"
+                    + " – đổi model 888API khác trong Cấu hình chạy, hoặc đợi rồi bấm Chạy");
+        }
+        sr.updateClip(clipId, c -> {
+            c.setTaskId(null);
+            c.setStatus(ScriptClip.Status.PENDING);
+            c.setError(d.until() == null ? msg : !sameModel ? msg + " – gửi lại bằng model mới" : msg + " – app nghỉ rồi tự gửi lại (đợt " + d.round() + "/" + Api888Outage.WAITS.length
+                    + ", không trừ lần thử)");
+        });
     }
     void transient_(Long clipId, ScriptProject project, String msg, boolean taskDead) {
         int max = project == null ? 3 : project.getMaxAttempts();

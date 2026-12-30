@@ -119,6 +119,7 @@ Thứ tự đợt: nhân vật, đạo cụ → ảnh 3D không gian `LOC-X.spac
 | `backend/src/main/java/ark/service/ClipRunnerApi888.java` | Clip chạy 888API (gửi, đổi link ảnh, theo dõi, lỗi riêng); tải video xong lỗi → giữ taskId, không gửi task mới |
 | `backend/src/main/java/ark/service/Api888DownloadRescue.java` | Mở app: clip 888API lỗi TẢI VỀ (task đã xong, vd "URI with undefined scheme" 25/12/2026) → lấy taskId từ log, tải lại video, không tốn tiền |
 | `backend/src/main/java/ark/service/ClipErrorPolicy.java` | Phân loại lỗi clip: thử lại / chờ / tạm dừng dự án / kiểm duyệt |
+| `backend/src/main/java/ark/service/Api888Outage.java` | 888API trục trặc: dự án nghỉ tăng dần rồi gửi lại, không trừ lần thử; quá lâu thì tạm dừng |
 | `backend/src/main/java/ark/service/ScriptImageRunner.java` | Hàng đợi tạo ảnh tham chiếu Seedream |
 | `backend/src/main/java/ark/service/ImageErrorPolicy.java` | Phân loại lỗi tạo ảnh (mạng, kiểm duyệt, thử lại) |
 | `backend/src/main/java/ark/service/PamBoardMaker.java` | Bảng bối cảnh PAM ghép bằng máy |
@@ -128,8 +129,9 @@ Thứ tự đợt: nhân vật, đạo cụ → ảnh 3D không gian `LOC-X.spac
 | `backend/src/main/java/ark/service/ModelCatalogService.java` | Tải `models/catalog.json` tự cập nhật |
 | `backend/src/main/java/ark/service/FileLibraryService.java` | Thư viện file đầu ra; xoá lẻ / hàng loạt theo dự án (`POST /api/v1/files/delete`, file trong thư mục dự án chỉ bỏ khỏi thư viện) |
 | `backend/src/main/java/ark/service/UpdateService.java` | Tự cập nhật qua GitHub Releases |
+| `backend/src/main/java/ark/service/ReleasePageReader.java` | Đọc bản mới nhất từ trang web GitHub Releases khi API hết lượt (403 / 429) |
 | `backend/src/main/java/ark/service/Api888Service.java` | 888API: model, tạo ảnh (lấy luồng qua `Api888Pool`), tải ảnh lên link công khai |
-| `backend/src/main/java/ark/service/Api888ImageHosts.java` | Link ảnh công khai cho 888API (Litterbox, pomf, TOS), thứ tự thử |
+| `backend/src/main/java/ark/service/Api888ImageHosts.java` | Link ảnh công khai cho 888API (Litterbox, tmpfile.link, pomf, TOS), thứ tự thử |
 | `backend/src/main/java/ark/service/Api888ImageTasks.java` | Task ảnh bất đồng bộ 888API: gửi, tìm theo khoá, theo dõi tiếp |
 | `backend/src/main/java/ark/service/Api888ModelSpecs.java` | Đọc bảng giá / thông số model 888API |
 | `backend/src/main/java/ark/service/api888/` | Nhiều tài khoản 888API: `Api888Accounts` (`~/.studio-tool/api888-accounts.json`, tổng luồng), `Api888Pool` (chia luồng, hết tiền / lỗi key thì chia lại, kiểm số dư 5 phút) |
@@ -200,6 +202,8 @@ Thứ tự đợt: nhân vật, đạo cụ → ảnh 3D không gian `LOC-X.spac
 | `frontend/src/stores/references.js` | Store Pinia ảnh tham chiếu |
 | `models/catalog.json` | Danh mục model tự cập nhật |
 | `packaging/build-desktop.ps1` | Đóng gói bản cài Windows (bỏ qua test) |
+| `.github/workflows/windows.yml` | Đẩy `main` → test, tự tăng số, đóng gói Setup, đăng GitHub Release (app tự thấy bản mới) |
+| `.github/workflows/mac.yml` | Đóng gói .dmg, chỉ chạy khi bấm tay |
 | `packaging/bump-version.ps1` | Tăng phiên bản phát hành |
 | `scripts/` | Script phụ (giải phóng cổng, QC clip) |
 | `docs/` | Kế hoạch, tài liệu API, hướng dẫn |

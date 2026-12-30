@@ -9,7 +9,7 @@ param([switch]$NoInstall)
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
 $appName = 'Studio Tool'
-$version = '2.1.68'   # tăng khi phát hành bản mới (tên file Setup + mục gỡ cài đặt)
+$version = '2.1.73'   # tăng khi phát hành bản mới (tên file Setup + mục gỡ cài đặt)
 
 function Step($msg) { Write-Host "`n==> $msg" -ForegroundColor Cyan }
 
@@ -74,6 +74,11 @@ for ($try = 1; ; $try++) {
     Write-Host "jlink lỗi (lần $try) – chờ 10 giây rồi thử lại…" -ForegroundColor Yellow
     Start-Sleep -Seconds 10
 }
+# Dấu nhận biết bộ Java kèm app: bản đang cài có cùng dấu thì Setup khỏi chép lại ~200 file Java (cập nhật nhanh hơn)
+$sig = (Get-FileHash (Join-Path $rt 'release') -Algorithm SHA256).Hash + (Get-FileHash (Join-Path $rt 'bin\server\jvm.dll') -Algorithm SHA256).Hash + 'v1'
+$sha = [Security.Cryptography.SHA256]::Create()
+$runtimeStamp = -join ($sha.ComputeHash([Text.Encoding]::ASCII.GetBytes($sig)) | ForEach-Object { $_.ToString('x2') })
+[IO.File]::WriteAllText((Join-Path $rt 'studio-runtime.txt'), $runtimeStamp)
 Copy-Item (Join-Path $root 'backend\target\studio-tool-backend.jar') (Join-Path $stage 'app')
 Copy-Item (Join-Path $PSScriptRoot 'ark.ico') $stage
 # File cho người nhận bản zip: cài đặt / chạy thử / hướng dẫn
@@ -90,7 +95,7 @@ Step 'Tạo file cài đặt .exe (Inno Setup)'
 $iscc = @("${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe", "$env:ProgramFiles\Inno Setup 6\ISCC.exe",
     "$env:LOCALAPPDATA\Programs\Inno Setup 6\ISCC.exe") | Where-Object { Test-Path $_ } | Select-Object -First 1
 if ($iscc) {
-    & $iscc /Q "/DAppVersion=$version" "/DStage=$stage" (Join-Path $PSScriptRoot 'studio-tool.iss')
+    & $iscc /Q "/DAppVersion=$version" "/DStage=$stage" "/DRuntimeStamp=$runtimeStamp" (Join-Path $PSScriptRoot 'studio-tool.iss')
     if ($LASTEXITCODE) { throw 'Inno Setup lỗi' }
     $result = Join-Path $out "StudioTool-Setup-$version.exe"
 } else {

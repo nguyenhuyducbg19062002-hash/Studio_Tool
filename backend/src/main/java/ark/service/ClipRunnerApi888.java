@@ -200,7 +200,9 @@ final class ClipRunnerApi888 {
                         ScriptRunner.API888_PROMPT_LIMITS.put(m.id(), limit);
                         throw new ScriptRunner.TaskFailed("PromptTooLong", promptTooLong(clip.getPrompt().length(), limit, m.id()));
                     }
-                    throw new ScriptRunner.TaskFailed("Api888Failed", "888API báo lỗi: " + why);
+                    throw new ScriptRunner.TaskFailed(Api888Outage.unstable(why) ? "Api888Unstable" : "Api888Failed",
+                            "888API báo lỗi: " + api888Vietnamese(why)
+                                    + ("refunded".equalsIgnoreCase(Json.str(task, "billing_status")) ? " (đã hoàn tiền)" : ""));
                 }
                 if (status.equals("completed") || status.equals("succeeded") || status.equals("success")) {
                     url = Json.str(task, "url");
@@ -233,6 +235,7 @@ final class ClipRunnerApi888 {
             c.setError(null);
             c.setFinishedAt(Instant.now());
         });
+        sr.api888Outage.succeeded(project.getId(), modelId, clipId);
     }
     /** "Your prompt cannot exceed 5000 characters." → 5000; không phải lỗi độ dài prompt → null. */
     static Integer promptLimit(String error) {
@@ -250,6 +253,11 @@ final class ClipRunnerApi888 {
         if (p == null) return null;
         String s = p.replace("\r\n", "\n").replaceAll("[ \\t\\u00A0]+", " ").replaceAll(" ?\n ?", "\n").replaceAll("\n{3,}", "\n\n");
         return s.strip();
+    }
+    /** Dịch câu lỗi tiếng Trung hay gặp của 888API; câu lạ giữ nguyên. */
+    static String api888Vietnamese(String why) {
+        return why.replace("生成服务暂时不稳定，请先查看任务状态，避免重复提交。", "dịch vụ tạo video của 888API đang trục trặc")
+                .replace("本次生成未完成，暂时无法确定具体原因。请保留任务号，以便查询。", "888API không tạo xong video và không nói rõ lý do");
     }
     static String api888Error(Object task) {
         Object err = Json.path(task, "error");

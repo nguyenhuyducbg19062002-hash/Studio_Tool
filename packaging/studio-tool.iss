@@ -11,16 +11,40 @@
 #ifndef Stage
   #define Stage "..\build-desktop\Studio Tool"
 #endif
+; Dấu bộ Java kèm app (build-desktop.ps1 tính); trống = luôn chép Java
+#ifndef RuntimeStamp
+  #define RuntimeStamp ""
+#endif
+; Cổng + thư mục dữ liệu + tham số Java thêm: chỉ đổi khi thử nghiệm (TestBuild)
+#ifndef Port
+  #define Port "18090"
+#endif
+#ifndef DataDir
+  #define DataDir "{%USERPROFILE}\.studio-tool"
+#endif
+#ifndef TestJavaArgs
+  #define TestJavaArgs ""
+#endif
 ; Giá trị chèn vào Parameters: "..." nên dấu " quanh đường dẫn jar phải là "" (và nhân đôi lần nữa trong chuỗi #define)
 #define JavaArgs "-Dark.desktop=true -Dfile.encoding=UTF-8 -XX:MaxRAMPercentage=30 -XX:+UseStringDeduplication -jar """"{app}\app\studio-tool-backend.jar"""""
 
 [Setup]
+#ifdef TestBuild
+; bản thử: mã app + thư mục riêng → không đụng bản đang cài thật
+AppId=StudioToolTest
+UsePreviousAppDir=no
+#else
 AppId={{08F58D08-5DB7-463C-B73D-B965950AC1CC}
+#endif
 AppName={#AppName}
 AppVersion={#AppVersion}
 AppVerName={#AppName} {#AppVersion}
 AppPublisher=Studio Tool
+#ifdef TestBuild
+DefaultDirName={#TestDir}
+#else
 DefaultDirName={localappdata}\Programs\{#AppName}
+#endif
 DisableProgramGroupPage=yes
 DisableDirPage=auto
 PrivilegesRequired=lowest
@@ -60,10 +84,13 @@ Name: "desktopicon"; Description: "{cm:DesktopIcon}"; GroupDescription: "{cm:Add
 #endif
 
 [Files]
-Source: "{#Stage}\runtime\*"; DestDir: "{app}\runtime"; Flags: ignoreversion recursesubdirs createallsubdirs
+Source: "{#Stage}\runtime\*"; DestDir: "{app}\runtime"; Excludes: "studio-runtime.txt"; Flags: ignoreversion recursesubdirs createallsubdirs; Check: NeedRuntime
+; dấu bộ Java chép SAU CÙNG: chép dở thì không có dấu → lần sau chép lại đủ
+Source: "{#Stage}\runtime\studio-runtime.txt"; DestDir: "{app}\runtime"; Flags: ignoreversion; Check: NeedRuntime
 ; jar (~90 MB) KHÔNG chép kiểu thường: Inno ghi file tạm rồi đổi tên, mà Avast quét jar mới ghi tới ~30-40 giây và giữ file
 ; → đổi tên lỗi "file in use" sau 4 lần thử → Setup tự huỷ. Code bên dưới tự chép và chờ tới khi xong (InstallJar).
-Source: "{#Stage}\app\studio-tool-backend.jar"; Flags: dontcopy
+Source: "{#Stage}\app\studio-tool-backend.jar"; Flags: dontcopy nocompression
+; (nocompression: jar vốn đã nén, nén lại chỉ nhỏ thêm chút mà giải nén mất nhiều giây)
 Source: "{#Stage}\ark.ico"; DestDir: "{app}"; Flags: ignoreversion
 Source: "dist\HUONG DAN.txt"; DestDir: "{app}"; Flags: ignoreversion
 ; hướng dẫn PDF đi trong bộ cài (23/12/2026: chỉ gửi 1 file Setup, không còn thư mục Gui-cho-nguoi-dung)
@@ -100,6 +127,14 @@ Filename: "{app}\runtime\bin\javaw.exe"; Parameters: "{#JavaArgs}"; WorkingDir: 
 ; mục [Run] không có postinstall chạy TRƯỚC ssPostInstall, lúc đó jar chưa được chép (InstallJar) → app không mở được
 
 [Code]
+var
+  RuntimeChecked, RuntimeNeeded, FastStopped: Boolean;
+
+function RelaunchRequested(): Boolean;
+begin
+  Result := ExpandConstant('{param:RESTARTAPP|0}') = '1';
+end;
+
 { Studio Tool đang chạy = có trả lời ở http://127.0.0.1:18090/api/v1/app/ping }
 function AppRunning(): Boolean;
 var
@@ -111,7 +146,7 @@ begin
   try
     Http := CreateOleObject('WinHttp.WinHttpRequest.5.1');
     Http.SetTimeouts(1000, 1000, 1000, 1000);
-    Http.Open('GET', 'http://127.0.0.1:18090/api/v1/app/ping', False);
+    Http.Open('GET', 'http://127.0.0.1:{#Port}/api/v1/app/ping', False);
     Http.Send('');
     Status := Http.Status;
     Body := Http.ResponseText;
@@ -135,18 +170,83 @@ begin
   end;
 end;
 
-function RelaunchRequested(): Boolean;
+{ App tự cập nhật từ bản biết tự tải lại trang (UpdateService truyền /FASTUPDATE=1) }
+function FastUpdate(): Boolean;
 begin
-  Result := ExpandConstant('{param:RESTARTAPP|0}') = '1';
+  Result := WizardSilent() and RelaunchRequested() and (ExpandConstant('{param:FASTUPDATE|0}') = '1');
 end;
 
-{ Chạy cleanup-old-installs.ps1 (ẩn cửa sổ, chờ xong) }
-procedure RunCleanup(Script, Params: String);
+{ Tiến trình app giữ file app.lock mở suốt đời nó: mở độc quyền được = app đã thoát hẳn }
+function AppLockFree(): Boolean;
+var
+  F: TFileStream;
+  Name: String;
+begin
+  Result := True;
+  Name := ExpandConstant('{#DataDir}\app.lock');
+  if not FileExists(Name) then Exit;
+  try
+    F := TFileStream.Create(Name, fmOpenReadWrite or fmShareExclusive);
+    F.Free;
+  except
+    Result := False;
+  end;
+end;
+
+{ Xin app thoát gọn thẳng qua API rồi chờ thoát hẳn (tối đa 60 giây) – không qua PowerShell (có máy hơn 20 giây mới chạy) }
+function StopFast(): Boolean;
+var
+  Http: Variant;
+  I: Integer;
+begin
+  try
+    Http := CreateOleObject('WinHttp.WinHttpRequest.5.1');
+    Http.SetTimeouts(1000, 1000, 3000, 3000);
+    Http.Open('POST', 'http://127.0.0.1:{#Port}/api/v1/app/quit', False);
+    Http.SetRequestHeader('X-Studio-Installer', '1');
+    Http.Send('');
+  except
+    Log('StopFast: ' + GetExceptionMessage);
+  end;
+  for I := 1 to 300 do
+  begin
+    if AppLockFree() then Break;
+    Sleep(200);
+  end;
+  Result := AppLockFree() and not AppRunning();
+  Log('StopFast: stopped = ' + IntToStr(Ord(Result)));
+end;
+
+{ Bộ Java đang cài đúng là bộ trong Setup này → khỏi chép lại. Chỉ xét một lần, trước khi chép file. }
+function NeedRuntime(): Boolean;
+var
+  Stamp: AnsiString;
+  Dir: String;
+begin
+  if not RuntimeChecked then
+  begin
+    RuntimeChecked := True;
+    RuntimeNeeded := True;
+    Dir := ExpandConstant('{app}\runtime');
+    if ('{#RuntimeStamp}' <> '') and FileExists(Dir + '\bin\javaw.exe') and FileExists(Dir + '\bin\server\jvm.dll')
+      and FileExists(Dir + '\lib\modules') and LoadStringFromFile(Dir + '\studio-runtime.txt', Stamp) then
+      RuntimeNeeded := Trim(String(Stamp)) <> '{#RuntimeStamp}';
+    Log('NeedRuntime = ' + IntToStr(Ord(RuntimeNeeded)));
+  end;
+  Result := RuntimeNeeded;
+end;
+
+{ Chạy cleanup-old-installs.ps1 (ẩn cửa sổ) }
+procedure RunCleanup(Script, Params: String; Wait: TExecWait);
 var
   Code: Integer;
 begin
+#ifdef TestBuild
+  Log('TestBuild: skip cleanup ' + Params);
+  Exit;
+#endif
   Exec(ExpandConstant('{sys}\WindowsPowerShell\v1.0\powershell.exe'),
-    '-NoProfile -ExecutionPolicy Bypass -File "' + Script + '" ' + Params, '', SW_HIDE, ewWaitUntilTerminated, Code);
+    '-NoProfile -ExecutionPolicy Bypass -File "' + Script + '" ' + Params, '', SW_HIDE, Wait, Code);
 end;
 
 { Bản cũ đang chạy → hỏi 1 lần rồi tự tắt (không bắt người dùng tìm biểu tượng khay hệ thống). Chạy im lặng → tắt luôn. }
@@ -160,7 +260,8 @@ begin
       Result := False;
       Exit;
     end;
-  RunCleanup(ExpandConstant('{tmp}\cleanup-old-installs.ps1'), '-Stop');
+  if FastUpdate() then FastStopped := StopFast();
+  if not FastStopped then RunCleanup(ExpandConstant('{tmp}\cleanup-old-installs.ps1'), '-Stop', ewWaitUntilTerminated);
 end;
 
 function JarInstalled(): Boolean;
@@ -214,20 +315,29 @@ end;
 procedure CurStepChanged(CurStep: TSetupStep);
 var
   Code: Integer;
+  Extra: String;
 begin
   if CurStep = ssInstall then
   begin
     WizardForm.StatusLabel.Caption := CustomMessage('Cleaning');
-    RunCleanup(ExpandConstant('{tmp}\cleanup-old-installs.ps1'), '-Stop');
+    if not (FastStopped and AppLockFree()) then
+      RunCleanup(ExpandConstant('{tmp}\cleanup-old-installs.ps1'), '-Stop', ewWaitUntilTerminated);
+    { sắp chép đè Java: bỏ dấu cũ, lỡ dừng giữa chừng thì lần sau vẫn chép đủ }
+    if NeedRuntime() then DeleteFile(ExpandConstant('{app}\runtime\studio-runtime.txt'));
   end
   else if CurStep = ssPostInstall then
   begin
     InstallJar();
-    RunCleanup(ExpandConstant('{app}\cleanup-old-installs.ps1'), '-NewDir "' + ExpandConstant('{app}') + '"');
+    if FastUpdate() then Extra := '-Dark.updated=true ' else Extra := '';
+    { cập nhật nhanh: mở app trước, dọn bản ở thư mục khác chạy nền sau }
+    if not FastUpdate() then
+      RunCleanup(ExpandConstant('{app}\cleanup-old-installs.ps1'), '-NewDir "' + ExpandConstant('{app}') + '"', ewWaitUntilTerminated);
     if RelaunchRequested() and JarInstalled() then
       Exec(ExpandConstant('{app}\runtime\bin\javaw.exe'),
-        '-Dark.desktop=true -Dfile.encoding=UTF-8 -XX:MaxRAMPercentage=30 -XX:+UseStringDeduplication -jar "' + ExpandConstant('{app}\app\studio-tool-backend.jar') + '"',
+        '{#TestJavaArgs}' + Extra + '-Dark.desktop=true -Dfile.encoding=UTF-8 -XX:MaxRAMPercentage=30 -XX:+UseStringDeduplication -jar "' + ExpandConstant('{app}\app\studio-tool-backend.jar') + '"',
         ExpandConstant('{app}'), SW_SHOWNORMAL, ewNoWait, Code);
+    if FastUpdate() then
+      RunCleanup(ExpandConstant('{app}\cleanup-old-installs.ps1'), '-NewDir "' + ExpandConstant('{app}') + '"', ewNoWait);
   end;
 end;
 

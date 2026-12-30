@@ -1,4 +1,5 @@
-﻿# Phát hành bản mới lên GitHub Releases → các máy đang dùng Studio Tool tự thấy "Có bản mới" và cập nhật.
+﻿# (Bình thường không cần chạy: đẩy main thì .github/workflows/windows.yml tự đóng gói + đăng. File này để đăng tay khi cần.)
+# Phát hành bản mới lên GitHub Releases → các máy đang dùng Studio Tool tự thấy "Có bản mới" và cập nhật.
 #   1. packaging\bump-version.ps1 2.1.5           (tăng số phiên bản)
 #   2. packaging\publish-release.ps1 -Notes "Sửa lỗi …; thêm …"   (đóng gói + đăng; hoặc -NotesFile ghi-chu.txt)
 # Cần GitHub CLI đã đăng nhập: gh auth login (một lần trên máy này).
@@ -54,4 +55,4 @@ $ErrorActionPreference = 'Continue'
 gh @ghArgs
 $ErrorActionPreference = 'Stop'
 if ($LASTEXITCODE) { throw 'Đăng bản phát hành lỗi' }
-Write-Host "Đã phát hành $tag. Các máy đang mở Studio Tool sẽ thấy 'Có bản mới $version' trong vòng 6 tiếng (hoặc bấm Kiểm tra cập nhật)." -ForegroundColor Green
+Write-Host "Đã phát hành $tag. Các máy đang mở Studio Tool sẽ thấy 'Có bản mới $version' trong vòng 30 phút (hoặc bấm Kiểm tra cập nhật)." -ForegroundColor Green

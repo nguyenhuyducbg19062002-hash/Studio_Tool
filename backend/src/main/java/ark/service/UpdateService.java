@@ -13,6 +13,8 @@ import java.nio.file.StandardCopyOption;
 import java.security.MessageDigest;
 import java.time.Duration;
 import java.time.Instant;
+import java.time.ZoneId;
+import java.time.format.DateTimeFormatter;
 import java.util.HexFormat;
 import java.util.List;
 import java.util.regex.Pattern;
@@ -75,16 +77,19 @@ public class UpdateService {
     /** Địa chỉ đọc bản phát hành mới nhất + tiền tố URL file được phép tải (đổi được để thử nghiệm với máy chủ giả). */
     private final String apiUrl;
     private final String downloadPrefix;
+    private final ReleasePageReader releasePage;
 
     public UpdateService(ObjectMapper json, ObjectProvider<DesktopShell> shell,
             @Value("${app.update.repo:nguyenhuyducbg19062002-hash/Studio_Tool}") String repo,
             @Value("${app.update.api-url:}") String apiUrl,
-            @Value("${app.update.download-prefix:}") String downloadPrefix) {
+            @Value("${app.update.download-prefix:}") String downloadPrefix,
+            @Value("${app.update.page-url:}") String pageUrl) {
         this.json = json;
         this.shell = shell;
         this.repo = repo;
         this.apiUrl = apiUrl.isBlank() ? "https://api.github.com/repos/" + repo + "/releases/latest" : apiUrl;
         this.downloadPrefix = downloadPrefix.isBlank() ? defaultPrefix(repo) : downloadPrefix;
+        this.releasePage = new ReleasePageReader(http, pageUrl.isBlank() ? "https://github.com/" + repo : pageUrl, this.downloadPrefix);
     }
 
     static String defaultPrefix(String repo) {
@@ -93,12 +98,14 @@ public class UpdateService {
 
     // ---------- kiểm tra ----------
 
-    /** Lúc mở app (sau 20 giây) và mỗi 6 tiếng – chỉ bản desktop. */
-    @Scheduled(initialDelay = 20_000, fixedDelay = 6 * 3600_000L)
+    /** Lúc mở app (sau 20 giây) và mỗi 30 phút (GitHub cho 60 lần hỏi / giờ / mạng) – chỉ bản desktop. */
+    @Scheduled(initialDelay = 20_000, fixedDelay = 30 * 60_000L)
     public void scheduledCheck() {
         if (!Boolean.getBoolean("ark.desktop")) return;
         try {
             check();
+            // tải sẵn ở nền → bấm Cập nhật là cài ngay, không phải chờ tải ~120 MB
+            if (state == State.IDLE && status().available() && canInstall()) download();
         } catch (Exception e) {
             log.info("Update check failed: {}", e.getMessage());
         }
@@ -114,8 +121,13 @@ public class UpdateService {
             latest = null;
             return status();
         }
-        if (r.statusCode() != 200) throw new IOException("GitHub trả về HTTP " + r.statusCode());
-        latest = parseRelease(json.readTree(r.body()), downloadPrefix);
+        if (r.statusCode() == 403 || r.statusCode() == 429) {
+            latest = latestFromPage(r);
+        } else if (r.statusCode() != 200) {
+            throw new IOException("GitHub trả về HTTP " + r.statusCode());
+        } else {
+            latest = parseRelease(json.readTree(r.body()), downloadPrefix);
+        }
         // đã tải xong bản cũ hơn (vd 2.1.6) mà GitHub giờ có bản mới hơn (2.1.7) → hiện lại nút Tải về, không cài nhầm bản cũ
         if (latest != null && !readyFor(latest) && (state == State.READY || (state == State.ERROR && readyVersion != null))) {
             // kể cả lần cài trước lỗi (ERROR) với file Setup cũ: hiện "Có bản mới" của bản mới nhất thay vì lỗi cũ
@@ -126,6 +138,28 @@ public class UpdateService {
             log.info("Update available: {} -> {}", AppVersion.version(), latest.version());
         }
         return status();
+    }
+
+    /** API hết lượt hỏi → đọc trang web Releases; trang cũng lỗi thì báo dễ hiểu kèm giờ thử lại. */
+    private Release latestFromPage(HttpResponse<String> limited) throws IOException, InterruptedException {
+        try {
+            Release r = releasePage.latest();
+            Release old = latest;
+            // cùng bản đã đọc được từ API trước đó → giữ lại vì có ghi chú phát hành
+            return old != null && old.version().equals(r.version()) ? old : r;
+        } catch (IOException e) {
+            log.info("Release page fallback failed: {}", e.getMessage());
+            throw new IOException(limitMessage(limited.headers().firstValue("X-RateLimit-Reset").orElse(null), ZoneId.systemDefault()));
+        }
+    }
+
+    static String limitMessage(String resetEpoch, ZoneId zone) {
+        String when = "ít phút nữa";
+        if (resetEpoch != null && resetEpoch.matches("\\d{1,11}")) {
+            when = "sau " + DateTimeFormatter.ofPattern("HH:mm").withZone(zone).format(Instant.ofEpochSecond(Long.parseLong(resetEpoch)));
+        }
+        return "GitHub đang tạm giới hạn lượt hỏi từ mạng này (hay gặp khi bật VPN / WARP hoặc dùng chung mạng) – thử lại " + when
+                + ". App vẫn dùng bình thường.";
     }
 
     /** Bản phát hành có file Setup hợp lệ (null nếu không có). */
@@ -216,6 +250,15 @@ public class UpdateService {
         try {
             Files.createDirectories(dir);
             cleanOld(dir, l.assetName());
+            if (l.sha256() != null && Files.isRegularFile(target) && l.sha256().equals(sha256(target))) {
+                // đã tải sẵn ở lần mở app trước mà chưa cài → dùng lại, không tải nữa
+                downloaded = Files.size(target);
+                readyFile = target;
+                readyVersion = l.version();
+                state = State.READY;
+                log.info("Update {} already downloaded: {}", l.version(), target);
+                return;
+            }
             HttpRequest req = HttpRequest.newBuilder(URI.create(l.downloadUrl())).timeout(Duration.ofMinutes(30))
                     .header("User-Agent", "StudioTool-Updater").GET().build();
             HttpResponse<InputStream> r = http.send(req, HttpResponse.BodyHandlers.ofInputStream());
@@ -254,6 +297,16 @@ public class UpdateService {
         }
     }
 
+    static String sha256(Path file) throws IOException, java.security.NoSuchAlgorithmException {
+        MessageDigest sha = MessageDigest.getInstance("SHA-256");
+        try (InputStream in = Files.newInputStream(file)) {
+            byte[] buf = new byte[1 << 16];
+            int n;
+            while ((n = in.read(buf)) > 0) sha.update(buf, 0, n);
+        }
+        return HexFormat.of().formatHex(sha.digest());
+    }
+
     /** Xoá file Setup của các lần cập nhật trước (giữ lại file đang tải). */
     private static void cleanOld(Path dir, String keep) {
         try (var files = Files.list(dir)) {
@@ -272,7 +325,8 @@ public class UpdateService {
     // ---------- cài đặt ----------
 
     /**
-     * Chạy Setup im lặng (có cửa sổ tiến trình). Setup gọi /app/quit để app này thoát gọn, cài đè rồi mở lại app.
+     * Chạy Setup im lặng (có cửa sổ tiến trình). /FASTUPDATE=1: giao diện bản này biết tự tải lại khi app mở lại, nên Setup tắt app
+     * thẳng qua API (không qua PowerShell), giữ cửa sổ đang mở, mở app trước rồi mới dọn bản cũ. Setup gọi /app/quit để app này thoát gọn, cài đè rồi mở lại app.
      */
     public synchronized Status install() throws IOException {
         if (!canInstall()) throw new IllegalStateException("Chỉ bản app desktop Windows mới tự cài được – tải file Setup ở trang GitHub");
@@ -292,7 +346,7 @@ public class UpdateService {
         }
         Path logFile = DesktopLauncher.home().resolve("logs").resolve("update-setup.log");
         Process p = new ProcessBuilder(readyFile.toString(), "/SILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/RESTARTAPP=1",
-                "/LOG=" + logFile).directory(readyFile.getParent().toFile()).start();
+                "/FASTUPDATE=1", "/LOG=" + logFile).directory(readyFile.getParent().toFile()).start();
         installer = p;
         state = State.INSTALLING;
         installStartedAt = Instant.now();

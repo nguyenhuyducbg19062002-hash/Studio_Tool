@@ -8,6 +8,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import java.awt.image.BufferedImage;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
+import java.time.LocalDate;
 import java.util.List;
 import java.util.Map;
 
@@ -42,7 +43,8 @@ class FlowVideoRequestsTest {
         String[][] cases = {{"BELUGA2", "banana-2.1", "low", "cat"}, {"BELUGA3", "banana-2.1", "medium", "dog"},
                 {"BELUGA4", "banana-2.1", "high", "snake"}, {"GEM_PIX_2", "banana-pro", null, "cat"}, {"HARBOR_SEAL", "banana-2-lite", null, "dog"}};
         for (String[] c : cases) {
-            Object built = FlowImageRequests.image(c[3], FlowImageRequests.model(c[1]), c[2], 2, List.of(), 123, "request", "workflow",
+            // banana-pro bị Google bỏ từ 22/12/2026 (tự đổi sang banana-2.1) → so payload cũ theo ngày trước đó
+            Object built = FlowImageRequests.image(c[3], FlowImageRequests.model(c[1], LocalDate.of(2026, 12, 21)), c[2], 2, List.of(), 123, "request", "workflow",
                     "project", "captcha", "batch");
             assertEquals(Json.write(f.get(c[0])), Json.write(built), c[0]);
         }
@@ -50,6 +52,12 @@ class FlowVideoRequestsTest {
         assertEquals(3, FlowImageRequests.aspect("16:9"));
         assertEquals("https://flow-content.google/image/ab-12?x=1",
                 FlowImageRequests.imageUrl(Json.parse("[[\"https://flow-content.google/image/ab-12?x\u003d1\"]]")));
+    }
+
+    @Test
+    void builtInBananaProIsReplacedFrom22December() {
+        assertEquals("GEM_PIX_2", FlowImageRequests.model("banana-pro", LocalDate.of(2026, 12, 21)).key());
+        assertEquals("BELUGA", FlowImageRequests.model("banana-pro", LocalDate.of(2026, 12, 22)).key());
     }
 
     @Test

@@ -28,7 +28,7 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 
 /**
- * Chỗ đặt link ảnh tham chiếu công khai cho 888API: Litterbox, pomf (lain / uguu), TOS; thứ tự thử và đổi chỗ khi 888API không tải được.
+ * Chỗ đặt link ảnh tham chiếu công khai cho 888API: Litterbox, tmpfile.link, pomf (lain / uguu), TOS; thứ tự thử và đổi chỗ khi 888API không tải được.
  * Tách từ Api888Service.java ngày 25/12/2026 (giữ nguyên logic).
  */
 final class Api888ImageHosts {
@@ -58,14 +58,14 @@ final class Api888ImageHosts {
                 int sc = res.statusCode();
                 if (sc / 100 == 4 && sc != 412 && sc != 429 && sc != 408) break; // lỗi do yêu cầu – thử lại vô ích
             } catch (IOException e) {
-                last = new IOException("Litterbox lỗi mạng: " + e.getMessage(), e);
+                last = new IOException("Litterbox lỗi mạng: " + reason(e), e);
             }
         }
         throw last;
     }
     /**
      * Thứ tự chỗ để ảnh khi 888API đã không đọc được link của ảnh {@code skip} lần: bắt đầu từ chỗ thứ {@code skip} trong vòng
-     * Litterbox → lain.la → uguu.se (→ TOS nếu có AK/SK), các chỗ còn lại làm dự phòng.
+     * Litterbox → tmpfile.link → lain.la → uguu.se (→ TOS nếu có AK/SK), các chỗ còn lại làm dự phòng.
      */
     List<Api888Service.Fallback> rotation(int skip, GeneratedFile f) {
         List<Api888Service.Fallback> ring = new ArrayList<>();
@@ -97,6 +97,13 @@ final class Api888ImageHosts {
             throw new IOException("TOS: " + e.getMessage(), e);
         }
     }
+    /**
+     * tmpfile.link: dịch vụ tạm miễn phí, link HTTPS công khai trỏ thẳng tới file, tự xoá sau 7 ngày – dự phòng số 1 khi Litterbox
+     * sập (28/12/2026: Litterbox lỗi 500, lain.la từ chối app 403, uguu.se mất tên miền → mọi clip 888API dừng).
+     */
+    static String tmpfile(Path p) throws IOException, InterruptedException {
+        return upload(p, "tmpfile.link", "https://tmpfile.link/api/upload", "file", "downloadLink");
+    }
     /** pomf2.lain.la (kiểu pomf): link HTTPS công khai trỏ thẳng tới file ảnh – dự phòng khi Litterbox sập. */
     static String lain(Path p) throws IOException, InterruptedException {
         return pomf(p, "pomf2.lain.la", "https://pomf2.lain.la/upload.php");
@@ -107,21 +114,37 @@ final class Api888ImageHosts {
     }
     /** Tải lên máy chủ kiểu pomf (trường files[], trả JSON có "url"). */
     static String pomf(Path p, String label, String endpoint) throws IOException, InterruptedException {
+        return upload(p, label, endpoint, "files[]", "url");
+    }
+    /** Link HTTPS ở trường {@code key} của JSON trả về; không có → null. */
+    static String jsonLink(String text, String key) {
+        java.util.regex.Matcher m = java.util.regex.Pattern
+                .compile("\"" + java.util.regex.Pattern.quote(key) + "\"\\s*:\\s*\"(https:[^\"]+)\"").matcher(text);
+        return m.find() ? m.group(1).replace("\\/", "/") : null;
+    }
+    /** Lý do lỗi mạng; ConnectException… hay không có nội dung → ghi tên lỗi thay vì "null". */
+    static String reason(IOException e) {
+        return e.getMessage() == null || e.getMessage().isBlank() ? "không kết nối được (" + e.getClass().getSimpleName() + ")" : e.getMessage();
+    }
+    /** Tải file lên bằng multipart (trường {@code field}), lấy link ở trường JSON {@code key}. */
+    private static String upload(Path p, String label, String endpoint, String field, String key) throws IOException, InterruptedException {
         byte[] file = readImage(p);
         String name = safeName(p);
         IOException last = null;
         for (long w : new long[] {0, 3000}) {
             if (w > 0) Thread.sleep(w);
             try {
-                HttpResponse<String> res = new Api888Service.Multipart().file("files[]", name, file).post(endpoint);
+                HttpResponse<String> res = new Api888Service.Multipart().file(field, name, file).post(endpoint);
                 String text = res.body() == null ? "" : res.body().trim();
                 if (res.statusCode() / 100 == 2) {
-                    java.util.regex.Matcher m = java.util.regex.Pattern.compile("\"url\"\\s*:\\s*\"(https:[^\"]+)\"").matcher(text);
-                    if (m.find()) return m.group(1).replace("\\/", "/");
+                    String link = jsonLink(text, key);
+                    if (link != null) return link;
                 }
                 last = new IOException(label + " không nhận ảnh (HTTP " + res.statusCode() + detail(text) + ")");
+                int sc = res.statusCode();
+                if (sc / 100 == 4 && sc != 429 && sc != 408) break; // bị từ chối – thử lại vô ích
             } catch (IOException e) {
-                last = new IOException(label + " lỗi mạng: " + e.getMessage(), e);
+                last = new IOException(label + " lỗi mạng: " + reason(e), e);
             }
         }
         throw last;
