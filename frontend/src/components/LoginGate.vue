@@ -9,6 +9,10 @@
       <div class="brand">Studio Tool</div>
       <p class="sub">Đăng nhập bằng tài khoản được cấp. Mỗi máy dùng một tài khoản.</p>
 
+      <!-- Bị thu quyền giữa phiên: lời nhắc nhẹ nhàng (không phải lỗi) thay vì màn đăng nhập trống trơn.
+           App không thoát, việc nền đang chạy vẫn chạy nốt và giữ kết quả. -->
+      <div v-if="!checking && sessionEnded" class="ended">Phiên đã kết thúc. Vui lòng đăng nhập lại.</div>
+
       <div v-if="checking" class="muted center">Đang kiểm tra tài khoản…</div>
 
       <!-- đổi mật khẩu khi đăng nhập bằng mật khẩu tạm -->
@@ -49,6 +53,7 @@ import TetPetals from './festive/TetPetals.vue'
 import TetLanterns from './festive/TetLanterns.vue'
 import TetConfetti from './festive/TetConfetti.vue'
 
+defineProps({ sessionEnded: { type: Boolean, default: false } })
 const emit = defineEmits(['licensed'])
 const reduce = !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
 
@@ -181,6 +186,16 @@ button {
 }
 button:disabled { opacity: 0.5; cursor: default; }
 .msg { margin-top: 12px; color: #b00; font-size: 13px; text-align: left; }
+.ended {
+  margin: 0 0 18px;
+  padding: 9px 12px;
+  border-radius: 10px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--accent-red, #c8102e);
+  background: color-mix(in srgb, var(--accent-gold, #e6b94f) 18%, transparent);
+  border: 1px solid color-mix(in srgb, var(--accent-gold, #e6b94f) 55%, transparent);
+}
 .foot { display: flex; justify-content: space-between; align-items: center; margin-top: 16px; }
 .muted { color: var(--gate-muted, #8a5a52); font-size: 12px; }
 .center { text-align: center; padding: 20px 0; }
