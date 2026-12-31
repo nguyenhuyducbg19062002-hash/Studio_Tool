@@ -18,6 +18,17 @@ html.dark {
   --el-color-primary-light-9: #312e81;
 }
 
+/* Tết 2027: nút chính / tab / ô chọn của Element Plus → đỏ son, viền gold ở bảng */
+html.tet {
+  --el-color-primary: #c8102e;
+  --el-color-primary-light-3: #dd5063;
+  --el-color-primary-light-5: #e68795;
+  --el-color-primary-light-7: #f0b4bd;
+  --el-color-primary-light-8: #f6ccd3;
+  --el-color-primary-light-9: #fdeaec;
+  --el-color-primary-dark-2: #a60d26;
+}
+
 .el-table {
   --el-table-row-hover-bg-color: #eef2ff;
   --el-table-header-bg-color: #f8fafc;

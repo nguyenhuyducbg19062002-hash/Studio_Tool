@@ -12,6 +12,12 @@ api.interceptors.response.use(
   (res) => res.data,
   (err) => {
     const d = err.response?.data
+    // Cổng App Manager: nghiệp vụ bị chặn (chưa có quyền / admin khóa giữa chừng) → báo Root quay về màn đăng nhập,
+    // không hiện toast (màn đăng nhập sẽ tự giải thích).
+    if (err.response?.status === 403 && d?.code === 'NEED_LICENSE') {
+      window.dispatchEvent(new Event('need-license'))
+      return Promise.reject(err)
+    }
     let msg =
       d?.error ||
       (err.code === 'ERR_NETWORK' || err.response?.status === 502 || err.response?.status === 504

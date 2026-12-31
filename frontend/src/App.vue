@@ -17,6 +17,9 @@ const route = useRoute()
 const settings = useSettingsStore()
 const ui = useUiStore()
 
+// Tết được ưu tiên hơn Giáng sinh: khi bật Tết thì ẩn trang trí Giáng sinh (tuyết, dây đèn, 🎄) để hai chủ đề không "đánh nhau".
+const xmas = computed(() => ui.christmas && !ui.tet)
+
 const groups = computed(() => {
   const out = []
   for (const r of routes.filter((x) => x.meta)) {
@@ -36,20 +39,22 @@ onMounted(() => {
 
 <template>
   <div class="flex h-full">
-    <ChristmasSnow v-if="ui.christmas" />
+    <ChristmasSnow v-if="xmas" />
     <!-- Sidebar -->
     <aside class="flex w-60 shrink-0 flex-col border-r border-slate-200/70 bg-white/95 dark:border-zinc-800 dark:bg-zinc-950/60">
       <div class="flex items-center gap-3 px-5 py-5">
         <div
           class="relative grid h-9 w-9 place-items-center rounded-xl text-white shadow-md"
-          :class="ui.christmas ? 'bg-gradient-to-br from-red-600 to-emerald-600' : 'bg-gradient-to-br from-indigo-500 to-fuchsia-500'"
+          :class="ui.tet ? 'bg-gradient-to-br from-red-600 to-amber-500' : xmas ? 'bg-gradient-to-br from-red-600 to-emerald-600' : 'bg-gradient-to-br from-indigo-500 to-fuchsia-500'"
         >
-          <span v-if="ui.christmas" class="text-lg leading-none">🎄</span>
+          <span v-if="ui.tet" class="text-lg leading-none">🧧</span>
+          <span v-else-if="xmas" class="text-lg leading-none">🎄</span>
           <el-icon v-else :size="18"><MagicStick /></el-icon>
         </div>
         <div>
           <div class="text-sm font-semibold leading-tight">Studio Tool</div>
-          <div v-if="ui.christmas" class="xmas-greeting text-[11px] font-medium">Giáng sinh an lành ✨</div>
+          <div v-if="ui.tet" class="tet-greeting text-[11px] font-medium">Chúc Mừng Năm Mới 🧧</div>
+          <div v-else-if="xmas" class="xmas-greeting text-[11px] font-medium">Giáng sinh an lành ✨</div>
           <div v-else class="text-[11px] text-slate-500 dark:text-zinc-400">Seedream · Seedance</div>
         </div>
       </div>
@@ -86,6 +91,16 @@ onMounted(() => {
         </div>
         <button
           class="flex w-full items-center justify-between rounded-lg px-3 py-2 text-xs transition"
+          :class="ui.tet ? 'bg-red-50 font-medium text-red-700 ring-1 ring-amber-200 hover:bg-red-100' : 'text-slate-500 hover:bg-slate-100 dark:text-zinc-400 dark:hover:bg-zinc-800'"
+          :title="ui.tet ? 'Tắt hiệu ứng Tết 2027' : 'Bật nền Tết + hoa mai/đào rơi'"
+          @click="ui.toggleTet()"
+        >
+          <span>🧧 Tết 2027: {{ ui.tet ? 'Bật' : 'Tắt' }}</span>
+          <el-switch :model-value="ui.tet" size="small" style="--el-switch-on-color: #c8102e" @click.stop @change="ui.toggleTet()" />
+        </button>
+        <button
+          v-if="!ui.tet"
+          class="flex w-full items-center justify-between rounded-lg px-3 py-2 text-xs transition"
           :class="ui.christmas ? 'bg-red-50 font-medium text-red-700 ring-1 ring-red-200 hover:bg-red-100' : 'text-slate-500 hover:bg-slate-100 dark:text-zinc-400 dark:hover:bg-zinc-800'"
           :title="ui.christmas ? 'Tắt hiệu ứng Giáng sinh, về giao diện tối' : 'Bật nền Giáng sinh + tuyết rơi'"
           @click="ui.toggleChristmas()"
@@ -94,7 +109,7 @@ onMounted(() => {
           <el-switch :model-value="ui.christmas" size="small" style="--el-switch-on-color: #dc2626" @click.stop @change="ui.toggleChristmas()" />
         </button>
         <button
-          v-if="!ui.christmas"
+          v-if="!ui.tet && !ui.christmas"
           class="flex w-full items-center justify-between rounded-lg px-3 py-2 text-xs text-slate-500 transition hover:bg-slate-100 dark:text-zinc-400 dark:hover:bg-zinc-800"
           @click="ui.toggleDark()"
         >
@@ -108,7 +123,7 @@ onMounted(() => {
 
     <!-- Content -->
     <main class="relative min-w-0 flex-1 overflow-y-auto">
-      <div v-if="ui.christmas" class="xmas-lights" aria-hidden="true">
+      <div v-if="xmas" class="xmas-lights" aria-hidden="true">
         <span v-for="(b, i) in lights" :key="i" :style="{ '--bulb': b.color, animationDelay: b.delay }" />
       </div>
       <router-view v-slot="{ Component }">

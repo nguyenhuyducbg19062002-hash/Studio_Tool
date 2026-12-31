@@ -8,10 +8,11 @@ import './style.css'
 import 'element-plus/dist/index.css'
 import 'element-plus/theme-chalk/dark/css-vars.css'
 import './element-overrides.css'
-import App from './App.vue'
+import Root from './Root.vue'
 import router from './router'
 
-const app = createApp(App)
+// Root bọc màn đăng nhập (LoginGate) quanh App: App chỉ hiện khi tài khoản còn quyền dùng Studio Tool.
+const app = createApp(Root)
 for (const [name, comp] of Object.entries(Icons)) app.component(name, comp)
 
 // Bản app desktop: báo cho backend biết cửa sổ còn mở (đóng cửa sổ → app thoát hoặc chạy nền nếu còn việc)

@@ -169,3 +169,102 @@ html.christmas {
     animation: none;
   }
 }
+
+/* ---------- Chủ đề Tết 2027 (class .tet trên <html>) ----------
+ * Tông đỏ son – vàng gold (hợp giao diện mới của App Manager web). Nền ấm, khung sáng viền gold,
+ * cánh hoa mai/đào rơi + lồng đèn + pháo giấy nằm ở màn đăng nhập (components/festive/*).
+ * Biến --gate-* / --accent-* cấp cho màn đăng nhập (LoginGate). Có bản dự phòng ở :root. */
+:root {
+  --accent-red: #c8102e;
+  --accent-gold: #e6b94f;
+  --gate-bg:
+    radial-gradient(900px 480px at 85% -10%, rgba(230, 185, 79, 0.28), transparent 60%),
+    radial-gradient(760px 460px at 10% 0%, rgba(200, 16, 46, 0.22), transparent 60%),
+    linear-gradient(160deg, #fff6ea, #fdeaec 55%, #fbe0c7);
+  --gate-card: rgba(255, 253, 249, 0.98);
+  --gate-text: #3a0d12;
+  --gate-muted: #8a5a52;
+}
+html.tet {
+  --accent-red: #c8102e;
+  --accent-gold: #e6b94f;
+  /* Mọi điểm nhấn tím (indigo) của app → đỏ son */
+  --color-indigo-50: #fdeaec;
+  --color-indigo-100: #fbd5da;
+  --color-indigo-200: #f6aab4;
+  --color-indigo-300: #ef7f8d;
+  --color-indigo-400: #e3505f;
+  --color-indigo-500: #d4213b;
+  --color-indigo-600: #c8102e;
+  --color-indigo-700: #a60d26;
+  --color-indigo-800: #7f0a1d;
+  --color-indigo-900: #5c0714;
+  /* Nút chính, tab, ô chọn của Element Plus → đỏ son */
+  --el-color-primary: #c8102e;
+  --el-color-primary-light-3: #dd5063;
+  --el-color-primary-light-5: #e68795;
+  --el-color-primary-light-7: #f0b4bd;
+  --el-color-primary-light-8: #f6ccd3;
+  --el-color-primary-light-9: #fdeaec;
+  --el-color-primary-dark-2: #a60d26;
+}
+/* Nền ấm sắc đỏ – vàng gold rất nhẹ */
+.tet body {
+  background:
+    radial-gradient(900px 440px at 85% -10%, rgba(230, 185, 79, 0.18), transparent 60%),
+    radial-gradient(760px 420px at 8% 0%, rgba(200, 16, 46, 0.12), transparent 60%),
+    linear-gradient(180deg, #fff7ee, #fdeef0 420px);
+}
+/* Dải gold mảnh trên đỉnh trang */
+.tet #app::before {
+  content: '';
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 3px;
+  z-index: 40;
+  pointer-events: none;
+  background: linear-gradient(90deg, var(--accent-gold), var(--accent-red) 35%, var(--accent-gold) 50%, var(--accent-red) 65%, var(--accent-gold));
+}
+.tet aside {
+  background: rgb(255 252 247 / 0.96) !important;
+  border-color: rgb(230 185 79 / 0.4) !important;
+}
+/* Khung nội dung: màu kem sáng, viền gold nhạt */
+.tet .card {
+  background: rgb(255 253 249 / 0.97);
+  box-shadow: 0 0 0 1px rgb(230 185 79 / 0.5), 0 12px 32px rgb(90 7 20 / 0.16);
+}
+.tet .el-table,
+.tet .el-table tr,
+.tet .el-table th.el-table__cell {
+  --el-table-bg-color: transparent;
+  --el-table-tr-bg-color: transparent;
+  --el-table-header-bg-color: rgb(253 234 236 / 0.85);
+  --el-table-row-hover-bg-color: rgb(253 234 236 / 0.9);
+  --el-table-expanded-cell-bg-color: rgb(255 255 255 / 0.6);
+  --el-table-border-color: rgb(230 185 79 / 0.45);
+}
+.tet .el-tabs__item.is-active,
+.tet .el-tabs__item:hover {
+  color: #a60d26;
+}
+.tet-greeting {
+  background: linear-gradient(90deg, #c8102e, #e6b94f, #ff6b78, #c8102e);
+  background-size: 300% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  animation: tet-shine 6s linear infinite;
+}
+@keyframes tet-shine {
+  to {
+    background-position: 300% 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .tet-greeting {
+    animation: none;
+  }
+}

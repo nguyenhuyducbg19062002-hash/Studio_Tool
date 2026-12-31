@@ -82,6 +82,8 @@ Thứ tự đợt: nhân vật, đạo cụ → ảnh 3D không gian `LOC-X.spac
 | `backend/src/main/java/ark/config/Config.java` | Đọc/ghi `config.properties` ngoài repo |
 | `backend/src/main/java/ark/config/SafeFiles.java` | Ghi file cấu hình / tài khoản an toàn khi máy tắt ngang (file tạm → ép xuống ổ → đổi tên) + bản chụp mỗi ngày `.ngay-YYYY-MM-DD` (giữ 7) |
 | `backend/src/main/java/ark/config/ListCacheResetFilter.java` | Mọi lệnh sửa (/api/ không phải GET) → quên số đếm dự án đã nhớ 15 s của `ScriptService.list()` |
+| `backend/src/main/java/ark/config/LicenseGateFilter.java` | Cổng đăng nhập App Manager: chặn nghiệp vụ `/api/**` khi máy chưa có quyền (`LicenseService.allowedCached()`, trả 403 `NEED_LICENSE`); luôn mở `/api/v1/license/*` + `/api/v1/app/*` (ping / heartbeat / closing / quit / update) |
+| `backend/src/main/java/ark/controller/LicenseController.java` | REST đăng nhập App Manager (`/api/v1/license`): trạng thái / đăng nhập / đổi mật khẩu / đăng xuất (luôn mở, không bị cổng chặn) |
 | `backend/src/main/java/ark/controller/ScriptProjectController.java` | REST kịch bản hàng loạt: nhập, gán ảnh, chạy, làm lại |
 | `backend/src/main/java/ark/controller/VeoController.java` | REST Veo cho màn kịch bản |
 | `backend/src/main/java/ark/controller/VeoAccountController.java` | REST tài khoản Google Flow |
@@ -100,6 +102,8 @@ Thứ tự đợt: nhân vật, đạo cụ → ảnh 3D không gian `LOC-X.spac
 | `backend/src/main/java/ark/entity/VeoUpload.java` | Ảnh đã tải lên Flow (chống tải lại) |
 | `backend/src/main/java/ark/repository/ScriptClipRepository.java` | JPA clip, cập nhật trạng thái có điều kiện (`moveIf`) |
 | `backend/src/main/java/ark/exception/GlobalExceptionHandler.java` | Lỗi → `ApiError` JSON |
+| `backend/src/main/java/ark/service/LicenseService.java` | Cổng đăng nhập App Manager (app `studio`): giữ trạng thái quyền (`allowedCached`), đăng nhập / đổi mật khẩu / kiểm lại máy chủ; nhúng SERVER + khóa công khai |
+| `backend/src/main/java/ark/service/LicenseClient.java` | Client App Manager (bản chép chung với PAM): khóa máy (`machineId`), đăng nhập 1 lần, giấy phép Ed25519 (3 ngày dùng offline), đổi mật khẩu tạm; lưu `%APPDATA%\AppManager\studio.json` |
 | `backend/src/main/java/ark/service/ProjectFolderService.java` | Dự án theo thư mục: đọc Excel PAM, đồng bộ `Ảnh tham chiếu/`, `Videos/` |
 | `backend/src/main/java/ark/service/ScriptImportService.java` | Excel → ScriptClip / ScriptReference |
 | `backend/src/main/java/ark/service/ScriptExcelReaders.java` | Đọc từng loại sheet Excel (KỊCH BẢN, NHÂN VẬT, BỐI CẢNH / ĐẠO CỤ, bộ KET QUA); `ScriptImportService` chỉ ghi DB |
@@ -174,7 +178,10 @@ Thứ tự đợt: nhân vật, đạo cụ → ảnh 3D không gian `LOC-X.spac
 | `backend/src/test/java/ark/entity/PamSeedanceInputsTest.java` | Test ảnh đầu vào theo đợt / mã bước PAM Seedance |
 | `backend/src/test/resources/flow/flowVideoStatusFixtures.json` | Mẫu phản hồi trạng thái video Flow |
 | `frontend/vite.config.js` | Dev server :5183, proxy `/api` |
-| `frontend/src/api.js` | Cổng gọi backend |
+| `frontend/src/Root.vue` | Bọc cổng đăng nhập App Manager quanh App: hiện `LoginGate` khi chưa có quyền, App khi có; áp chủ đề (Tết/sáng/tối) ngay trong setup trước khi màn đăng nhập hiện; nghe `need-license` + kiểm lại `/license/status` mỗi 5 phút (`silent`, nuốt lỗi mạng để người dùng giấy phép offline vẫn chạy) |
+| `frontend/src/components/LoginGate.vue` | Màn đăng nhập Tết 2027: ba trạng thái (kiểm tra / đăng nhập / đổi mật khẩu tạm), link "Quên mật khẩu?" tới `server`, "Thử lại"; gọi `/license/*` với `{ silent: true }`; pháo giấy khi đăng nhập thành công rồi mở app |
+| `frontend/src/components/festive/` | Hiệu ứng Tết của màn đăng nhập (dùng biến `--gate-*/--accent-*` ở `style.css`): `TetPetals` (canvas hoa mai/đào rơi), `TetLanterns` (lồng đèn đung đưa SVG/CSS), `TetConfetti` (pháo giấy một lần); tôn trọng `prefers-reduced-motion`, tạm dừng khi ẩn tab, dọn sạch khi rời màn |
+| `frontend/src/api.js` | Cổng gọi backend (403 `NEED_LICENSE` → phát sự kiện `need-license`, không toast) |
 | `frontend/src/router.js` | Định tuyến các trang |
 | `frontend/src/views/ScriptView.vue` | Màn kịch bản hàng loạt |
 | `frontend/src/components/BackgroundMusic.vue` | Nhạc nền ở sidebar: phát lặp, bật / tắt + âm lượng nhớ theo máy, bị chặn tự phát thì chờ cú bấm đầu tiên, Đổi bài |
