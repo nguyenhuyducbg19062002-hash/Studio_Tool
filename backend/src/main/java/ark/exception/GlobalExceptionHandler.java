@@ -63,28 +63,28 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(ArkException.class)
     public ResponseEntity<ApiError> upstream(ArkException e) {
         HttpStatus s = e.status() >= 400 && e.status() < 500 ? HttpStatus.BAD_REQUEST : HttpStatus.BAD_GATEWAY;
-        return ResponseEntity.status(s).body(new ApiError(e.getMessage(), e.code(), e.status(), e.requestId(), null));
+        return ResponseEntity.status(s).body(new ApiError(text(e, e.status()), e.code(), e.status(), e.requestId(), null));
     }
 
     /** Lỗi từ API BOTSD: 4xx → 400 kèm thông báo của BOTSD, còn lại 502. */
     @ExceptionHandler(ark.integration.botsd.BotsdException.class)
     public ResponseEntity<ApiError> botsd(ark.integration.botsd.BotsdException e) {
         HttpStatus s = e.status() >= 400 && e.status() < 500 ? HttpStatus.BAD_REQUEST : HttpStatus.BAD_GATEWAY;
-        return ResponseEntity.status(s).body(new ApiError("BOTSD: " + e.getMessage(), "BOTSD_" + e.status(), e.status(), null, null));
+        return ResponseEntity.status(s).body(new ApiError("BOTSD: " + text(e, e.status()), "BOTSD_" + e.status(), e.status(), null, null));
     }
 
     /** Lỗi từ 888API: 4xx → 400 kèm thông báo của 888API, còn lại 502. */
     @ExceptionHandler(ark.integration.api888.Api888Exception.class)
     public ResponseEntity<ApiError> api888(ark.integration.api888.Api888Exception e) {
         HttpStatus s = e.status() >= 400 && e.status() < 500 ? HttpStatus.BAD_REQUEST : HttpStatus.BAD_GATEWAY;
-        return ResponseEntity.status(s).body(new ApiError("888API: " + e.getMessage(), "API888_" + e.status(), e.status(), null, null));
+        return ResponseEntity.status(s).body(new ApiError("888API: " + text(e, e.status()), "API888_" + e.status(), e.status(), null, null));
     }
 
     /** Lỗi từ boyesir: 4xx → 400 kèm thông báo của boyesir, còn lại 502. */
     @ExceptionHandler(ark.integration.boyesir.BoyesirException.class)
     public ResponseEntity<ApiError> boyesir(ark.integration.boyesir.BoyesirException e) {
         HttpStatus s = e.status() >= 400 && e.status() < 500 ? HttpStatus.BAD_REQUEST : HttpStatus.BAD_GATEWAY;
-        return ResponseEntity.status(s).body(new ApiError("boyesir: " + e.getMessage(), "BOYESIR_" + e.status(), e.status(), null, null));
+        return ResponseEntity.status(s).body(new ApiError("boyesir: " + text(e, e.status()), "BOYESIR_" + e.status(), e.status(), null, null));
     }
 
     /** Trình duyệt đóng / tua video giữa chừng → kết nối bị ngắt: bình thường, không cần trả lỗi. */
@@ -118,7 +118,17 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(Exception.class)
     public ResponseEntity<ApiError> other(Exception e) {
         log.error("Unhandled error", e);
-        return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).body(ApiError.of(describe(e)));
+        return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).body(ApiError.of(plain(e)));
+    }
+
+    private static String text(Exception e, int status) {
+        if (status >= 500) log.warn("Nhà cung cấp lỗi: {}", e.toString());
+        return status >= 500 ? PlainError.of(e.toString(), null, "", false).line() : PlainError.clean(e.getMessage());
+    }
+
+    private static String plain(Exception e) {
+        PlainError.Text t = PlainError.of(describe(e), null, "", false);
+        return t == null ? describe(e) : t.line();
     }
 
     /** Human-readable message for logs / job errors. */

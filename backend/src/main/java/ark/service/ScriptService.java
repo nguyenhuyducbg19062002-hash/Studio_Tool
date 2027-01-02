@@ -673,7 +673,7 @@ public class ScriptService {
                         r.getFileId() == null ? null : dtos.get(r.getFileId()), used.getOrDefault(r.getCode(), 0),
                         r.getImagePrompt(), r.isPromptEdited(), r.getIdentityCode(), r.getImageStatus(),
                         r.getImageStatus() == ScriptReference.ImageStatus.GENERATING && imageRunner.lastLog(r.getId()) != null
-                                ? imageRunner.lastLog(r.getId()) : r.getImageError(),
+                                ? imageRunner.lastLog(r.getId()) : ScriptDtoParts.imageError(r),
                         check.blocked(r) ? r.getBlockedReason() : null,
                         r.getPendingFileId() == null ? null : dtos.get(r.getPendingFileId()),
                         r.getFaceFileId() == null ? null : dtos.get(r.getFaceFileId()), r.maybeSent()))
@@ -984,7 +984,7 @@ public class ScriptService {
                 .imagesFailed((int) refs.values().stream().filter(r -> r.getImageStatus() == ScriptReference.ImageStatus.FAILED).count())
                 .imagesReview((int) refs.values().stream().filter(r -> r.getImageStatus() == ScriptReference.ImageStatus.REVIEW).count())
                 .autoApproveImages(p.isAutoApproveImages()).refSaveMode(p.getRefSaveMode()).refSaveDir(p.getRefSaveDir())
-                .pausedReason(p.getPausedReason()).cooldownUntil(p.getCooldownUntil()).createdAt(p.getCreatedAt())
+                .pausedReason(ark.exception.PlainError.clean(p.getPausedReason())).cooldownUntil(p.getCooldownUntil()).createdAt(p.getCreatedAt())
                 .counts(counts).refsTotal(refs.size()).refsMissing(missing).blockedClips(blocked).warningClips(warn)
                 .onlySelected(p.isOnlySelected())
                 .provider(p.getProvider()).botsdModel(p.getBotsdModel()).botsdResolution(p.getBotsdResolution())
@@ -1014,9 +1014,7 @@ public class ScriptService {
         String err = c.getError();
         if (c.getStatus() == ScriptClip.Status.GENERATING && runner.lastLog(c.getId()) != null) err = runner.lastLog(c.getId());
         // lỗi kỹ thuật → lời dễ hiểu (đang chạy thì err là dòng tiến độ, không dịch)
-        ark.integration.flow.FlowErrors.Friendly f = c.getStatus() == ScriptClip.Status.GENERATING ? null
-                : c.maybeSent() ? new ark.integration.flow.FlowErrors.Friendly("Chưa chắc đã gửi", err, "MAYBE_SENT")
-                : ark.integration.flow.FlowErrors.friendly(err);
+        ark.integration.flow.FlowErrors.Friendly f = c.getStatus() == ScriptClip.Status.GENERATING ? null : ScriptDtoParts.friendly(c);
         return ScriptClipDto.builder().id(c.getId()).code(c.getCode()).seq(c.getSeq()).sceneTitle(c.getSceneTitle())
                 .timecode(c.getTimecode()).duration(c.getDuration()).refCodes(c.refList())
                 .missingRefs(check.missing(c)).prompt(c.getPrompt()).promptVi(c.getPromptVi())

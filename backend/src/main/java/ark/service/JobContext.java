@@ -36,6 +36,8 @@ public class JobContext {
 
     /** Việc đã gửi ({@link #taskId}) chưa có kết quả về. */
     private volatile boolean awaitingResult;
+    /** Đã gửi mà không rõ bên kia nhận chưa. */
+    private volatile boolean maybeSent;
     private final WorkGate gate;
     private final Consumer<String> taskSaver;
 
@@ -72,7 +74,7 @@ public class JobContext {
     /** Gửi việc tạo video: lưu mã việc vào DB ngay để app tắt giữa chừng thì lần sau lấy kết quả về. */
     public String send(Callable<String> submit) throws Exception {
         return gate.send(() -> {
-            String id = submit.call();
+            String id = submitOnce(submit);
             taskId = id;
             awaitingResult = true;
             try {
@@ -86,7 +88,20 @@ public class JobContext {
 
     /** Việc trả kết quả ngay, không có mã để hỏi lại (tạo ảnh): tắt app phải chờ nó xong. */
     public <T> T finishOnceStarted(Callable<T> work) throws Exception {
-        return gate.send(work);
+        return gate.send(() -> submitOnce(work));
+    }
+
+    /** Lỗi lúc gửi mà không phải lời từ chối rõ ràng: nhớ lại để báo người dùng đừng gửi lại ngay. */
+    private <T> T submitOnce(Callable<T> work) throws Exception {
+        try {
+            return work.call();
+        } catch (Exception e) {
+            boolean refused = e instanceof IllegalArgumentException || e instanceof IllegalStateException && !(e instanceof ark.service.access.SubmitUncertain)
+                    || e instanceof InterruptedException || ark.service.access.SubmitUncertain.notSent(e)
+                    || e.getClass().getName().startsWith("ark.integration.") && !String.valueOf(e).matches("(?s).*HTTP 5\\d\\d.*");
+            maybeSent = !refused;
+            throw e;
+        }
     }
 
     /** Vòng chờ phải thoát: người dùng bấm Dừng, hoặc app dừng việc nền. */

@@ -23,6 +23,7 @@ import ark.dto.JobDto;
 import ark.dto.PageResponse;
 import ark.entity.JobRecord;
 import ark.exception.GlobalExceptionHandler;
+import ark.exception.PlainError;
 import ark.repository.GeneratedFileRepository;
 import ark.repository.JobRecordRepository;
 import ark.service.access.BackgroundWork;
@@ -120,7 +121,8 @@ public class JobService implements BackgroundWork {
             ctx.log(resumable ? "App dừng việc nền – mở lại app sẽ lấy kết quả về, không gửi lại." : "Đã dừng.");
         } catch (Exception e) {
             if (keepFollowing(ctx, e)) return; // finally vẫn lưu bản ghi
-            ctx.setError(GlobalExceptionHandler.describe(e));
+            log.warn("Job {} lỗi", ctx.getId(), e);
+            ctx.setError(plain(ctx, e));
             ctx.setStatus(JobRecord.Status.FAILED);
             ctx.log("LỖI: " + ctx.getError());
         } finally {
@@ -141,6 +143,14 @@ public class JobService implements BackgroundWork {
         }
     }
 
+    private static String plain(JobContext ctx, Exception e) {
+        String raw = GlobalExceptionHandler.describe(e);
+        if (e instanceof ark.service.access.SubmitUncertain) return raw;
+        PlainError.Sent sent = ctx.isAwaitingResult() ? PlainError.Sent.YES : ctx.isMaybeSent() ? PlainError.Sent.MAYBE : PlainError.Sent.NO;
+        PlainError.Text t = PlainError.of(raw, sent, JobRecord.VIDEO.equals(ctx.getType()) ? "video" : "ảnh", false);
+        return t == null ? raw : t.line();
+    }
+
     /** Số lần một job đã gửi được theo dõi lại sau lỗi mạng (khoảng 10 phút). */
     private static final int FOLLOW_TRIES = 120;
     private final Map<String, Integer> follows = new ConcurrentHashMap<>();
@@ -152,7 +162,7 @@ public class JobService implements BackgroundWork {
         if (!network || ctx.cancelledByUser() || !JobRecord.VIDEO.equals(ctx.getType()) || !ctx.isAwaitingResult() || ctx.getTaskId() == null) return false;
         if (follows.merge(ctx.getId(), 1, Integer::sum) > FOLLOW_TRIES) return false;
         ctx.setStatus(JobRecord.Status.RUNNING);
-        ctx.log("Mất kết nối khi lấy kết quả (" + GlobalExceptionHandler.describe(e) + ") – video đã gửi, app tự lấy tiếp, không gửi lại.");
+        ctx.log("Mất kết nối khi lấy kết quả – video đã gửi, app tự lấy tiếp, không gửi lại.");
         return true;
     }
 

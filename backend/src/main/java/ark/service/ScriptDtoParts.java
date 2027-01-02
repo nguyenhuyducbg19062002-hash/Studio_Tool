@@ -94,4 +94,24 @@ final class ScriptDtoParts {
         if (fileId == null) return null;
         return file(fileId, pageFiles).map(sr.fileLibrary::toDto).orElse(null);
     }
+
+    /** Lời dễ hiểu cho lỗi của clip; null = câu gốc đã rõ. */
+    static ark.integration.flow.FlowErrors.Friendly friendly(ark.entity.ScriptClip c) {
+        String err = c.getError();
+        if (c.maybeSent()) return new ark.integration.flow.FlowErrors.Friendly("Chưa chắc đã gửi", err, "MAYBE_SENT");
+        ark.integration.flow.FlowErrors.Friendly f = ark.integration.flow.FlowErrors.friendly(err);
+        // mã của Google thì giữ lời giải thích riêng, trừ lỗi đường truyền: lời chung nói được clip đã gửi chưa
+        if (f != null && !(c.getTaskId() != null && java.util.Set.of("Lỗi mạng", "DOWNLOAD_FAILED", "JOB_MISSING").contains(f.code()))) return f;
+        boolean waiting = c.getStatus() == ark.entity.ScriptClip.Status.PENDING;
+        ark.exception.PlainError.Text t = ark.exception.PlainError.of(err, c.getTaskId() == null ? ark.exception.PlainError.Sent.NO : ark.exception.PlainError.Sent.YES,
+                "clip", waiting);
+        return t != null ? new ark.integration.flow.FlowErrors.Friendly(t.title(), t.hint(), f == null ? "LOI" : f.code()) : f;
+    }
+
+    static String imageError(ark.entity.ScriptReference r) {
+        if (r.getImageError() == null || r.maybeSent()) return r.getImageError();
+        ark.exception.PlainError.Text t = ark.exception.PlainError.of(r.getImageError(), r.getRemoteJob() == null ? ark.exception.PlainError.Sent.NO
+                : ark.exception.PlainError.Sent.YES, "ảnh", r.getImageStatus() == ark.entity.ScriptReference.ImageStatus.PENDING);
+        return t == null ? r.getImageError() : t.line();
+    }
 }
