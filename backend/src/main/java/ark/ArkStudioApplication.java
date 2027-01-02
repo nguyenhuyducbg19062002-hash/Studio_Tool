@@ -16,9 +16,6 @@ public class ArkStudioApplication {
         if (System.getProperty("jdk.http.auth.tunneling.disabledSchemes") == null) {
             System.setProperty("jdk.http.auth.tunneling.disabledSchemes", "");
         }
-        // H2 (AUTO_SERVER) hỏi tên máy theo IP lúc mở DB: máy bật VPN / Cloudflare WARP phải chờ 8–12 giây mỗi lần mở app. Chỉ định
-        // địa chỉ nội bộ thì khỏi hỏi (0,4 giây), và cổng DB chỉ nghe trên máy này (28/12/2026) – phải đặt trước khi mở DB.
-        if (System.getProperty("h2.bindAddress") == null) System.setProperty("h2.bindAddress", "127.0.0.1");
         // Bản app desktop (jpackage truyền -Dark.desktop=true): cửa sổ riêng + khay hệ thống, dữ liệu ở %USERPROFILE%\.studio-tool
         if (Boolean.getBoolean("ark.desktop") || java.util.Arrays.asList(args).contains("--desktop")) {
             ark.desktop.DesktopLauncher.launch(args);
