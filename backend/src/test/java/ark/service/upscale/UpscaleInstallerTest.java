@@ -71,12 +71,40 @@ class UpscaleInstallerTest {
             Path dir = tmp.resolve("tools").resolve("tool");
             Files.createDirectories(dir);
             Files.writeString(dir.resolve("cu.txt"), "bản đang dùng");
-            UpscaleInstaller in = new UpscaleInstaller(m -> { });
+            UpscaleInstaller in = new UpscaleInstaller(m -> { }, () -> false);
             assertThrows(IOException.class, () -> in.install(new UpscaleInstaller.Tool("Thử", url, "0".repeat(64)), dir));
             assertTrue(Files.exists(dir.resolve("cu.txt")));
             String real = java.util.HexFormat.of().formatHex(java.security.MessageDigest.getInstance("SHA-256").digest(body));
             in.install(new UpscaleInstaller.Tool("Thử", url, real), dir);
             assertTrue(Files.isRegularFile(dir.resolve("tool.exe")));
+        } finally {
+            http.stop(0);
+        }
+    }
+
+    /** App dừng việc nền thì đang tải cũng dừng, không để lại gói dở. */
+    @Test
+    void downloadStopsWithTheApp() throws Exception {
+        var http = com.sun.net.httpserver.HttpServer.create(new java.net.InetSocketAddress("127.0.0.1", 0), 0);
+        http.createContext("/", x -> {
+            x.sendResponseHeaders(200, 1000L << 20);
+            try {
+                for (byte[] b = new byte[1 << 16]; ; Thread.sleep(5)) x.getResponseBody().write(b);
+            } catch (Exception e) {
+                x.close();
+            }
+        });
+        http.start();
+        try {
+            long end = System.currentTimeMillis() + 500;
+            UpscaleInstaller in = new UpscaleInstaller(m -> { }, () -> System.currentTimeMillis() > end);
+            Path dir = tmp.resolve("tools").resolve("tool");
+            String url = "http://127.0.0.1:" + http.getAddress().getPort() + "/t.zip";
+            org.junit.jupiter.api.Assertions.assertTimeoutPreemptively(java.time.Duration.ofSeconds(10), () -> assertThrows(
+                    ark.service.access.WorkGate.Stopped.class, () -> in.install(new UpscaleInstaller.Tool("Thử", url, null), dir)));
+            try (var left = Files.list(dir.getParent())) {
+                assertTrue(left.findAny().isEmpty());
+            }
         } finally {
             http.stop(0);
         }

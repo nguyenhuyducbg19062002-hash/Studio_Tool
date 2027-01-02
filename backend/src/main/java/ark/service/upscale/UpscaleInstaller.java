@@ -104,7 +104,9 @@ final class UpscaleInstaller {
     private void run(List<String> cmd, java.util.Map<String, String> env, String what) throws Exception {
         ProcessBuilder pb = new ProcessBuilder(cmd).redirectErrorStream(true);
         pb.environment().putAll(env);
+        check();
         Process p = pb.start();
+        killWhenStopped(p);
         StringBuilder tail = new StringBuilder();
         try (java.io.BufferedReader r = new java.io.BufferedReader(new java.io.InputStreamReader(p.getInputStream(),
                 java.nio.charset.StandardCharsets.UTF_8))) {
@@ -117,15 +119,42 @@ final class UpscaleInstaller {
                 say.accept(what + ": " + (line.length() > 140 ? line.substring(0, 140) : line));
             }
         }
-        if (p.waitFor() != 0) throw new IOException(what + " lỗi (mã " + p.exitValue() + "): " + tail);
+        int code = p.waitFor();
+        check();
+        if (code != 0) throw new IOException(what + " lỗi (mã " + p.exitValue() + "): " + tail);
     }
 
     private final Consumer<String> say;
     private final HttpClient http = HttpClient.newBuilder().followRedirects(HttpClient.Redirect.ALWAYS)
             .connectTimeout(Duration.ofSeconds(30)).build();
 
-    UpscaleInstaller(Consumer<String> say) {
+    /** App dừng việc nền (mất quyền / mất mạng / thoát). */
+    private final java.util.function.BooleanSupplier stop;
+
+    UpscaleInstaller(Consumer<String> say, java.util.function.BooleanSupplier stop) {
         this.say = say;
+        this.stop = stop;
+    }
+
+    private void check() throws ark.service.access.WorkGate.Stopped {
+        if (stop.getAsBoolean()) throw new ark.service.access.WorkGate.Stopped();
+    }
+
+    /** Lệnh tải có thể im lặng lâu (không có dòng nào để đọc): luồng riêng xem app có phải dừng không. */
+    private void killWhenStopped(Process p) {
+        Thread t = new Thread(() -> {
+            try {
+                while (!p.waitFor(500, java.util.concurrent.TimeUnit.MILLISECONDS)) {
+                    if (!stop.getAsBoolean()) continue;
+                    p.descendants().forEach(ProcessHandle::destroyForcibly);
+                    p.destroyForcibly();
+                }
+            } catch (InterruptedException ignored) {
+                // luồng nền, app đang tắt
+            }
+        }, "upscale-install-stop");
+        t.setDaemon(true);
+        t.start();
     }
 
     /** Cài Video2X vào tools/video2x. @return đường dẫn video2x.exe */
@@ -177,6 +206,7 @@ final class UpscaleInstaller {
             if (tool.sha256() != null && !tool.sha256().equalsIgnoreCase(got)) {
                 throw new IOException("Gói " + name + " tải về không khớp mã kiểm tra của nhà phát hành – đã bỏ, không cài");
             }
+            check();
             say.accept("Đang giải nén " + name + "…");
             deleteTree(stage);
             unzip(zip, stage);
@@ -200,6 +230,7 @@ final class UpscaleInstaller {
             long got = 0, shown = 0;
             int n;
             while ((n = in.read(buf)) > 0) {
+                check();
                 out.write(buf, 0, n);
                 sha.update(buf, 0, n);
                 got += n;

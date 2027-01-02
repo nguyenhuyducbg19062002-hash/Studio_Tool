@@ -52,7 +52,10 @@ public class Upscale4kService implements ark.service.access.BackgroundWork {
     });
     private volatile Long runningClip;
     private volatile String runningLog;
+    /** Người dùng bấm Huỷ clip đang nâng. */
     private volatile boolean cancelRunning;
+    /** App dừng việc nền: clip đang nâng về lại hàng đợi. Nhớ lại, vì cổng có thể mở lại trước khi tool thoát xong. */
+    private volatile boolean halted;
     /** Báo "chưa cài tool" một lần thôi, không lặp mỗi 4 giây. */
     private volatile String lastNotReady;
 
@@ -96,7 +99,7 @@ public class Upscale4kService implements ark.service.access.BackgroundWork {
 
     @PreDestroy
     void stop() {
-        cancelRunning = true;
+        halt();
         worker.shutdown(); // không ngắt luồng: ngắt lúc đang ghi có thể làm hỏng file H2
     }
 
@@ -239,7 +242,7 @@ public class Upscale4kService implements ark.service.access.BackgroundWork {
         installError = null;
         Thread t = new Thread(() -> {
             try {
-                UpscaleInstaller in = new UpscaleInstaller(line -> installing = line);
+                UpscaleInstaller in = new UpscaleInstaller(line -> installing = line, () -> !gate.running());
                 UpscaleSettings s = settings();
                 if (s.engineEnum() == UpscaleSettings.Engine.RTX) {
                     if (!s.rtxInstalled()) in.installRtx();
@@ -253,6 +256,8 @@ public class Upscale4kService implements ark.service.access.BackgroundWork {
                 }
                 config.save();
                 log.info("Đã cài công cụ 4K vào {}", UpscaleInstaller.toolsDir());
+            } catch (ark.service.access.WorkGate.Stopped e) {
+                log.info("Dừng tải công cụ 4K, lần sau tải lại");
             } catch (Throwable e) {
                 installError = "Không tải được công cụ 4K: " + (e.getMessage() == null ? e.toString() : e.getMessage());
                 installFailedAt = System.currentTimeMillis();
@@ -274,7 +279,7 @@ public class Upscale4kService implements ark.service.access.BackgroundWork {
             if (missingTools(s)) {
                 // tự cài khi 4K đang bật hoặc có clip xếp tay; lỗi mạng thì 10 phút sau thử lại
                 boolean want = s.enabled() || rows.countByStatus(ClipUpscale.Status.QUEUED) > 0;
-                if (want && gate.acceptsNew() && System.currentTimeMillis() - installFailedAt > 600_000) install();
+                if (want && !"false".equals(System.getProperty("ark.upscale.auto-install")) && gate.acceptsNew() && System.currentTimeMillis() - installFailedAt > 600_000) install();
                 return;
             }
             ScriptClip next = pickNext(s);
@@ -289,8 +294,9 @@ public class Upscale4kService implements ark.service.access.BackgroundWork {
                 return;
             }
             Long id = next.getId();
-            runningClip = id;
             cancelRunning = false;
+            halted = false;
+            runningClip = id;
             runningLog = "Chuẩn bị nâng 4K…";
             worker.submit(() -> process(id, s));
         } catch (Exception e) {
@@ -330,24 +336,28 @@ public class Upscale4kService implements ark.service.access.BackgroundWork {
             if (!Files.isRegularFile(src)) throw new java.io.IOException("Không còn file video gốc: " + src);
             Path out = src.getParent().resolve("4K").resolve(UpscaleEngine.stem(src) + ".mp4");
             log.info("Nâng 4K clip {} ({}) → {}", c.getCode(), s.engine(), out);
-            boolean made = new UpscaleEngine(s, line -> runningLog = line, () -> cancelRunning).run(src, out);
+            boolean made = new UpscaleEngine(s, line -> runningLog = line, this::mustStop).run(src, out);
             u.setStatus(ClipUpscale.Status.DONE);
             u.setOutPath(made ? out.toString() : src.toString());
             u.setError(made ? null : "Video gốc đã ≥ " + s.shortSide() + "p – giữ nguyên");
             u.setFinishedAt(Instant.now());
             rows.save(u);
         } catch (UpscaleEngine.Cancelled e) {
-            if (u != null && !gate.running()) requeue(u); // app dừng việc nền, không phải người dùng bấm Huỷ
+            if (u != null && halted) requeue(u);
             else if (u != null) fail(u, e.getMessage());
         } catch (Throwable e) {
             log.warn("Nâng 4K clip {} lỗi: {}", clipId, e.toString());
-            if (u != null && !gate.running()) requeue(u);
+            if (u != null && halted) requeue(u);
             else if (u != null) fail(u, e.getMessage() == null ? e.toString() : e.getMessage());
         } finally {
             runningClip = null;
             runningLog = null;
-            cancelRunning = false;
         }
+    }
+
+    private boolean mustStop() {
+        if (!cancelRunning && !gate.running()) halted = true;
+        return cancelRunning || halted;
     }
 
     private void requeue(ClipUpscale u) {
@@ -363,7 +373,7 @@ public class Upscale4kService implements ark.service.access.BackgroundWork {
 
     @Override
     public void halt() {
-        if (runningClip != null) cancelRunning = true;
+        if (!cancelRunning) halted = true;
     }
 
     private void fail(ClipUpscale u, String msg) {
