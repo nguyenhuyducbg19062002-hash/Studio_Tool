@@ -588,9 +588,13 @@ let heavyAt = 0
  * đang xem (+ ảnh khi đang ở tab ảnh / đang tạo ảnh); cảnh + thông số clip 60 giây mới tải lại một lần.
  */
 async function refresh(all = true, light = false) {
-  await projects.run()
-  if (!currentId.value && projects.data.value?.length) currentId.value = projects.data.value[0].id
-  if (currentId.value && !project.value) currentId.value = projects.data.value?.[0]?.id || null
+  const asked = currentId.value
+  const list = await projects.run()
+  // Chỉ danh sách hỏi SAU khi chọn dự án mới được nói dự án đó không còn; kết quả về muộn không bao giờ đổi dự án đang chọn
+  if (list && currentId.value === asked && !list.some((p) => p.id === asked)) {
+    currentId.value = list[0]?.id || null
+    if (asked && list[0]) ElMessage.warning(`Dự án đang mở không còn nữa – đã chuyển sang “${list[0].name}”`)
+  }
   const imgs = project.value?.imagesPending > 0
   if (currentId.value && all) {
     const heavy = !light || Date.now() - heavyAt > 60000
@@ -648,6 +652,12 @@ watch(currentId, () => {
   expanded.value = []
   importResult.value = null
   clearSelection()
+  // không để clip / ảnh của dự án cũ nằm dưới tên dự án mới trong lúc tải
+  clips.data.value = { items: [], total: 0 }
+  refs.data.value = []
+  scenes.data.value = []
+  specs.data.value = []
+  sceneSel.value = []
   if (project.value) Object.assign(settings, pick(project.value))
   if (currentId.value) {
     clips.run()
@@ -738,17 +748,20 @@ async function onResultFolderPicked(e, intoCurrent) {
 async function importExcel(fileOrFiles, intoCurrent) {
   const files = Array.isArray(fileOrFiles) ? fileOrFiles : [fileOrFiles]
   importing.value = true
+  const pid = currentId.value
   try {
     const fd = new FormData()
     for (const f of files) fd.append('files', f)
     if (intoCurrent && currentId.value) fd.append('projectId', currentId.value)
     const r = await api.post('/script-projects/import', fd, { timeout: 300000 })
-    importResult.value = r
-    currentId.value = r.project.id
+    if (currentId.value === pid) { // đã tự chuyển sang dự án khác trong lúc nhập thì để yên
+      importResult.value = r
+      currentId.value = r.project.id
+    }
     ElMessage.success(`Đã nhập ${r.created + r.updated + r.unchanged} clip (${r.created} mới, ${r.updated} cập nhật)`)
     await refresh()
     refs.run()
-    if (r.project.refsMissing) tab.value = 'refs'
+    if (r.project.refsMissing && currentId.value === r.project.id) tab.value = 'refs'
     if (r.warnings?.length) console.info('Cảnh báo khi nhập:', r.warnings)
     return true
   } catch {
@@ -844,10 +857,13 @@ async function onFolderOpened(r) {
 }
 async function rescan() {
   busy.value = 'rescan'
+  const pid = currentId.value
   try {
-    const r = await api.post(`/script-projects/${currentId.value}/rescan`, null, { timeout: 300000 })
-    importResult.value = r.imported
-    folderScan.value = r.scan
+    const r = await api.post(`/script-projects/${pid}/rescan`, null, { timeout: 300000 })
+    if (currentId.value === pid) {
+      importResult.value = r.imported
+      folderScan.value = r.scan
+    }
     const i = r.imported
     const sy = r.synced || {}
     ElMessage.success(`Đã quét lại: ${i.created + i.updated + i.unchanged} cảnh (${i.created} mới, ${i.updated} cập nhật) · gán ${sy.refsAssigned || 0} ảnh từ thư mục · ${sy.scenesDone || 0} cảnh nhận video có sẵn` + (sy.scenesReopened ? ` · ${sy.scenesReopened} cảnh mất video → chờ tạo lại` : '') + (sy.refsCleared ? ` · ${sy.refsCleared} mã mất ảnh (đã xoá trong thư mục) → thiếu ảnh` : '') + (sy.upscaleLost ? ` · ${sy.upscaleLost} clip mất file 4K → nâng 4K lại` : ''))
@@ -860,6 +876,7 @@ async function rescan() {
 const openInExplorer = (p) => api.post('/system/open-folder', { path: p })
 
 async function removeProject() {
+  const pid = currentId.value
   await ElMessageBox.confirm(`Xoá dự án "${project.value.name}"? Video đã tạo vẫn giữ trong thư viện.`, 'Xoá dự án', { type: 'warning' })
   let deleteImages = false
   try {
@@ -869,13 +886,18 @@ async function removeProject() {
   } catch (a) {
     if (a === 'close') return
   }
-  await act('delete', () => api.delete(`/script-projects/${currentId.value}`, { params: { deleteImages } }))
-  currentId.value = projects.data.value?.[0]?.id || null
+  await askBeforePayingAgain((paidLost) => act('delete', async () => {
+    await api.delete(`/script-projects/${pid}`, { params: { deleteImages, paidLost } })
+    if (currentId.value === pid) currentId.value = (projects.data.value || []).find((p) => p.id !== pid)?.id || null
+  }), { title: 'Còn video đã trả tiền chưa lấy về', yes: 'Vẫn xoá' })
 }
 
 async function submitRedo() {
-  await askBeforePayingAgain((payAgain) => act('redo', () => api.post(`/script-projects/${currentId.value}/redo`, { ...redo, payAgain })))
+  const pid = currentId.value
+  const body = { ...redo }
+  await askBeforePayingAgain((payAgain) => act('redo', () => api.post(`/script-projects/${pid}/redo`, { ...body, payAgain })))
   ElMessage.success('Đã đưa các clip vào hàng đợi làm lại (ưu tiên chạy trước)')
+  if (currentId.value !== pid) return
   redo.codes = ''
   redo.note = ''
 }
@@ -981,9 +1003,10 @@ const variantsOf = (code) => variantIndex.value.get(code) || NO_VARIANTS
 async function syncOutfits(r) {
   const codes = variantsOf(r.code)
   if (!codes.length) return
+  const pid = currentId.value
   await ElMessageBox.confirm(`Tạo lại ${codes.length} trang phục (${codes.join(', ')}) theo mặt hiện tại của ${r.code}? Ảnh mới vào mục chờ duyệt, ảnh đang dùng giữ nguyên tới khi bạn duyệt.`,
     'Đồng bộ trang phục', { confirmButtonText: 'Tạo lại', cancelButtonText: 'Huỷ' })
-  await generateRefs(codes, true)
+  await generateRefs(codes, true, pid)
 }
 async function setRef(code, fileId) {
   await act('ref' + code, () => api.put(`/script-projects/${currentId.value}/references/${encodeURIComponent(code)}`, { fileId }))
@@ -993,9 +1016,9 @@ function onPicked(_refs, files) {
   if (pickerFor.value && files?.[0]) setRef(pickerFor.value, files[0].id)
   pickerFor.value = null
 }
-async function generateRefs(codes = [], overwrite = false) {
+async function generateRefs(codes = [], overwrite = false, pid = currentId.value) {
   await askBeforePayingAgain((payAgain) => act('gen' + (codes[0] || ''), async () => {
-    await setRefsFor((pid) => api.post(`/script-projects/${pid}/references/generate`, { codes, overwrite, payAgain }))
+    await setRefsFor(() => api.post(`/script-projects/${pid}/references/generate`, { codes, overwrite, payAgain }), pid)
   }))
   ElMessage.success(codes.length ? `Đã đưa ${codes.length > 5 ? codes.length + ' mã' : codes.join(', ')} vào hàng đợi tạo ảnh` : 'Đã đưa các mã còn thiếu vào hàng đợi tạo ảnh')
 }
@@ -1011,10 +1034,11 @@ async function rejectRef(r) {
 }
 async function approveAll() {
   const n = project.value?.imagesReview || 0
+  const pid = currentId.value
   await ElMessageBox.confirm(`Duyệt ${n} ảnh đang chờ? Ảnh được đổi tên theo mã và dùng ngay cho clip.`, 'Duyệt tất cả', { type: 'info' })
   try {
     await act('approveAll', async () => {
-      await setRefsFor((pid) => api.post(`/script-projects/${pid}/references/approve-all`))
+      await setRefsFor(() => api.post(`/script-projects/${pid}/references/approve-all`), pid)
     })
     ElMessage.success(`Đã duyệt ${n} ảnh`)
   } finally {
@@ -1070,6 +1094,7 @@ const aiProgress = ref('')
 /** Model Language viết lại prompt cho mọi mã còn thiếu ảnh (3 mã song song), lưu luôn. */
 async function aiWriteAll() {
   const list = aiTargets.value
+  const pid = currentId.value // giữ dự án lúc bấm: đổi dự án thì dừng, không ghi prompt sang dự án khác
   if (!list.length) return
   await ElMessageBox.confirm(
     `Bước này CHỈ viết lại chữ prompt (chưa tạo ảnh): model ngôn ngữ ${promptWriterName.value} (BytePlus, tốn một ít token) viết lại prompt cho ${list.length} mã còn thiếu ảnh, bỏ qua mã đã sửa prompt tay.
@@ -1080,7 +1105,6 @@ async function aiWriteAll() {
     { type: 'info' }
   )
   busy.value = 'aiAll'
-  const pid = currentId.value // giữ dự án lúc bấm: đổi dự án thì dừng, không ghi prompt sang dự án khác
   let done = 0
   const failed = []
   const queue = [...list]
@@ -1117,8 +1141,10 @@ async function aiWriteAll() {
 }
 async function savePrompt(generate) {
   const r = promptFor.value
+  const pid = currentId.value
+  const prompt = promptDraft.value
   await askBeforePayingAgain((payAgain) => act('prompt', () =>
-    api.put(`/script-projects/${currentId.value}/references/${encodeURIComponent(r.code)}/prompt`, { prompt: promptDraft.value, generate, payAgain })))
+    api.put(`/script-projects/${pid}/references/${encodeURIComponent(r.code)}/prompt`, { prompt, generate, payAgain })))
   closePrompt()
   await refs.run()
   ElMessage.success(generate ? `Đã lưu prompt và đưa ${r.code} vào hàng đợi tạo ảnh` : 'Đã lưu prompt ảnh')

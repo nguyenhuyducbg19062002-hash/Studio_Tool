@@ -3,6 +3,7 @@ import { ref, shallowRef } from 'vue'
 /**
  * Bọc 1 lời gọi API: { data, loading, error, run }.
  * Dùng chung với <AsyncState> để hiện loading / lỗi (có nút thử lại) / trống cho mọi màn hình.
+ * run() trả undefined khi lỗi hoặc khi đã có lần gọi mới hơn (data lúc đó không phải kết quả của lần này).
  * Dữ liệu mới giống hệt dữ liệu cũ (tự làm mới định kỳ) thì giữ nguyên object cũ → Vue không vẽ lại bảng / lưới.
  */
 export function useAsync(fn, { initial = null, immediate = false } = {}) {
@@ -19,7 +20,7 @@ export function useAsync(fn, { initial = null, immediate = false } = {}) {
     error.value = null
     try {
       const next = await fn(...args)
-      if (my !== seq) return data.value
+      if (my !== seq) return undefined // bị lần gọi mới hơn thay thế
       let json = null
       try {
         json = JSON.stringify(next)
