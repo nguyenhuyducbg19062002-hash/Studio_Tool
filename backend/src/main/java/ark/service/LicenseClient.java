@@ -130,8 +130,7 @@ public class LicenseClient {
             throw new IllegalStateException(j.path("error").asText("Đăng nhập lỗi (HTTP " + r.statusCode() + ")."));
         if (j.path("mustChange").asBoolean())   // mật khẩu tạm: chưa cấp khóa, phải đổi mật khẩu trước
             return new Status(State.NEED_CHANGE, j.path("message").asText("Mật khẩu tạm — đổi mật khẩu mới để vào app."), username, "", "", List.of(), 0);
-        saveSession(j);
-        return fromLease(State.OK, j.path("lease"), "Đã đăng nhập.");
+        return saveSession(j, "Đã đăng nhập.");
     }
 
     /** Đổi mật khẩu khi đang bị buộc đổi (đăng nhập bằng mật khẩu tạm): đặt mật khẩu mới rồi vào app luôn. */
@@ -147,16 +146,19 @@ public class LicenseClient {
         JsonNode j = parse(r.body());
         if (r.statusCode() != 200 || !j.path("ok").asBoolean())
             throw new IllegalStateException(j.path("error").asText("Đổi mật khẩu lỗi (HTTP " + r.statusCode() + ")."));
-        saveSession(j);
-        return fromLease(State.OK, j.path("lease"), "Đã đổi mật khẩu.");
+        return saveSession(j, "Đã đổi mật khẩu.");
     }
 
-    private void saveSession(JsonNode j) {
+    /** Lưu phiên mới; giấy phép không đúng chữ ký thì báo lỗi và giữ nguyên phiên đang có. */
+    private Status saveSession(JsonNode j, String msg) {
+        Status s = fromLease(State.OK, j.path("lease"), msg);
+        if (!s.allowed()) throw new IllegalStateException(s.message());
         ObjectNode saved = JSON.createObjectNode();
         saved.put("token", j.path("token").asText());
         saved.set("lease", j.path("lease"));
         saved.put("checkedAt", System.currentTimeMillis());
         write(saved);
+        return s;
     }
 
     /** Hỏi máy chủ (dùng giấy phép đã lưu khi mất mạng). Gọi lúc mở app và định kỳ. */
@@ -169,17 +171,22 @@ public class LicenseClient {
                     .put("machineId", machineId()).put("appVersion", version));
         } catch (Exception ignored) {
         }
-        if (r != null && r.statusCode() == 200) {
-            JsonNode j = parse(r.body());
+        // Chỉ tin câu trả lời thật của máy chủ quản lý: 200 phải kèm giấy phép đúng chữ ký, 401/403 phải là JSON có mã lỗi.
+        // Trang HTML (Wi-Fi bắt đăng nhập, proxy, Cloudflare báo lỗi…) coi như không kết nối được.
+        JsonNode j = r == null ? JSON.createObjectNode() : parse(r.body());
+        if (r != null && r.statusCode() == 200 && verifiedLease(j.path("lease")) != null) {
             ObjectNode next = (ObjectNode) saved.deepCopy();
             next.set("lease", j.path("lease"));
             next.put("checkedAt", System.currentTimeMillis());
-            write(next);
+            try {
+                write(next);
+            } catch (IllegalStateException e) { // ổ đĩa đầy / file bị giữ: máy chủ đã cho dùng, lần kiểm sau ghi lại
+            }
             return fromLease(State.OK, j.path("lease"), "");
         }
-        if (r != null && (r.statusCode() == 401 || r.statusCode() == 403)) {
+        if (r != null && (r.statusCode() == 401 || r.statusCode() == 403) && !j.path("code").asText().isBlank()) {
             clear();
-            return need(parse(r.body()).path("error").asText("Phiên đăng nhập không còn hiệu lực. Đăng nhập lại."));
+            return need(j.path("error").asText("Phiên đăng nhập không còn hiệu lực. Đăng nhập lại."));
         }
         // không kết nối được / máy chủ lỗi: giấy phép ký số đã lưu
         long last = saved.path("checkedAt").asLong(0);
@@ -235,7 +242,12 @@ public class LicenseClient {
     }
 
     private static JsonNode parse(String s) {
-        try { return JSON.readTree(s); } catch (Exception e) { return JSON.createObjectNode(); }
+        try {
+            JsonNode n = JSON.readTree(s);
+            return n == null ? JSON.createObjectNode() : n;
+        } catch (Exception e) {
+            return JSON.createObjectNode();
+        }
     }
 
     private JsonNode read() {

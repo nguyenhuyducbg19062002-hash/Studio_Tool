@@ -4,3 +4,4 @@ Mỗi lỗi một dòng: ngày · triệu chứng · nguyên nhân · cách sử
 
 - 02/01/2027 · Bộ lọc yêu cầu bỏ sót một số cách viết đường dẫn · so đường dẫn thô thay vì đường dẫn máy chủ thật sự dùng · `RequestPaths`, viết không chuẩn thì coi là đóng · `RequestGateTest`
 - 02/01/2027 · Chỉ kiểm Origin của lệnh sửa, không kiểm Host · thiếu lớp chống tên miền lạ trỏ về máy này · `LocalOriginFilter` kiểm Host cho mọi yêu cầu · `RequestGateTest`
+- 02/01/2027 · Trang lỗi HTML của mạng / máy chủ làm mất phiên đăng nhập, mất 3 ngày offline · tin mã HTTP mà không kiểm nội dung · chỉ nhận giấy phép đúng chữ ký, chỉ xóa phiên khi 401/403 là JSON có `code` · `LicenseClientTest`
