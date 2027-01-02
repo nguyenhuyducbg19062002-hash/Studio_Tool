@@ -272,6 +272,17 @@ end;
 { Chép jar vào thư mục cài \app (đè jar cũ), thử lại tới ~3 phút trong lúc phần mềm diệt virus còn đang quét / giữ file.
   Không chép được: jar cũ (nếu có) vẫn còn nguyên → app vẫn mở được bản cũ. Báo lỗi bằng SuppressibleMsgBox: tự cập nhật
   chạy /SUPPRESSMSGBOXES nên không có hộp thoại chặn Setup chờ người bấm (MsgBox thường không bị tham số này tắt). }
+function MoveFileEx(OldName, NewName: String; Flags: Cardinal): Boolean;
+  external 'MoveFileExW@kernel32.dll stdcall';
+
+{ Chép jar qua file tạm cùng thư mục rồi đổi tên đè lên (REPLACE_EXISTING + WRITE_THROUGH): mất điện / bị huỷ giữa chừng thì
+  jar cũ còn nguyên, không bao giờ có jar chép dở. }
+function ReplaceJar(Src, Dst: String): Boolean;
+begin
+  Result := FileCopy(Src, Dst + '.new', False) and MoveFileEx(Dst + '.new', Dst, 9);
+  if not Result then DeleteFile(Dst + '.new');
+end;
+
 procedure InstallJar();
 var
   Src, Dst, Msg: String;
@@ -287,7 +298,7 @@ begin
   Ok := False;
   for I := 1 to 90 do
   begin
-    if FileCopy(Src, Dst, False) then
+    if ReplaceJar(Src, Dst) then
     begin
       Ok := True;
       Break;
