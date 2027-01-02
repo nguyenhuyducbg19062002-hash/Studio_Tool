@@ -22,11 +22,13 @@ const attachFor = ref(null)
 const attachClip = ref(null)
 const attaching = ref(false)
 /** Lệch bao nhiêu giây so với lúc task được tạo: số nhỏ nhất thường là clip đúng. */
-function gap(c) {
-  if (!attachFor.value) return '' // hộp đang đóng dần
-  const s = Math.round(attachFor.value.created_at - new Date(c.sendingAt).getTime() / 1000)
-  return ` (lệch ${Math.abs(s) < 600 ? Math.abs(s) + ' giây' : Math.round(Math.abs(s) / 60) + ' phút'})`
-}
+const gapOf = (task, c) => Math.abs(Math.round(task.created_at - new Date(c.sendingAt).getTime() / 1000))
+const gapText = (s) => `lệch ${s < 100 ? s + ' giây' : Math.round(s / 60) + ' phút'}`
+/** Hộp gắn: clip lệch ít nhất lên đầu. */
+const candidates = computed(() => {
+  const t = attachFor.value
+  return t ? unclaimed.data.value.map((c) => ({ ...c, gap: gapOf(t, c) })).sort((a, b) => a.gap - b.gap) : []
+})
 function openAttach(row, clipId = null) {
   attachFor.value = row
   attachClip.value = clipId
@@ -187,7 +189,7 @@ onActivated(reload)
               </template>
               <div v-else-if="row.prompt" class="line-clamp-2 text-xs text-slate-500 dark:text-zinc-400" :title="row.prompt">{{ row.prompt }}</div>
               <div v-else class="space-y-1 text-xs">
-                <div v-if="row.maybeClips?.length" class="font-medium text-amber-700 dark:text-amber-300">Có thể là clip {{ row.maybeClips.map((c) => `${c.code} · ${c.project}`).join(', ') }} (gửi cùng lúc)</div>
+                <div v-if="row.maybeClips?.length" class="font-medium text-amber-700 dark:text-amber-300">Có thể là clip {{ row.maybeClips.map((c) => `${c.code} · ${c.project} (${gapText(gapOf(row, c))})`).join(', ') }}</div>
                 <div v-else class="text-slate-400">App không có thông tin task này</div>
                 <el-button v-if="canAttach(row)" size="small" type="warning" plain @click="openAttach(row, row.maybeClips?.length === 1 ? row.maybeClips[0].id : null)">Gắn vào clip…</el-button>
               </div>
@@ -241,10 +243,10 @@ onActivated(reload)
       <p v-else class="hint mb-2">Video chưa xong nên chưa xem thử được.</p>
       <p class="hint mb-3">Task tạo lúc <b>{{ formatTime(attachFor?.created_at, true) }}</b> · {{ attachFor ? spec(attachFor) : '' }}. Xem video rồi chọn đúng clip; gắn nhầm thì gỡ được.</p>
       <el-radio-group v-model="attachClip" class="!flex !flex-col !items-stretch gap-2">
-        <label v-for="c in unclaimed.data.value" :key="c.id" class="flex cursor-pointer items-start gap-2 rounded-lg p-2 ring-1 ring-inset ring-slate-200 dark:ring-zinc-700">
+        <label v-for="c in candidates" :key="c.id" class="flex cursor-pointer items-start gap-2 rounded-lg p-2 ring-1 ring-inset ring-slate-200 dark:ring-zinc-700">
           <el-radio :value="c.id" class="!mr-0 !h-5"><span class="sr-only">{{ c.code }}</span></el-radio>
           <span class="min-w-0 text-sm">
-            <b class="font-mono">{{ c.code }}</b> · {{ c.project }} · {{ c.duration }}s · gửi lúc <b>{{ formatTime(c.sendingAt, true) }}</b>{{ gap(c) }}
+            <b class="font-mono">{{ c.code }}</b> · {{ c.project }} · {{ c.duration }}s · gửi lúc <b>{{ formatTime(c.sendingAt, true) }}</b> ({{ gapText(c.gap) }})
             <span class="line-clamp-2 text-xs text-slate-500">{{ c.prompt }}</span>
           </span>
         </label>

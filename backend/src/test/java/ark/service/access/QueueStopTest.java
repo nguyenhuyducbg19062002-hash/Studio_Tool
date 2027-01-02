@@ -115,7 +115,7 @@ class QueueStopTest {
         waitFor(() -> clipsOf(p).stream().filter(c -> c.getTaskId() != null).count() == 3);
         gate.drain(); // vừa bị thu quyền: hàng chờ vẫn chạy
         ARK.done = true;
-        waitFor(() -> clipsOf(p).stream().anyMatch(c -> c.getStatus() == ScriptClip.Status.SUCCEEDED));
+        waitFor(() -> clipsOf(p).stream().filter(c -> c.getStatus() == ScriptClip.Status.SUCCEEDED).count() >= 2); // đủ 2 chỗ trống cho 2 clip chờ
         ARK.done = false;
         waitFor(() -> ARK.submits() == 5 && clipsOf(p).stream().allMatch(c -> c.getTaskId() != null));
         stopEverything();

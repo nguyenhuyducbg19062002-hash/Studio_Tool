@@ -17,10 +17,16 @@ function toast(message) {
   if (!toasts.some((t) => t.message === message)) toasts.push({ message, box })
 }
 
+/** Lệnh cho việc chạy (tiếp): băng "Lần trước app tự tắt" hết tác dụng. */
+const STARTS_WORK = /\/(start|run|run-clips|retry-failed|resume-selected|redo|generate|generations|videos|images)$/
+
 const api = axios.create({ baseURL: '/api/v1', timeout: 180000 })
 
 api.interceptors.response.use(
-  (res) => res.data,
+  (res) => {
+    if (res.config?.method === 'post' && STARTS_WORK.test(res.config.url)) window.dispatchEvent(new Event('work-started'))
+    return res.data
+  },
   (err) => {
     const d = err.response?.data
     // Cổng App Manager: nghiệp vụ bị chặn (chưa có quyền / admin khóa giữa chừng) → báo Root quay về màn đăng nhập,
@@ -38,6 +44,8 @@ api.interceptors.response.use(
     e.status = err.response?.status
     e.fields = d?.fields || {}
     e.code = d?.code
+    e.title = d?.title
+    e.ids = d?.ids
     if (!err.config?.silent && e.code !== 'MAYBE_PAID') toast(msg)
     return Promise.reject(e)
   }

@@ -1,6 +1,6 @@
 <script setup>
-import { ref, reactive, computed, watch, nextTick, onActivated, onDeactivated, provide } from 'vue'
-import { ElMessage, ElMessageBox } from 'element-plus'
+import { ref, reactive, computed, watch, nextTick, onActivated, onDeactivated, provide, h } from 'vue'
+import { ElCheckbox, ElMessage, ElMessageBox } from 'element-plus'
 import api, { formatTime } from '../api'
 import { useAsync } from '../composables/useAsync'
 import { useModelsStore } from '../stores/models'
@@ -796,7 +796,8 @@ async function act(name, fn) {
     busy.value = ''
   }
 }
-const start = () => act('start', () => api.post(`/script-projects/${currentId.value}/start`))
+const postStart = (pid) => askBeforePayingAgain((payAgain) => api.post(`/script-projects/${pid}/start`, null, { params: { payAgain } }))
+const start = () => act('start', () => postStart(currentId.value))
 const pause = () => act('pause', () => api.post(`/script-projects/${currentId.value}/pause`))
 const retryFailed = () => act('retry', () => api.post(`/script-projects/${currentId.value}/retry-failed`))
 const resumeSelected = () => act('resume', () => api.post(`/script-projects/${currentId.value}/resume-selected`))
@@ -811,7 +812,8 @@ function clearSelection() {
   selectedClips.value = []
 }
 async function runPicked(body, what) {
-  await act('runPicked', () => api.post(`/script-projects/${currentId.value}/run-clips`, { ...body, redoDone: redoDone.value }))
+  const pid = currentId.value
+  await askBeforePayingAgain((payAgain) => act('runPicked', () => api.post(`/script-projects/${pid}/run-clips`, { ...body, redoDone: redoDone.value, payAgain })))
   ElMessage.success(`Đang chạy ${what} – các clip khác không bị gửi`)
 }
 async function runSelectedClips() {
@@ -893,19 +895,20 @@ const openInExplorer = (p) => api.post('/system/open-folder', { path: p })
 
 async function removeProject() {
   const pid = currentId.value
-  await ElMessageBox.confirm(`Xoá dự án "${project.value.name}"? Video đã tạo vẫn giữ trong thư viện.`, 'Xoá dự án', { type: 'warning' })
-  let deleteImages = false
-  try {
-    await ElMessageBox.confirm('Xoá luôn ảnh tham chiếu của dự án này khỏi máy? Chọn “Giữ ảnh” thì ảnh ở lại thư viện (không thuộc dự án nào).',
-      'Ảnh tham chiếu của dự án', { confirmButtonText: 'Xoá cả ảnh', cancelButtonText: 'Giữ ảnh', distinguishCancelAndClose: true, type: 'warning' })
-    deleteImages = true
-  } catch (a) {
-    if (a === 'close') return
-  }
-  await askBeforePayingAgain((paidLost) => act('delete', async () => {
-    await api.delete(`/script-projects/${pid}`, { params: { deleteImages, paidLost } })
+  const { lost } = await api.get(`/script-projects/${pid}/delete-check`)
+  const deleteImages = ref(false)
+  await ElMessageBox.confirm('', lost ? 'Còn việc đã trả tiền chưa lấy về' : 'Xoá dự án', {
+    type: 'warning', confirmButtonText: lost ? 'Vẫn xoá' : 'Xoá dự án', cancelButtonText: 'Thôi',
+    message: () => h('div', { class: 'space-y-3' }, [
+      lost && h('p', { class: 'whitespace-pre-line font-medium' }, lost),
+      h('p', `Xoá dự án "${project.value?.name || ''}"? Video đã tạo vẫn giữ trong thư viện.`),
+      h(ElCheckbox, { modelValue: deleteImages.value, 'onUpdate:modelValue': (v) => (deleteImages.value = v) }, () => 'Xoá luôn ảnh tham chiếu của dự án khỏi máy')
+    ])
+  })
+  await askBeforePayingAgain((again) => act('delete', async () => {
+    await api.delete(`/script-projects/${pid}`, { params: { deleteImages: deleteImages.value, paidLost: !!lost || again } })
     if (currentId.value === pid) currentId.value = (projects.data.value || []).find((p) => p.id !== pid)?.id || null
-  }), { title: 'Còn video đã trả tiền chưa lấy về', yes: 'Vẫn xoá' })
+  }), { title: 'Còn việc đã trả tiền chưa lấy về', yes: 'Vẫn xoá' }) // vừa có clip gửi đi trong lúc hộp mở
 }
 
 async function submitRedo() {
@@ -1083,7 +1086,7 @@ async function runAll() {
     if (project.value.refsMissing && !project.value.imagesPending) {
       await setRefsFor(() => api.post(`/script-projects/${pid}/references/generate`, {}), pid)
     }
-    await api.post(`/script-projects/${pid}/start`)
+    await postStart(pid)
     ElMessage.success('Đang tạo ảnh còn thiếu – clip nào đủ ảnh sẽ tự chạy video')
     await refresh()
   } finally {

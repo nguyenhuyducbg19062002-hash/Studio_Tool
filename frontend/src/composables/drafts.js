@@ -24,7 +24,7 @@ function write(k, v) {
     warned = false
   } catch { // hết chỗ / bị chặn: chữ vẫn còn trên màn hình
     if (!warned && k.startsWith(DRAFT)) {
-      ElMessage.warning({ message: 'Không giữ được nháp trên máy này (hết chỗ). Bấm Lưu hoặc chép chữ ra chỗ khác trước khi đóng app.', duration: 0, showClose: true, grouping: true })
+      ElMessage.warning({ message: 'Không giữ được nháp trên máy này (hết chỗ). ' + (/^draft:(clip|refprompt):/.test(k) ? 'Bấm Lưu' : 'Gửi đi') + ' hoặc chép chữ ra chỗ khác trước khi đóng app.', duration: 0, showClose: true, grouping: true })
     }
     warned = true
   }

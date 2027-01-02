@@ -37,6 +37,7 @@ const gone = ref(false)
 let misses = 0
 /** Lý do app tự tắt lần trước (backend chỉ trả một lần). */
 const lastClose = ref('')
+const hideLastClose = () => (lastClose.value = '')
 let timer = null
 
 // Theme-before-gate: màn đăng nhập (position:fixed phủ body) phải đúng tông Tết đỏ–gold ngay từ frame đầu.
@@ -67,11 +68,12 @@ async function poll() {
 
 onMounted(() => {
   window.addEventListener('need-license', endSession)
+  window.addEventListener('work-started', hideLastClose)
   api.get('/license/last-close', { silent: true }).then((r) => (lastClose.value = r.reason || '')).catch(() => {})
   poll()
   timer = setInterval(poll, 5000)
 })
-onBeforeUnmount(() => { clearInterval(timer); window.removeEventListener('need-license', endSession) })
+onBeforeUnmount(() => { clearInterval(timer); window.removeEventListener('need-license', endSession); window.removeEventListener('work-started', hideLastClose) })
 </script>
 
 <style scoped>

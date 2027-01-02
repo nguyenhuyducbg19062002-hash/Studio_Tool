@@ -40,7 +40,7 @@ public class TaskClips {
     private final ark.repository.JobRecordRepository jobs;
     private final Config config;
 
-    /** Thêm vào từng task: clip (đã gắn), prompt (nếu biết), maybeClips (clip chưa chắc đã gửi, gửi cùng lúc). */
+    /** Thêm vào từng task: clip (đã gắn), prompt (nếu biết), maybeClips (clip chưa chắc đã gửi, gửi cách đó dưới 3 phút, gần nhất trước). */
     void describe(List<Map<String, Object>> tasks) {
         List<String> ids = tasks.stream().map(t -> Json.str(t, "id")).toList();
         Map<String, ScriptClip> owner = clips.findByTaskIdIn(ids).stream().collect(Collectors.toMap(ScriptClip::getTaskId, Function.identity(), (a, b) -> a));
@@ -60,7 +60,8 @@ public class TaskClips {
             Long at = Json.lng(t, "created_at");
             if (at == null) continue;
             Instant created = Instant.ofEpochSecond(at);
-            t.put("maybeClips", open.stream().filter(x -> Duration.between(x.getSendingAt(), created).abs().compareTo(NEAR) <= 0).map(this::view).toList());
+            t.put("maybeClips", open.stream().filter(x -> Duration.between(x.getSendingAt(), created).abs().compareTo(NEAR) <= 0)
+                    .sorted(java.util.Comparator.comparing(x -> Duration.between(x.getSendingAt(), created).abs())).map(this::view).toList());
         }
     }
 
