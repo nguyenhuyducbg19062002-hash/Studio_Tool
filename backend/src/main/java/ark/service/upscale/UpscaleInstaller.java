@@ -28,8 +28,20 @@ import java.util.zip.ZipInputStream;
  * sang thư mục tạm và đổi tên → đứt mạng giữa chừng không để lại bản cài hỏng.
  */
 final class UpscaleInstaller {
-    static final String VIDEO2X_URL = "https://github.com/k4yt3x/video2x/releases/download/6.4.0/video2x-windows-amd64.zip";
-    static final String FFMPEG_URL = "https://github.com/BtbN/FFmpeg-Builds/releases/download/latest/ffmpeg-n8.1-latest-win64-gpl-shared-8.1.zip";
+    /**
+     * Gói tải về, ghim một phiên bản. Đổi phiên bản thì đổi cả url lẫn mã; mã lấy từ trang phát hành chính thức (GitHub "digest"),
+     * không tự tính từ file tải về. null = nhà phát hành không công bố mã.
+     */
+    record Tool(String name, String url, String sha256) {}
+
+    /** Bản 6.4.0 không có mã SHA-256 công bố. */
+    static final Tool VIDEO2X = new Tool("Video2X", "https://github.com/k4yt3x/video2x/releases/download/6.4.0/video2x-windows-amd64.zip", null);
+    /** Bản dựng cuối tháng: BtbN giữ lâu dài, bản các ngày khác bị xoá sau khoảng hai tuần. */
+    static final Tool FFMPEG = new Tool("ffmpeg", "https://github.com/BtbN/FFmpeg-Builds/releases/download/autobuild-2026-12-31-12-43/"
+            + "ffmpeg-n8.1.4-54-gc9f829d653-win64-gpl-shared-8.1.zip", "db6107430089b8c09ba0b1ea90a92e866d14b86b74e7b1065103f8c37545b3c6");
+    static final Tool UV = new Tool("uv", "https://github.com/astral-sh/uv/releases/download/0.14.0/uv-x86_64-pc-windows-msvc.zip",
+            "4599e5fcab7f4eb1c1524c2ead0a95f825971b5d32015cdc22477193b4b7e27f");
+    private static final String NVIDIA_VFX = "nvidia-vfx==0.2.1.0";
 
     static Path toolsDir() {
         return Path.of(System.getProperty("user.home"), ".studio-tool", "tools");
@@ -38,8 +50,6 @@ final class UpscaleInstaller {
     static Path video2xExe() { return toolsDir().resolve("video2x").resolve("video2x.exe"); }
 
     static Path ffmpegExe() { return toolsDir().resolve("ffmpeg").resolve("bin").resolve("ffmpeg.exe"); }
-
-    static final String UV_URL = "https://github.com/astral-sh/uv/releases/latest/download/uv-x86_64-pc-windows-msvc.zip";
 
     static Path rtxDir() { return toolsDir().resolve("rtxvsr"); }
 
@@ -68,7 +78,7 @@ final class UpscaleInstaller {
         Path uvDir = toolsDir().resolve("uv");
         Path uv = uvDir.resolve("uv.exe");
         if (!Files.isRegularFile(uv)) {
-            install("uv", UV_URL, uvDir);
+            install(UV, uvDir);
             uv = find(uvDir, "uv.exe").orElseThrow(() -> new IOException("Gói uv tải về không có uv.exe"));
         }
         Path cache = toolsDir().resolve("uv-cache");
@@ -81,7 +91,7 @@ final class UpscaleInstaller {
             run(List.of(uv.toString(), "venv", "--python", "3.12", venv.toString()), env, "uv venv");
         }
         say.accept("Đang tải gói NVIDIA RTX Video Super Resolution (~540 MB)…");
-        run(List.of(uv.toString(), "pip", "install", "--python", rtxPython().toString(), "nvidia-vfx"), env, "uv pip install nvidia-vfx");
+        run(List.of(uv.toString(), "pip", "install", "--python", rtxPython().toString(), NVIDIA_VFX), env, "uv pip install nvidia-vfx");
         run(List.of(rtxPython().toString(), "-c", "import nvvfx; print(nvvfx.get_sdk_version())"), env, "kiểm tra nvidia-vfx");
         try {
             run(List.of(uv.toString(), "cache", "clean"), env, "uv cache clean"); // bỏ bản sao 540 MB trong cache
@@ -121,7 +131,7 @@ final class UpscaleInstaller {
     /** Cài Video2X vào tools/video2x. @return đường dẫn video2x.exe */
     Path installVideo2x() throws Exception {
         Path dir = toolsDir().resolve("video2x");
-        install("Video2X", VIDEO2X_URL, dir);
+        install(VIDEO2X, dir);
         Path exe = find(dir, "video2x.exe").orElseThrow(() -> new IOException("Gói Video2X tải về không có video2x.exe"));
         return exe;
     }
@@ -129,7 +139,7 @@ final class UpscaleInstaller {
     /** Cài ffmpeg vào tools/ffmpeg (bin/ffmpeg.exe, bin/ffprobe.exe). @return đường dẫn ffmpeg.exe */
     Path installFfmpeg() throws Exception {
         Path dir = toolsDir().resolve("ffmpeg");
-        install("ffmpeg", FFMPEG_URL, dir);
+        install(FFMPEG, dir);
         flattenFfmpeg(dir);
         return ffmpegExe();
     }
@@ -157,12 +167,16 @@ final class UpscaleInstaller {
         }
     }
 
-    private void install(String name, String url, Path dir) throws Exception {
+    void install(Tool tool, Path dir) throws Exception {
+        String name = tool.name();
         Files.createDirectories(dir.getParent());
         Path zip = dir.resolveSibling(dir.getFileName() + ".download.zip");
         Path stage = dir.resolveSibling(dir.getFileName() + ".giai-nen");
         try {
-            download(name, url, zip);
+            String got = download(name, tool.url(), zip);
+            if (tool.sha256() != null && !tool.sha256().equalsIgnoreCase(got)) {
+                throw new IOException("Gói " + name + " tải về không khớp mã kiểm tra của nhà phát hành – đã bỏ, không cài");
+            }
             say.accept("Đang giải nén " + name + "…");
             deleteTree(stage);
             unzip(zip, stage);
@@ -174,7 +188,9 @@ final class UpscaleInstaller {
         }
     }
 
-    private void download(String name, String url, Path to) throws Exception {
+    /** @return SHA-256 của file vừa tải */
+    private String download(String name, String url, Path to) throws Exception {
+        java.security.MessageDigest sha = java.security.MessageDigest.getInstance("SHA-256");
         HttpResponse<InputStream> r = http.send(HttpRequest.newBuilder(URI.create(url)).header("User-Agent", "StudioTool")
                 .timeout(Duration.ofMinutes(60)).GET().build(), HttpResponse.BodyHandlers.ofInputStream());
         if (r.statusCode() != 200) throw new IOException("Tải " + name + " lỗi HTTP " + r.statusCode() + " (" + url + ")");
@@ -185,6 +201,7 @@ final class UpscaleInstaller {
             int n;
             while ((n = in.read(buf)) > 0) {
                 out.write(buf, 0, n);
+                sha.update(buf, 0, n);
                 got += n;
                 if (got - shown > 4L << 20) {
                     shown = got;
@@ -192,6 +209,7 @@ final class UpscaleInstaller {
                 }
             }
         }
+        return java.util.HexFormat.of().formatHex(sha.digest());
     }
 
     static void unzip(Path zip, Path dir) throws IOException {

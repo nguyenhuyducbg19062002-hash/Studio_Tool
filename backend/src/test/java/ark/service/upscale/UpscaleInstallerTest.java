@@ -54,4 +54,38 @@ class UpscaleInstallerTest {
         Path z = zip("../evil.exe");
         assertThrows(IOException.class, () -> UpscaleInstaller.unzip(z, tmp.resolve("x")));
     }
+
+    /** 02/01/2027: gói tải về phải đúng mã đã ghim, sai thì không giải nén và không đụng bản đang có. */
+    @Test
+    void downloadWithAnotherHashIsRejected() throws Exception {
+        byte[] body = Files.readAllBytes(zip("tool.exe"));
+        var http = com.sun.net.httpserver.HttpServer.create(new java.net.InetSocketAddress("127.0.0.1", 0), 0);
+        http.createContext("/", x -> {
+            x.sendResponseHeaders(200, body.length);
+            x.getResponseBody().write(body);
+            x.close();
+        });
+        http.start();
+        try {
+            String url = "http://127.0.0.1:" + http.getAddress().getPort() + "/t.zip";
+            Path dir = tmp.resolve("tools").resolve("tool");
+            Files.createDirectories(dir);
+            Files.writeString(dir.resolve("cu.txt"), "bản đang dùng");
+            UpscaleInstaller in = new UpscaleInstaller(m -> { });
+            assertThrows(IOException.class, () -> in.install(new UpscaleInstaller.Tool("Thử", url, "0".repeat(64)), dir));
+            assertTrue(Files.exists(dir.resolve("cu.txt")));
+            String real = java.util.HexFormat.of().formatHex(java.security.MessageDigest.getInstance("SHA-256").digest(body));
+            in.install(new UpscaleInstaller.Tool("Thử", url, real), dir);
+            assertTrue(Files.isRegularFile(dir.resolve("tool.exe")));
+        } finally {
+            http.stop(0);
+        }
+    }
+
+    @Test
+    void downloadsArePinnedToOneVersion() {
+        for (UpscaleInstaller.Tool t : new UpscaleInstaller.Tool[] {UpscaleInstaller.VIDEO2X, UpscaleInstaller.FFMPEG, UpscaleInstaller.UV}) {
+            assertTrue(!t.url().contains("latest"), t.url());
+        }
+    }
 }
