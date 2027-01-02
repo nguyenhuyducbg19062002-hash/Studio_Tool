@@ -10,3 +10,4 @@ Mỗi lỗi một dòng: ngày · triệu chứng · nguyên nhân · cách sử
 - 02/01/2027 · Chạy test đọc và ghi cài đặt thật của người dùng máy · test dùng `user.home` / `APPDATA` thật · `pom.xml` trỏ cả hai vào `target/test-data/home`
 - 02/01/2027 · Mất quyền / mất mạng mà hàng chờ vẫn chạy mãi, mở app chưa đăng nhập cũng tự tạo ảnh · các bộ chạy nền không biết gì về giấy phép · package `service/access`, mọi hàng chờ hỏi `WorkGate` · `AccessGuardTest`, `WorkGateTest`, `QueueStopTest`
 - 02/01/2027 · App tắt đúng lúc đang gửi thì lần sau gửi lại · chỉ lưu mã việc sau khi gửi xong, ngắt ngang luồng khi tắt · chờ lượt gửi xong mới tắt, dấu `sendingAt` cho trường hợp chết hẳn · `QueueStopTest`
+- 02/01/2027 · Bị đưa về màn đăng nhập mà không biết vì sao · giao diện bỏ qua lời báo khi trạng thái là NEED_LOGIN · `LoginGate` luôn hiện lý do + đếm ngược, `Root` hỏi trạng thái mỗi 5 giây · thử tay (chưa có bộ test giao diện)

@@ -11,7 +11,10 @@
 
       <!-- Bị thu quyền giữa phiên: lời nhắc nhẹ nhàng (không phải lỗi) thay vì màn đăng nhập trống trơn.
            App không thoát, việc nền đang chạy vẫn chạy nốt và giữ kết quả. -->
-      <div v-if="!checking && sessionEnded" class="ended">Phiên đã kết thúc. Vui lòng đăng nhập lại.</div>
+      <div v-if="!checking && (sessionEnded || why)" class="ended">
+        <template v-if="sessionEnded">Phiên đã kết thúc. </template>{{ why || 'Vui lòng đăng nhập lại.' }}
+      </div>
+      <AccessCountdown v-if="countdown" class="count" :countdown="countdown" />
 
       <div v-if="checking" class="muted center">Đang kiểm tra tài khoản…</div>
 
@@ -47,13 +50,18 @@
 <script setup>
 // Cổng đăng nhập App Manager cho Studio Tool (giao diện Tết 2027). Ba trạng thái: kiểm tra / đăng nhập /
 // đổi mật khẩu tạm. Mọi lệnh gọi API dùng { silent: true } để tự hiện lỗi trong màn này.
-import { onMounted, ref } from 'vue'
+import { computed, onMounted, ref } from 'vue'
 import api from '../api'
+import AccessCountdown from './AccessCountdown.vue'
 import TetPetals from './festive/TetPetals.vue'
 import TetLanterns from './festive/TetLanterns.vue'
 import TetConfetti from './festive/TetConfetti.vue'
 
-defineProps({ sessionEnded: { type: Boolean, default: false } })
+const props = defineProps({
+  sessionEnded: { type: Boolean, default: false },
+  reason: { type: String, default: '' },
+  countdown: { type: Object, default: null },
+})
 const emit = defineEmits(['licensed'])
 const reduce = !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
 
@@ -63,6 +71,9 @@ const username = ref('')
 const password = ref('')
 const msg = ref('')
 const server = ref('')
+/** Vì sao đang ở màn đăng nhập (bị khóa, máy khác, hết hạn…): luôn hiện, riêng với lỗi của lần bấm Đăng nhập. */
+const statusMsg = ref('')
+const why = computed(() => statusMsg.value || props.reason)
 const mustChange = ref(false)
 const newPass = ref('')
 const newPass2 = ref('')
@@ -82,7 +93,7 @@ async function check(force) {
     const s = await api.get('/license/status', { params: { force: !!force }, silent: true })
     server.value = s.server || ''
     if (s.allowed) return done()
-    if (s.message && s.state !== 'NEED_LOGIN') msg.value = s.message
+    statusMsg.value = s.message || ''
   } catch {
     msg.value = 'Không kết nối được máy chủ đăng nhập. Kiểm tra mạng rồi bấm Thử lại.'
   } finally {
@@ -196,6 +207,7 @@ button:disabled { opacity: 0.5; cursor: default; }
   background: color-mix(in srgb, var(--accent-gold, #e6b94f) 18%, transparent);
   border: 1px solid color-mix(in srgb, var(--accent-gold, #e6b94f) 55%, transparent);
 }
+.count { margin: 0 0 18px; text-align: left; }
 .foot { display: flex; justify-content: space-between; align-items: center; margin-top: 16px; }
 .muted { color: var(--gate-muted, #8a5a52); font-size: 12px; }
 .center { text-align: center; padding: 20px 0; }
