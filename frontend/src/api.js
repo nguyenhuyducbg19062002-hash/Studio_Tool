@@ -6,6 +6,17 @@ import { ElMessage } from 'element-plus'
  * Lỗi được chuẩn hoá thành Error có .fields (lỗi validation theo từng trường) và .status.
  * Mặc định hiện ElMessage; truyền { silent: true } để tự xử lý (ví dụ AsyncState).
  */
+const MAX_TOASTS = 3
+let toasts = []
+/** Câu giống nhau thì gộp một ô; câu khác nhau (vd mỗi clip một câu) thì chỉ giữ vài ô mới nhất. */
+function toast(message) {
+  if (!toasts.some((t) => t.message === message)) {
+    while (toasts.length >= MAX_TOASTS) toasts.shift().box.close()
+  }
+  const box = ElMessage.error({ message, duration: 7000, showClose: true, grouping: true, onClose: () => (toasts = toasts.filter((t) => t.message !== message)) })
+  if (!toasts.some((t) => t.message === message)) toasts.push({ message, box })
+}
+
 const api = axios.create({ baseURL: '/api/v1', timeout: 180000 })
 
 api.interceptors.response.use(
@@ -27,7 +38,7 @@ api.interceptors.response.use(
     e.status = err.response?.status
     e.fields = d?.fields || {}
     e.code = d?.code
-    if (!err.config?.silent && e.code !== 'MAYBE_PAID') ElMessage.error({ message: msg, duration: 7000, showClose: true, grouping: true })
+    if (!err.config?.silent && e.code !== 'MAYBE_PAID') toast(msg)
     return Promise.reject(e)
   }
 )

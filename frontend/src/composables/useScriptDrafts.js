@@ -43,8 +43,17 @@ export function useScriptDrafts(currentId) {
     delete staleDrafts[id]
     if (!drafts[id] || same(drafts[id], base[id])) dropDraft(clipKey(id))
   }
+  /** Tab khác đang gõ cùng clip: hai bên ghi chung một chỗ nháp nên phải cho thấy bản kia, không lặng lẽ đè. */
+  const OTHER = 'draft:' + clipKey('')
+  window.addEventListener('storage', (e) => {
+    const id = e.key?.startsWith(OTHER) && e.key.slice(OTHER.length)
+    if (!id || !drafts[id] || !e.newValue) return
+    const v = JSON.parse(e.newValue).v
+    if (!same(v, drafts[id])) staleDrafts[id] = { ...v, otherTab: true }
+  })
   function takeStale(id) {
-    drafts[id] = staleDrafts[id]
+    const { otherTab, ...v } = staleDrafts[id]
+    drafts[id] = v
     delete staleDrafts[id]
   }
   function dropStale(id) {

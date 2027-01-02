@@ -1,7 +1,8 @@
 <template>
-  <LoginGate v-if="!licensed" :session-ended="sessionEnded" :reason="reason" :countdown="countdown" :closing="closing" :last-close="lastClose" @licensed="onLicensed" />
+  <LoginGate v-if="!licensed" :session-ended="sessionEnded" :reason="reason" :countdown="countdown" :closing="closing" :gone="gone" :last-close="lastClose" @licensed="onLicensed" />
   <div v-else class="flex h-full flex-col">
-    <AccessCountdown v-if="countdown" class="bar" :countdown="countdown" />
+    <div v-if="gone" class="bar note" role="alert"><span><b>Studio Tool đã tắt.</b> Mở lại app để dùng tiếp; chữ đang gõ vẫn giữ trên máy này.</span></div>
+    <AccessCountdown v-else-if="countdown" class="bar" :countdown="countdown" />
     <div v-if="lastClose" class="bar note" role="status">
       <span><b>Lần trước app tự tắt.</b> {{ lastClose }}</span>
       <button type="button" @click="lastClose = ''">Đã hiểu</button>
@@ -31,6 +32,9 @@ const reason = ref('')
 const countdown = ref(null)
 /** Hết giờ, backend đang lưu rồi tắt: khóa form đăng nhập. */
 const closing = ref(false)
+/** Trang còn mở mà backend không trả lời nữa (app đã tắt): đừng hiện tiếp đếm ngược cũ. */
+const gone = ref(false)
+let misses = 0
 /** Lý do app tự tắt lần trước (backend chỉ trả một lần). */
 const lastClose = ref('')
 let timer = null
@@ -50,11 +54,15 @@ function endSession() { if (licensed.value) { sessionEnded.value = true; poll() 
 async function poll() {
   try {
     const s = await api.get('/license/status', { silent: true })
+    misses = 0
+    gone.value = false
     countdown.value = s.countdown || null
     closing.value = !!s.closing
     if (!s.allowed) { endSession(); if (sessionEnded.value) reason.value = s.message || '' }
     else if (sessionEnded.value) onLicensed() // có quyền lại mà không cần đăng nhập (vd vừa có mạng)
-  } catch { /* backend đang khởi động lại: giữ nguyên */ }
+  } catch (e) { // một lượt hụt có thể là backend đang khởi động lại
+    if (!e.status && ++misses >= 2) gone.value = true
+  }
 }
 
 onMounted(() => {

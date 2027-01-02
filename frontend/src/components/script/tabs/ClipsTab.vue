@@ -97,7 +97,7 @@ const canFollow = (row) => (row.status === 'FAILED' || row.status === 'CANCELLED
             <div class="grid gap-5 px-4 py-3 xl:grid-cols-[1fr_380px]" @click.stop>
               <div class="space-y-3">
                 <div v-if="staleDrafts[row.id]" class="space-y-2 rounded-lg bg-amber-50 p-2 text-xs text-amber-800 ring-1 ring-inset ring-amber-200 dark:bg-amber-500/10 dark:text-amber-200 dark:ring-amber-500/30">
-                  <div>Có bản nháp bạn gõ dở, nhưng clip này đã đổi từ lúc đó nên app chưa dùng nháp.</div>
+                  <div>{{ staleDrafts[row.id].otherTab ? 'Một tab khác cũng đang gõ clip này. App chỉ giữ một nháp: đóng bớt một tab, hoặc lấy bản bên kia.' : 'Có bản nháp bạn gõ dở, nhưng clip này đã đổi từ lúc đó nên app chưa dùng nháp.' }}</div>
                   <details><summary class="cursor-pointer select-none">Xem bản nháp</summary>
                     <pre class="mt-1 max-h-60 overflow-auto whitespace-pre-wrap font-mono">{{ staleDrafts[row.id].prompt }}</pre></details>
                   <el-button size="small" @click="takeStale(row.id)">Dùng bản nháp</el-button>

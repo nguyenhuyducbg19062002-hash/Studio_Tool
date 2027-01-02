@@ -569,7 +569,7 @@ public class ScriptService {
     @Transactional
     public ScriptClipDto runClip(Long clipId, boolean payAgain) {
         ScriptClip c = clip(clipId);
-        if (c.getStatus() == ScriptClip.Status.GENERATING) throw new IllegalStateException("Clip đang tạo");
+        if (c.getStatus() == ScriptClip.Status.GENERATING) return toDto(c, runner.refCheck(refMap(c.getProjectId()))); // bấm liền nhiều lần: đã đang tạo rồi
         if (c.getStatus() != ScriptClip.Status.PENDING) PayAgain.check(List.of(c), payAgain);
         int prio = clips.maxPriority(c.getProjectId()) + 1;
         // Chỉ chạy clip này (clip đang chờ giữ task đang theo dõi, clip khác = nút "Tạo lại": bỏ mã cũ, gửi mới)

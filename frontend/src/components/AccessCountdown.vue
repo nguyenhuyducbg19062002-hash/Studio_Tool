@@ -1,6 +1,6 @@
 <template>
   <div class="countdown" role="status" aria-live="off">
-    <b>{{ title }}</b> {{ text }} <span class="left">{{ clock }}</span>
+    <b>{{ title }}</b> {{ left > 0 ? text : ending }} <span v-if="left > 0" class="left">{{ clock }}</span>
   </div>
 </template>
 
@@ -16,6 +16,7 @@ const timer = setInterval(() => { if (left.value > 0) left.value-- }, 1000)
 onBeforeUnmount(() => clearInterval(timer))
 
 const clock = computed(() => `${Math.floor(left.value / 60)}:${String(left.value % 60).padStart(2, '0')}`)
+const ending = computed(() => (props.countdown.cause === 'OFFLINE' || props.countdown.closesApp ? 'App đang lưu và tự tắt.' : 'Đang dừng việc.'))
 const title = computed(() => (props.countdown.cause === 'OFFLINE' ? 'Mất kết nối mạng.' : 'Việc đang chờ vẫn chạy ngầm.'))
 const text = computed(() => {
   if (props.countdown.cause === 'OFFLINE') return 'App vẫn dùng được; chưa có mạng lại thì app tự tắt sau'

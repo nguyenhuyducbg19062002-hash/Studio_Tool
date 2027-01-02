@@ -12,10 +12,11 @@
       <!-- Bị thu quyền giữa phiên: lời nhắc nhẹ nhàng (không phải lỗi) thay vì màn đăng nhập trống trơn.
            App không thoát, việc nền đang chạy vẫn chạy nốt và giữ kết quả. -->
       <div v-if="lastClose && !closing" class="ended">Lần trước app tự tắt. {{ lastClose }}</div>
-      <div v-if="closing || (!checking && (sessionEnded || why))" class="ended">
+      <div v-if="gone" class="ended">Studio Tool đã tắt. Mở lại app rồi đăng nhập.</div>
+      <div v-else-if="closing || (!checking && (sessionEnded || why))" class="ended">
         {{ closing ? 'App đang lưu và tắt. Mở lại sau ít giây rồi đăng nhập.' : why || 'Phiên đã kết thúc. Đăng nhập lại để dùng tiếp.' }}
       </div>
-      <AccessCountdown v-if="countdown && !closing" class="count" :countdown="countdown" />
+      <AccessCountdown v-if="countdown && !closing && !gone" class="count" :countdown="countdown" />
 
       <div v-if="checking" class="muted center">Đang kiểm tra tài khoản…</div>
 
@@ -66,6 +67,7 @@ const props = defineProps({
   reason: { type: String, default: '' },
   countdown: { type: Object, default: null },
   closing: { type: Boolean, default: false },
+  gone: { type: Boolean, default: false },
   lastClose: { type: String, default: '' },
 })
 const emit = defineEmits(['licensed'])
