@@ -81,7 +81,12 @@
                 <configuration>
                     <systemPropertyVariables>
                         <ark.muse.accounts>${project.build.directory}/test-data/muse-accounts.json</ark.muse.accounts>
+                        <!-- Test không được đọc / ghi cài đặt, khóa, phiên đăng nhập thật của người dùng máy này -->
+                        <user.home>${project.build.directory}/test-data/home</user.home>
                     </systemPropertyVariables>
+                    <environmentVariables>
+                        <APPDATA>${project.build.directory}/test-data/home/AppData/Roaming</APPDATA>
+                    </environmentVariables>
                 </configuration>
             </plugin>
             <plugin>

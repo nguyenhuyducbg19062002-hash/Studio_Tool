@@ -1,0 +1,103 @@
+package ark.service;
+
+import java.io.IOException;
+import java.net.InetAddress;
+import java.net.InetSocketAddress;
+import java.nio.charset.StandardCharsets;
+import java.util.List;
+import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.Executors;
+
+import com.sun.net.httpserver.HttpExchange;
+import com.sun.net.httpserver.HttpServer;
+
+/** BytePlus ModelArk giả trên 127.0.0.1: đếm số lần gửi clip, trả video giả. */
+public final class FakeArkServer implements AutoCloseable {
+    private final HttpServer http;
+    /** "METHOD đường-dẫn" theo thứ tự nhận. */
+    public final List<String> calls = new CopyOnWriteArrayList<>();
+    /** Task → trạng thái; mặc định "running" tới khi test / người thử đổi {@link #done}. */
+    private final Map<String, Boolean> tasks = new ConcurrentHashMap<>();
+    public volatile boolean done;
+    /** Mã HTTP trả cho lệnh gửi / lệnh hỏi (200 = bình thường). */
+    public volatile int submitStatus = 200;
+    public volatile int pollStatus = 200;
+    public volatile long submitDelayMs;
+
+    public FakeArkServer(int port) throws IOException {
+        http = HttpServer.create(new InetSocketAddress(InetAddress.getByName("127.0.0.1"), port), 0);
+        http.setExecutor(Executors.newCachedThreadPool(r -> {
+            Thread t = new Thread(r, "fake-ark");
+            t.setDaemon(true);
+            return t;
+        }));
+        http.createContext("/", this::handle);
+        http.start();
+    }
+
+    public String url() {
+        return "http://127.0.0.1:" + http.getAddress().getPort();
+    }
+
+    public long submits() {
+        return calls.stream().filter(c -> c.startsWith("POST") && c.endsWith("/tasks")).count();
+    }
+
+    public long images() {
+        return calls.stream().filter(c -> c.startsWith("POST") && c.endsWith("/images/generations")).count();
+    }
+
+    public long deletes() {
+        return calls.stream().filter(c -> c.startsWith("DELETE")).count();
+    }
+
+    private void handle(HttpExchange x) throws IOException {
+        try (x) {
+            x.getRequestBody().readAllBytes();
+            String path = x.getRequestURI().getPath(), method = x.getRequestMethod();
+            if (!method.equals("GET") || path.contains("/tasks")) calls.add(method + " " + path);
+            if (path.endsWith("/v.mp4") || path.endsWith("/i.jpeg")) {
+                reply(x, 200, new byte[4096]);
+            } else if (path.endsWith("/images/generations")) {
+                pause();
+                json(x, 200, "{\"data\":[{\"url\":\"" + url() + "/i.jpeg\",\"size\":\"1x1\"}]}");
+            } else if (method.equals("POST") && path.endsWith("/tasks")) {
+                pause();
+                String id = "cgt-gia-" + submits();
+                tasks.put(id, true); // như lỗi 5xx thật: có thể đã nhận dù trả lỗi
+                json(x, submitStatus, submitStatus == 200 ? "{\"id\":\"" + id + "\"}" : "{\"error\":{\"code\":\"InternalServiceError\",\"message\":\"loi may chu gia\"}}");
+            } else if (method.equals("GET") && path.contains("/tasks/")) {
+                String id = path.substring(path.lastIndexOf('/') + 1);
+                if (pollStatus != 200) json(x, pollStatus, "{\"error\":{\"code\":\"InternalServiceError\",\"message\":\"loi may chu gia\"}}");
+                else json(x, 200, "{\"id\":\"" + id + "\",\"model\":\"gia\",\"status\":\"" + (done ? "succeeded" : "running")
+                        + "\",\"content\":{\"video_url\":\"" + url() + "/v.mp4\"}}");
+            } else {
+                json(x, 200, "{\"items\":[],\"total\":0}");
+            }
+        }
+    }
+
+    private void pause() {
+        try {
+            Thread.sleep(submitDelayMs);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+        }
+    }
+
+    private static void json(HttpExchange x, int status, String body) throws IOException {
+        reply(x, status, body.getBytes(StandardCharsets.UTF_8));
+    }
+
+    private static void reply(HttpExchange x, int status, byte[] b) throws IOException {
+        x.sendResponseHeaders(status, b.length);
+        x.getResponseBody().write(b);
+    }
+
+    @Override
+    public void close() {
+        http.stop(0);
+    }
+}

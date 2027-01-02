@@ -494,17 +494,7 @@ public class ScriptRunner {
                 VideoGenerator.Params p = params(clip, project, model, say);
                 say.accept("Đang gửi task lên Seedance (BytePlus " + model.id() + ")…");
                 markSent(clipId, "BytePlus · " + model.id());
-                try {
-                    taskId = VideoGenerator.submit(client, p, say);
-                } catch (java.io.IOException e) {
-                    // 25/12/2026: hết giờ / đứt kết nối SAU khi đã gửi (không phải lỗi HTTP của BytePlus) → có thể BytePlus đã nhận
-                    // và tính tiền; trước đây tự gửi lại → 2 task. Chưa nối được tới máy chủ thì vẫn thử lại như cũ.
-                    if (!(e instanceof ark.integration.byteplus.ArkException) && ImageErrorPolicy.network(e) == ScriptImageRunner.Network.MAYBE_SENT) {
-                        throw new BytePlusUncertain("Không chắc BytePlus đã nhận clip (" + GlobalExceptionHandler.describe(e)
-                                + ") – xem tab Task video / console BytePlus: đã có task thì chờ video, chưa có thì bấm Tạo lại");
-                    }
-                    throw e;
-                }
+                taskId = submitBytePlus(client, p, say);
                 String t = taskId;
                 updateClip(clipId, c -> c.setTaskId(t));
             } else {
@@ -548,6 +538,28 @@ public class ScriptRunner {
             cancelRequested.remove(clipId);
             lastLog.remove(clipId);
         }
+    }
+
+    /**
+     * Gửi clip lên BytePlus. Hết giờ / đứt kết nối SAU khi đã gửi (25/12/2026), lỗi máy chủ 5xx, hay trả lời không có mã task
+     * (02/01/2027) → có thể đã nhận và tính tiền: không tự gửi lại. Chưa nối được tới máy chủ thì vẫn thử lại như cũ.
+     */
+    private static String submitBytePlus(ArkClient client, VideoGenerator.Params p, Consumer<String> say) throws Exception {
+        Map<String, Object> body = VideoGenerator.buildBody(p, say);
+        try {
+            return VideoGenerator.submit(client, p, body, say);
+        } catch (ArkException e) {
+            if (e.status() >= 500) throw uncertain(e);
+            throw e;
+        } catch (IOException e) {
+            if (ImageErrorPolicy.network(e) == ScriptImageRunner.Network.NOT_SENT) throw e;
+            throw uncertain(e);
+        }
+    }
+
+    private static BytePlusUncertain uncertain(IOException e) {
+        return new BytePlusUncertain("Không chắc BytePlus đã nhận clip (" + GlobalExceptionHandler.describe(e)
+                + ") – xem tab Task video / console BytePlus: đã có task thì chờ video, chưa có thì bấm Chạy để gửi lại");
     }
 
     // ---------- Veo (engine Vidora) – logic ở package ark.service.veo ----------

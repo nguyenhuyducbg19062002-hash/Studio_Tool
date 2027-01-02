@@ -125,7 +125,11 @@ public final class VideoGenerator {
 
     /** Creates the task and returns its ID. */
     public static String submit(ArkClient client, Params p, Consumer<String> log) throws IOException, InterruptedException {
-        Map<String, Object> body = buildBody(p, log);
+        return submit(client, p, buildBody(p, log), log);
+    }
+
+    /** Gửi body đã dựng: mọi lỗi từ đây là lỗi lúc gửi, không phải lỗi dữ liệu trên máy. */
+    public static String submit(ArkClient client, Params p, Map<String, Object> body, Consumer<String> log) throws IOException, InterruptedException {
         log.accept("Tạo task video với " + p.model.name() + " (" + body.get("resolution") + ", " + body.get("ratio")
                 + ", " + body.get("duration") + "s)…");
         Map<String, Object> resp = client.createVideoTask(body);
