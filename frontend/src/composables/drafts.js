@@ -72,6 +72,8 @@ export function useFormDraft(key, form, ready = null) {
   Promise.resolve(ready).catch(() => {}).then(() => nextTick()).then(async () => {
     if (!saved) return
     const { prompt, ...rest } = saved
+    // ô trống trong nháp (gõ trước khi danh mục tải xong) không được đè lên giá trị mặc định
+    for (const k of Object.keys(rest)) if (rest[k] === '' || rest[k] == null) delete rest[k]
     Object.assign(form, rest)
     await nextTick()
     on = true
