@@ -33,6 +33,8 @@ public class AccessGuard {
     /** Hai nhịp cách nhau xa hơn mức này là máy vừa ngủ: chỉ tính bấy nhiêu, không tính giờ ngủ. */
     static final long MAX_STEP_MS = 5_000;
     private static final long PROBE_MS = 10_000;
+    /** Đang mất mạng thì dò dày hơn: có mạng lại sát giờ vẫn kịp hủy đếm. */
+    private static final long PROBE_OFFLINE_MS = 2_000;
     /** Hỏi lại máy chủ quản lý: thu quyền có hiệu lực trong vòng một nhịp này. */
     private static final long CHECK_MS = 2 * 60_000;
 
@@ -79,12 +81,12 @@ public class AccessGuard {
     @EventListener(ApplicationReadyEvent.class)
     public void start() {
         if (!autoStart) return;
-        loop("access-guard", TICK_MS, this::tick);
-        loop("access-network", PROBE_MS, this::probeNetwork);
-        loop("access-license", CHECK_MS, license::recheck);
+        loop("access-guard", () -> TICK_MS, this::tick);
+        loop("access-network", () -> online ? PROBE_MS : PROBE_OFFLINE_MS, this::probeNetwork);
+        loop("access-license", () -> CHECK_MS, license::recheck);
     }
 
-    private void loop(String name, long everyMs, Runnable body) {
+    private void loop(String name, LongSupplier everyMs, Runnable body) {
         Thread t = new Thread(() -> {
             while (!closed) {
                 try {
@@ -93,7 +95,7 @@ public class AccessGuard {
                     log.warn("{}: {}", name, e.toString());
                 }
                 try {
-                    Thread.sleep(everyMs);
+                    Thread.sleep(everyMs.getAsLong());
                 } catch (InterruptedException e) {
                     return;
                 }

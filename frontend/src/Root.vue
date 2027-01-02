@@ -50,6 +50,7 @@ async function poll() {
 
 onMounted(() => {
   window.addEventListener('need-license', endSession)
+  poll()
   timer = setInterval(poll, 5000)
 })
 onBeforeUnmount(() => { clearInterval(timer); window.removeEventListener('need-license', endSession) })
@@ -59,7 +60,8 @@ onBeforeUnmount(() => { clearInterval(timer); window.removeEventListener('need-l
 .offline-bar {
   position: fixed;
   left: 50%;
-  bottom: 16px;
+  top: 12px;
+  pointer-events: none; /* không che nút bên dưới */
   transform: translateX(-50%);
   z-index: 3000;
   max-width: calc(100vw - 32px);

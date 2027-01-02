@@ -57,7 +57,11 @@ public final class FakeArkServer implements AutoCloseable {
         try (x) {
             x.getRequestBody().readAllBytes();
             String path = x.getRequestURI().getPath(), method = x.getRequestMethod();
-            if (!method.equals("GET") || path.contains("/tasks")) calls.add(method + " " + path);
+            long seq;
+            synchronized (this) { // số thứ tự lượt gửi: hai lượt cùng lúc không trùng mã
+                if (!method.equals("GET") || path.contains("/tasks")) calls.add(method + " " + path);
+                seq = submits();
+            }
             if (path.endsWith("/v.mp4") || path.endsWith("/i.jpeg")) {
                 reply(x, 200, new byte[4096]);
             } else if (path.endsWith("/images/generations")) {
@@ -65,7 +69,7 @@ public final class FakeArkServer implements AutoCloseable {
                 json(x, 200, "{\"data\":[{\"url\":\"" + url() + "/i.jpeg\",\"size\":\"1x1\"}]}");
             } else if (method.equals("POST") && path.endsWith("/tasks")) {
                 pause();
-                String id = "cgt-gia-" + submits();
+                String id = "cgt-gia-" + seq;
                 tasks.put(id, true); // như lỗi 5xx thật: có thể đã nhận dù trả lỗi
                 json(x, submitStatus, submitStatus == 200 ? "{\"id\":\"" + id + "\"}" : "{\"error\":{\"code\":\"InternalServiceError\",\"message\":\"loi may chu gia\"}}");
             } else if (method.equals("GET") && path.contains("/tasks/")) {
