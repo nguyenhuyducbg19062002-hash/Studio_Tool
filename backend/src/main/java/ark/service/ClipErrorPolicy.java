@@ -56,6 +56,11 @@ final class ClipErrorPolicy {
             sr.sender.unsure(clipId, project, u);
             return;
         }
+        // Muse / captcha nối tới Chrome trên máy: không nối được là Chrome hỏng, không phải mất mạng
+        if (ark.service.access.SubmitUncertain.notSent(e) && project != null && !project.isMuse()) {
+            waitForNetwork(clipId, project);
+            return;
+        }
         if (e instanceof ScriptRunner.RefBlocked) {
             sr.requeue(clipId, msg);
             return;
@@ -382,6 +387,16 @@ final class ClipErrorPolicy {
                     + ", không trừ lần thử)");
         });
     }
+    /** Chắc chắn chưa tới máy chủ: cả hàng đứng chờ rồi tự chạy tiếp, không trừ lần thử. */
+    private void waitForNetwork(Long clipId, ScriptProject project) {
+        sr.updateProject(project.getId(), p -> p.setCooldownUntil(Instant.now().plusSeconds(NETWORK_WAIT_SECONDS)));
+        sr.updateClip(clipId, c -> {
+            c.setStatus(ScriptClip.Status.PENDING);
+            c.setError(c.getTaskId() == null ? "Đang mất mạng – clip chưa gửi, chưa tốn tiền. Có mạng là app tự gửi, không cần bấm gì."
+                    : "Đang mất mạng – clip đã gửi, có mạng là app tự lấy video về, không gửi lại.");
+        });
+    }
+    static final long NETWORK_WAIT_SECONDS = 10;
     void transient_(Long clipId, ScriptProject project, String msg, boolean taskDead) {
         int max = project == null ? 3 : project.getMaxAttempts();
         sr.updateClip(clipId, c -> {

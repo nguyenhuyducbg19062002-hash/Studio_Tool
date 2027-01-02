@@ -178,4 +178,28 @@ class BytePlusSubmitTest {
         assertEquals(ScriptClip.Status.SUCCEEDED, now(c).getStatus(), now(c).getError());
         assertEquals(1, ARK.submits());
     }
+
+    /** Chưa nối được tới nhà cung cấp = chắc chắn chưa gửi: cả hàng đứng chờ, có mạng thì tự chạy tiếp, không trừ lần thử. */
+    @Test
+    void clipsWaitForTheNetworkInsteadOfFailing() throws Exception {
+        int port;
+        try (java.net.ServerSocket free = new java.net.ServerSocket(0, 1, java.net.InetAddress.getByName("127.0.0.1"))) {
+            port = free.getLocalPort();
+        }
+        config.setBaseUrl("http://127.0.0.1:" + port);
+        gate.close();
+        ScriptProject p = ScriptFixtures.runningProject(ctx, 4);
+        gate.open();
+        Thread.sleep(20_000);
+        for (ScriptClip c : clips.findByProjectIdOrderBySeq(p.getId())) {
+            assertEquals(ScriptClip.Status.PENDING, c.getStatus(), c.getError());
+            assertEquals(0, c.getAttempt());
+        }
+        assertEquals(ScriptProject.Status.RUNNING, projects.findById(p.getId()).orElseThrow().getStatus());
+        config.setBaseUrl(ARK.url());
+        ARK.done = true;
+        waitFor(() -> clips.countByProjectIdAndStatus(p.getId(), ScriptClip.Status.SUCCEEDED) == 4, 60);
+        assertEquals(4, clips.countByProjectIdAndStatus(p.getId(), ScriptClip.Status.SUCCEEDED));
+        assertEquals(4, ARK.submits());
+    }
 }
