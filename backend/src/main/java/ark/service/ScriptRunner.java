@@ -35,6 +35,7 @@ import ark.integration.byteplus.VideoGenerator;
 import ark.repository.ScriptClipRepository;
 import ark.repository.ScriptProjectRepository;
 import ark.repository.ScriptReferenceRepository;
+import ark.service.access.SubmitUncertain;
 import jakarta.annotation.PreDestroy;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -118,6 +119,7 @@ public class ScriptRunner implements ark.service.access.BackgroundWork {
     private final ClipRunnerBoyesir boyesirPart = new ClipRunnerBoyesir(this);
     final ClipRunnerApi888 api888Part = new ClipRunnerApi888(this);
     final ClipErrorPolicy errors = new ClipErrorPolicy(this);
+    final ClipSender sender = new ClipSender(this);
 
     /** Mỗi phút xem lại clip "đang tạo" mà không còn luồng nào chạy. */
     static final long ORPHAN_CHECK_MS = 60_000;
@@ -129,7 +131,7 @@ public class ScriptRunner implements ark.service.access.BackgroundWork {
      * sau theo dõi tiếp task cũ, không gửi lại (không tính tiền 2 lần).
      */
     void requeueOrphans() {
-        failUnsure();
+        sender.failUnsure();
         for (ScriptClip c : clips.findByStatus(ScriptClip.Status.GENERATING)) {
             if (active.containsKey(c.getId())) continue;
             if (clips.moveIf(c.getId(), ScriptClip.Status.GENERATING, ScriptClip.Status.PENDING,
@@ -139,23 +141,10 @@ public class ScriptRunner implements ark.service.access.BackgroundWork {
         }
     }
 
-    /** App chết đúng lúc đang gửi clip, chưa kịp có mã việc: có thể đã trả tiền → để người dùng quyết, không tự gửi lại. */
-    private void failUnsure() {
-        for (ScriptClip c : clips.findByStatus(ScriptClip.Status.GENERATING)) {
-            if (active.containsKey(c.getId()) || c.getTaskId() != null || c.getSendingAt() == null) continue;
-            updateClip(c.getId(), x -> {
-                x.setStatus(ScriptClip.Status.FAILED); // giữ sendingAt: chỉ "Tạo lại" mới gửi mới
-                x.setFinishedAt(Instant.now());
-                x.setError("Không chắc " + (x.getSentVia() == null ? "nhà cung cấp" : x.getSentVia()) + " đã nhận clip (app tắt đúng lúc đang gửi)"
-                        + " – xem lịch sử bên đó, chưa có thì bấm Tạo lại");
-            });
-        }
-    }
-
     /** Backend khởi động lại: clip đang tạo dở quay về hàng đợi (giữ taskId → chỉ theo dõi tiếp, không gửi lại). */
     @EventListener(ApplicationReadyEvent.class)
     public void recover() {
-        failUnsure();
+        sender.failUnsure();
         int c = clips.updateStatus(ScriptClip.Status.GENERATING, ScriptClip.Status.PENDING);
         int p = projects.updateStatus(ScriptProject.Status.RUNNING, ScriptProject.Status.PAUSED,
                 "Backend vừa khởi động lại – bấm Chạy để tiếp tục");
@@ -229,7 +218,7 @@ public class ScriptRunner implements ark.service.access.BackgroundWork {
         RefCheck check = new RefCheck(refs, p.sendsRawImages());
         for (ScriptClip c : queue) {
             if (running >= p.getMaxParallel()) return;
-            if (active.containsKey(c.getId())) continue;
+            if (active.containsKey(c.getId()) || c.maybeSent()) continue;
             if (p.isOnlySelected() && !c.isRunSelected()) continue; // chỉ chạy clip / cảnh đã chọn
             List<String> missing = check.missing(c);
             if (!missing.isEmpty()) {
@@ -518,12 +507,14 @@ public class ScriptRunner implements ark.service.access.BackgroundWork {
             Map<String, Object> task = VideoGenerator.waitFor(client, taskId, say, () -> halted(clipId));
             if (task == null) {
                 throwIfStopped(clipId);
+                boolean deleted = true;
                 try {
                     client.deleteVideoTask(taskId);
-                } catch (Exception ignored) {
-                    // task có thể đã xong – bỏ qua
+                } catch (Exception e) { // task đã chạy / đã xong thì BytePlus không hủy: vẫn tính tiền, giữ mã để lấy video
+                    log.info("Clip {}: không hủy được task {}: {}", clipId, taskId, GlobalExceptionHandler.describe(e));
+                    deleted = false;
                 }
-                finish(clipId, ScriptClip.Status.CANCELLED, "Đã dừng theo yêu cầu", true);
+                finish(clipId, ScriptClip.Status.CANCELLED, deleted ? "Đã dừng theo yêu cầu" : "Đã dừng theo dõi – BytePlus không hủy được, video vẫn được tạo và tính tiền", deleted);
                 return;
             }
             String status = Json.str(task, "status");
@@ -564,17 +555,12 @@ public class ScriptRunner implements ark.service.access.BackgroundWork {
         try {
             return VideoGenerator.submit(client, p, body, say);
         } catch (ArkException e) {
-            if (e.status() >= 500) throw uncertain(e);
+            if (e.status() >= 500) throw SubmitUncertain.of("BytePlus", "tab Task video", e);
             throw e;
         } catch (IOException e) {
-            if (ImageErrorPolicy.network(e) == ScriptImageRunner.Network.NOT_SENT) throw e;
-            throw uncertain(e);
+            if (SubmitUncertain.notSent(e)) throw e;
+            throw SubmitUncertain.of("BytePlus", "tab Task video", e);
         }
-    }
-
-    private static BytePlusUncertain uncertain(IOException e) {
-        return new BytePlusUncertain("Không chắc BytePlus đã nhận clip (" + GlobalExceptionHandler.describe(e)
-                + ") – xem tab Task video / console BytePlus: đã có task thì chờ video, chưa có thì bấm Chạy để gửi lại");
     }
 
     // ---------- Veo (engine Vidora) – logic ở package ark.service.veo ----------
@@ -641,31 +627,10 @@ public class ScriptRunner implements ark.service.access.BackgroundWork {
 
 
 
-    /** Không chắc BytePlus đã nhận clip (hết giờ / đứt kết nối khi gửi) – không tự gửi lại, tránh trả tiền 2 lần. */
-    static final class BytePlusUncertain extends IllegalStateException {
-        BytePlusUncertain(String m) {
-            super(m);
-        }
-    }
-
     // ---------- 1Route (video.1route.dev) ----------
-
-    /** Không chắc 1Route đã nhận clip (mất kết nối / 5xx khi gửi) – không tự gửi lại, tránh trả tiền 2 lần. */
-    static final class OneRouteUncertain extends IllegalStateException {
-        OneRouteUncertain(String m) {
-            super(m);
-        }
-    }
 
 
     // ---------- boyesir.com ----------
-
-    /** Lỗi khi gửi task boyesir mà không chắc máy chủ đã nhận (không tự gửi lại – tránh trừ tiền 2 lần). */
-    static final class BoyesirUncertain extends IllegalStateException {
-        BoyesirUncertain(String m) {
-            super(m);
-        }
-    }
 
 
 
@@ -700,27 +665,9 @@ public class ScriptRunner implements ark.service.access.BackgroundWork {
         if (!cancelRequested.contains(clipId)) throw new ark.service.access.WorkGate.Stopped();
     }
 
-    /**
-     * Gửi clip: ghi nguồn + dấu "đang gửi" trước, lưu mã việc ngay khi có. Cổng đã đóng thì không gửi; tắt app phải chờ đoạn này.
-     *
-     * @param submit gửi và trả mã việc đủ tiền tố
-     */
+    /** {@link ClipSender#send} */
     String send(Long clipId, String via, java.util.concurrent.Callable<String> submit) throws Exception {
-        return gate.send(() -> {
-            updateClip(clipId, c -> {
-                c.setSentVia(via);
-                c.setSendingAt(Instant.now());
-            });
-            String[] task = new String[1];
-            try {
-                return task[0] = submit.call();
-            } finally {
-                updateClip(clipId, c -> {
-                    if (task[0] != null) c.setTaskId(task[0]);
-                    c.setSendingAt(null);
-                });
-            }
-        });
+        return sender.send(clipId, via, submit);
     }
 
     @Override
@@ -736,13 +683,6 @@ public class ScriptRunner implements ark.service.access.BackgroundWork {
     /** 888API từ chối tạo task (fail_to_fetch_task khi gửi): chưa có task, gửi lại ngay vô ích → báo lỗi, gợi ý đổi model. */
     static final class Api888SubmitRejected extends IllegalStateException {
         Api888SubmitRejected(String m) {
-            super(m);
-        }
-    }
-
-    /** Lỗi khi gửi task 888API mà không chắc máy chủ đã nhận (không tự gửi lại – tránh trừ tiền 2 lần). */
-    static final class Api888Uncertain extends IllegalStateException {
-        Api888Uncertain(String m) {
             super(m);
         }
     }
@@ -927,6 +867,9 @@ public class ScriptRunner implements ark.service.access.BackgroundWork {
         });
     }
 
+    /** Thêm vào lỗi của clip đã gửi mà việc bên kia chưa hỏng. */
+    static final String KEPT = " – Clip đã gửi rồi: bấm “Lấy tiếp” (hoặc “Chạy lại clip lỗi”) để nhận video, không tốn thêm.";
+
     void finish(Long clipId, ScriptClip.Status status, String error, boolean clearTask) {
         assetHeals.remove(clipId); // chạy lại bằng tay → được tự sửa asset mất từ đầu
         updateClip(clipId, c -> {
@@ -934,6 +877,7 @@ public class ScriptRunner implements ark.service.access.BackgroundWork {
             c.setError(error);
             c.setFinishedAt(Instant.now());
             if (clearTask) c.setTaskId(null);
+            else if (c.getTaskId() != null && status == ScriptClip.Status.FAILED) c.setError(error + KEPT);
         });
     }
 

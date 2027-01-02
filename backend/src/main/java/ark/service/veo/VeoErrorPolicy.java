@@ -55,7 +55,7 @@ public final class VeoErrorPolicy {
     }
 
     /** "Veo [MÃ LỖI]: lời giải thích". */
-    static String label(VeoException ve) {
+    public static String label(VeoException ve) {
         return "Veo" + (ve.code().isEmpty() ? "" : " [" + ve.code() + "]") + ": " + ve.getMessage();
     }
 }

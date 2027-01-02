@@ -16,3 +16,4 @@ Mỗi lỗi một dòng: ngày · triệu chứng · nguyên nhân · cách sử
 - 02/01/2027 · Cơ sở dữ liệu mở kèm cổng mạng, không mật khẩu · `AUTO_SERVER=TRUE` không ai dùng tới · bỏ; dữ liệu bản cũ (kể cả bị tắt ngang) vẫn mở được · `DatabaseUrlTest`
 - 02/01/2027 · Cài đặt đi kèm thư mục dự án không được kiểm (tên thư mục, số luồng, số lần thử) · ràng buộc chỉ áp cho request HTTP · `ProjectSettingsCheck` trong `ScriptService.update` + lúc mở thư mục · `SavedProjectSettingsTest`
 - 02/01/2027 · "Chạy lại clip lỗi" gửi mới cả clip đã trả tiền, chỉ hỏng lúc tải · đặt lại clip luôn bỏ mã việc · còn mã thì theo dõi / tải tiếp, không chắc đã gửi thì bỏ qua; chỉ "Tạo lại" gửi mới và có hỏi lại · `BytePlusSubmitTest`
+- 02/01/2027 · Veo đứt mạng / lỗi tải / chờ lâu thì bỏ video đã trả tiền rồi tạo lại · mọi lỗi lúc theo dõi bị coi như lỗi lúc gửi · chỉ bỏ mã khi Google báo hỏng thật; đứt lúc gửi = chưa chắc, dừng hỏi người dùng (`SubmitUncertain`, `ClipSender`) · `VeoMoneyTest`

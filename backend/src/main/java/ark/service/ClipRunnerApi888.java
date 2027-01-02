@@ -34,6 +34,7 @@ import ark.repository.ScriptClipRepository;
 import ark.repository.ScriptProjectRepository;
 import ark.repository.ScriptReferenceRepository;
 import jakarta.annotation.PreDestroy;
+import ark.service.access.SubmitUncertain;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 
@@ -151,7 +152,7 @@ final class ClipRunnerApi888 {
             if (sr.halted(clipId)) {
                 sr.throwIfStopped(clipId);
                 sr.finish(clipId, ScriptClip.Status.CANCELLED,
-                        "Đã dừng theo dõi – 888API không có lệnh huỷ nên task " + taskId + " vẫn chạy trên 888API", true);
+                        "Đã dừng theo dõi – 888API không có lệnh huỷ nên task " + taskId + " vẫn chạy trên 888API", false);
                 return;
             }
             if (System.currentTimeMillis() >= nextPoll) {
@@ -389,18 +390,16 @@ final class ClipRunnerApi888 {
                         + e.getMessage());
             }
             if (e.status() == 500 || e.status() == 502 || e.status() == 504) {
-                throw new ScriptRunner.Api888Uncertain("Không chắc 888API đã nhận clip (HTTP " + e.status() + " khi gửi: " + e.getMessage()
-                        + ") – xem Nhật ký trên 888api.xin/console, tránh trả tiền 2 lần, rồi bấm Chạy");
+                throw SubmitUncertain.of("888API", "Nhật ký trên 888api.xin/console", e);
             }
             throw e;
         } catch (java.net.ConnectException | java.nio.channels.UnresolvedAddressException e) {
             throw new IOException("Không kết nối được 888API: " + GlobalExceptionHandler.describe(e), e);
         } catch (IOException e) {
-            throw new ScriptRunner.Api888Uncertain("Không chắc 888API đã nhận clip (mất kết nối khi gửi: " + GlobalExceptionHandler.describe(e)
-                    + ") – xem Nhật ký trên 888api.xin/console, tránh trả tiền 2 lần, rồi bấm Chạy");
+            throw SubmitUncertain.of("888API", "Nhật ký trên 888api.xin/console", e);
         }
         String id = ark.integration.api888.Api888Client.taskId(r);
-        if (id == null) throw new ScriptRunner.Api888Uncertain("888API không trả về mã task – xem Nhật ký trên 888api.xin/console rồi bấm Chạy");
+        if (id == null) throw SubmitUncertain.of("888API", "Nhật ký trên 888api.xin/console", "trả lời không có mã task");
         return id;
     }
 }

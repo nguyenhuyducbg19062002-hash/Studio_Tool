@@ -62,7 +62,7 @@ final class ClipRunnerMuse {
                     submit -> sr.send(clipId, "Muse · muse.ai", () -> ScriptRunner.MUSE_PREFIX + submit.call()), () -> sr.halted(clipId));
         } catch (InterruptedException e) {
             if (!sr.cancelRequested.contains(clipId)) throw e;
-            sr.finish(clipId, ScriptClip.Status.CANCELLED, e.getMessage(), true);
+            sr.finish(clipId, ScriptClip.Status.CANCELLED, e.getMessage(), false);
             return;
         }
         GeneratedFile f = sr.fileLibrary.recordFor(project.getId(), new SavedOutput(target, null), "muse-web", clip.getPrompt(),

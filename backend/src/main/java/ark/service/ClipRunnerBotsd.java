@@ -68,7 +68,7 @@ final class ClipRunnerBotsd {
             if (sr.halted(clipId)) {
                 sr.throwIfStopped(clipId);
                 sr.finish(clipId, ScriptClip.Status.CANCELLED,
-                        "Đã dừng theo dõi – BOTSD không có lệnh huỷ nên task " + jobId + " vẫn chạy trên BOTSD (Point đã trừ)", true);
+                        "Đã dừng theo dõi – BOTSD không có lệnh huỷ nên task " + jobId + " vẫn chạy trên BOTSD (Point đã trừ)", false);
                 return;
             }
             if (System.currentTimeMillis() >= nextPoll) {

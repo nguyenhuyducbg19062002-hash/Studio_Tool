@@ -81,9 +81,12 @@ class BytePlusSubmitTest {
         assertEquals(1, ARK.submits());
         ScriptProject p = projects.findById(c.getProjectId()).orElseThrow();
         assertEquals(ScriptProject.Status.PAUSED, p.getStatus());
-        assertTrue(p.getPausedReason().contains("Không chắc BytePlus đã nhận"), p.getPausedReason());
-        assertEquals(ScriptClip.Status.PENDING, now(c).getStatus());
-        assertEquals(0, now(c).getAttempt());
+        assertTrue(p.getPausedReason().contains("Chưa chắc BytePlus đã nhận"), p.getPausedReason());
+        assertEquals(ScriptClip.Status.FAILED, now(c).getStatus());
+        assertTrue(now(c).maybeSent());
+        scripts.start(c.getProjectId()); // "Chạy tất cả clip" không được đụng tới
+        Thread.sleep(4000);
+        assertEquals(1, ARK.submits());
     }
 
     @Test

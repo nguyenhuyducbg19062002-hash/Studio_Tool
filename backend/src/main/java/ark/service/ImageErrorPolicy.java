@@ -258,12 +258,9 @@ final class ImageErrorPolicy {
     }
     /** Lỗi mạng: NOT_SENT = yêu cầu chưa tới máy chủ (an toàn gửi lại); MAYBE_SENT = đứt giữa chừng (có thể đã tạo); NONE = không phải lỗi mạng. */
     static ScriptImageRunner.Network network(Throwable e) {
+        if (ark.service.access.SubmitUncertain.notSent(e)) return ScriptImageRunner.Network.NOT_SENT;
         for (Throwable t = e; t != null; t = t.getCause()) {
             String m = String.valueOf(t.getMessage()).toLowerCase(java.util.Locale.ROOT);
-            if (t instanceof java.net.ConnectException || t instanceof java.net.http.HttpConnectTimeoutException
-                    || t instanceof java.net.UnknownHostException || t instanceof javax.net.ssl.SSLHandshakeException
-                    || m.contains("terminated the handshake") || m.contains("permission denied") || m.contains("connection refused"))
-                return ScriptImageRunner.Network.NOT_SENT;
             if (m.contains("goaway") || m.contains("connection reset") || m.contains("broken pipe") || t instanceof java.io.EOFException
                     || t instanceof java.net.SocketException || t instanceof java.net.http.HttpTimeoutException)
                 return ScriptImageRunner.Network.MAYBE_SENT;

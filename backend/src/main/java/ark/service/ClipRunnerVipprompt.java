@@ -92,7 +92,7 @@ final class ClipRunnerVipprompt {
         }
         if (done == null) {
             sr.throwIfStopped(clipId);
-            sr.finish(clipId, ScriptClip.Status.CANCELLED, "Đã dừng theo dõi – Vipprompt không có lệnh huỷ nên task " + taskId + " vẫn chạy", true);
+            sr.finish(clipId, ScriptClip.Status.CANCELLED, "Đã dừng theo dõi – Vipprompt không có lệnh huỷ nên task " + taskId + " vẫn chạy", false);
             return;
         }
         Path target = sr.freeTarget(project, clip, "mp4");

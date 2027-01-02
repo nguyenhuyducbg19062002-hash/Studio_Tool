@@ -72,7 +72,7 @@ final class ClipRunnerVeo {
         if (!r.done()) {
             sr.throwIfStopped(clipId);
             sr.finish(clipId, ScriptClip.Status.CANCELLED, r.taskId() == null ? "Đã dừng theo yêu cầu"
-                    : "Đã dừng theo dõi – Google Flow không huỷ được video đã gửi nên video vẫn được tạo trên Flow (đã tốn credit)", true);
+                    : "Đã dừng theo dõi – Google Flow không huỷ được video đã gửi nên video vẫn được tạo trên Flow (đã tốn credit)", false);
             return;
         }
         GeneratedFile f = sr.fileLibrary.recordFor(project.getId(), new SavedOutput(r.file(), null), "veo-" + r.modelId(), clip.getPrompt(), r.taskId());
@@ -85,6 +85,12 @@ final class ClipRunnerVeo {
     }
     /** Thực hiện quyết định của VeoErrorPolicy cho clip Veo bị lỗi. */
     void handleVeoError(Long clipId, ScriptProject project, Exception e) {
+        boolean sent = sr.clips.findById(clipId).map(c -> c.getTaskId() != null && c.getTaskId().startsWith(ScriptRunner.VEO_PREFIX)).orElse(false);
+        if (sent && e instanceof ark.integration.veo.VeoException ve && !ark.service.veo.VeoClipRunner.jobFailed(ve.code())) {
+            keepFollowing(clipId, project, ve);
+            return;
+        }
+        if (sent) sr.updateClip(clipId, c -> c.setTaskId(null)); // Google báo video hỏng thật
         int max = project == null ? 3 : project.getMaxAttempts();
         int attempt = sr.clips.findById(clipId).map(ScriptClip::getAttempt).orElse(0) + 1;
         boolean fallback = project != null && project.isVeoFallback();
@@ -104,6 +110,18 @@ final class ClipRunnerVeo {
                         + " (hoặc sửa / thêm tài khoản ở trang Veo, bật “Veo lỗi thì chuyển sang Seedance”)");
             }
             case FAIL -> sr.finish(clipId, ScriptClip.Status.FAILED, d.message(), true);
+        }
+    }
+    /** Video đã gửi và chưa hỏng: không gửi lại, không chuyển Seedance. */
+    private void keepFollowing(Long clipId, ScriptProject project, ark.integration.veo.VeoException e) {
+        String msg = ark.service.veo.VeoErrorPolicy.label(e);
+        if (e.account()) {
+            sr.requeue(clipId, msg);
+            sr.pause(project, msg + " – đăng nhập lại tài khoản này ở trang Veo rồi bấm Chạy, app lấy tiếp video đã gửi");
+        } else if (ark.service.veo.VeoClipRunner.JOB_MISSING.equals(e.code())) {
+            sr.finish(clipId, ScriptClip.Status.FAILED, msg, false);
+        } else {
+            sr.errors.transient_(clipId, project, msg, false);
         }
     }
     /**

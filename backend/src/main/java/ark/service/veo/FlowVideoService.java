@@ -40,13 +40,16 @@ import lombok.extern.slf4j.Slf4j;
 @Service
 @RequiredArgsConstructor
 public class FlowVideoService {
-    private static final long MAX_WAIT_MS = 8 * 60_000;
     private static final long POLL_MS = 2_000;
+    private static final long NET_RETRY_MS = 3_000;
 
     private final FlowSessionService sessions;
     private final FlowCaptchaService captcha;
     private final VeoUploadRepository uploads;
     private final FlowRpcGate gate;
+    /** Một lượt theo dõi; quá thì nhả tài khoản, lượt sau hỏi tiếp đúng video đó. */
+    @org.springframework.beans.factory.annotation.Value("${app.flow-video-max-wait-ms:480000}")
+    private long maxWaitMs = 480_000;
 
     /** Yêu cầu tạo một video. model: veo_3_lite / veo_3_1_t2v_lite_low_priority / omi-1.2. */
     public record Request(String prompt, String model, String ratio, int seconds, List<Path> images) {}
@@ -104,7 +107,7 @@ public class FlowVideoService {
     private String waitVideo(Long accountId, String videoId, String project, BooleanSupplier cancelled, Consumer<String> say) throws Exception {
         long t0 = System.currentTimeMillis();
         Thread.sleep(POLL_MS);
-        for (int n = 1; System.currentTimeMillis() - t0 < MAX_WAIT_MS; n++) {
+        for (int n = 1; System.currentTimeMillis() - t0 < maxWaitMs; n++) {
             if (cancelled.getAsBoolean()) throw new InterruptedException("cancel");
             try {
                 String url = FlowVideoRequests.videoUrl(read(accountId, FlowVideoRequests.RPC_MEDIA, Json.write(List.of(videoId)), project));
@@ -112,6 +115,11 @@ public class FlowVideoService {
             } catch (FlowException e) {
                 if (e.expired()) throw e;
                 log.debug("as29s {}: {}", videoId, e.getMessage());
+            } catch (IOException e) { // video vẫn đang tạo trên Flow: chờ mạng rồi hỏi lại đúng video này
+                log.info("Flow: mất mạng khi hỏi video {}: {}", videoId, e.toString());
+                say.accept("Mất mạng khi hỏi Google Flow – hỏi lại sau ít giây (không gửi lại)…");
+                Thread.sleep(NET_RETRY_MS);
+                continue;
             }
             if (n % 2 == 0) {
                 try {
@@ -121,12 +129,14 @@ public class FlowVideoService {
                 } catch (FlowException e) {
                     if (e.expired() || e.code().startsWith("PUBLIC_ERROR") || e.code().startsWith("FLOW_VIDEO")) throw e;
                     log.debug("jwpduf {}: {}", videoId, e.getMessage());
+                } catch (IOException e) {
+                    log.info("Flow: mất mạng khi hỏi trạng thái {}: {}", videoId, e.toString());
                 }
             }
             say.accept("Flow đang tạo video… " + (System.currentTimeMillis() - t0) / 1000 + "s");
             Thread.sleep(POLL_MS);
         }
-        throw new FlowException("FLOW_BUSY_TIMEOUT", 0, "Quá " + MAX_WAIT_MS / 60_000 + " phút mà video chưa xong");
+        throw new FlowException("FLOW_BUSY_TIMEOUT", 0, "Quá " + maxWaitMs / 60_000 + " phút mà video chưa xong");
     }
 
     /**
@@ -196,7 +206,12 @@ public class FlowVideoService {
                          Consumer<String> say, Sender<T> sender) throws Exception {
         gate.beforeSend(accountId, FlowCaptchaService.ACTION_VIDEO.equals(action) ? FlowRpcGate.Lane.VIDEO : FlowRpcGate.Lane.IMAGE,
                 cancelled, s -> say.accept("Google đang chặn tạm vì gửi dồn dập – chờ " + s + "s rồi gửi…"));
-        String token = captcha.token(action);
+        String token;
+        try {
+            token = captcha.token(action);
+        } catch (IOException e) { // Chrome captcha trên máy, không phải mất mạng tới Google
+            throw new FlowException("CAPTCHA_ERROR", 0, "Chưa lấy được captcha từ Chrome: " + e.getMessage());
+        }
         try {
             T res = sender.send(() -> call(accountId, rpc, params.apply(token), null));
             gate.succeeded(accountId);

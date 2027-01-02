@@ -13,6 +13,7 @@ import ark.exception.GlobalExceptionHandler;
 import ark.integration.flow.FlowErrors;
 import ark.integration.flow.FlowException;
 import ark.integration.veo.VeoException;
+import ark.service.access.SubmitUncertain;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 
@@ -76,24 +77,31 @@ public class VeoClipRunner {
                 Thread.sleep(WAIT_SLOT_MS);
                 continue;
             }
-            boolean[] submitted = {false};
+            String[] submitted = new String[1];
             try {
                 h.say("Tài khoản " + a.getName() + ": chuẩn bị…");
                 Long accountId = a.getId();
                 FlowVideoService.Result r = videos.generate(accountId, req, h::cancelled, m -> h.say(a.getName() + ": " + m),
                         submit -> h.send(() -> {
-                            String taskId = TASK_PREFIX + accountId + ":" + submit.call();
-                            submitted[0] = true;
-                            return taskId;
+                            try {
+                                return submitted[0] = TASK_PREFIX + accountId + ":" + submit.call();
+                            } catch (FlowException e) {
+                                if (unclear(e)) throw uncertain(e);
+                                throw e;
+                            } catch (IOException e) {
+                                if (SubmitUncertain.notSent(e)) throw e;
+                                throw uncertain(e);
+                            }
                         }));
                 Path file = h.target();
                 h.say("Đang tải video Veo…");
                 download(r.url(), file, accountId, h);
                 return new Result(true, file, TASK_PREFIX + accountId + ":" + r.videoId(), model.id());
             } catch (InterruptedException e) {
-                if (h.cancelled()) return new Result(false, null, null, model.id());
+                if (h.cancelled()) return new Result(false, null, submitted[0], model.id());
                 throw e;
             } catch (FlowException e) {
+                if (submitted[0] != null && !jobFailed(e.code())) throw toVeo(e); // video còn đó: không đổi tài khoản gửi lại
                 if (FlowErrors.isAccount(e.kind())) {
                     FlowErrors.Explanation x = FlowErrors.explain(e);
                     lastAccountError = a.getName() + ": " + x.title();
@@ -102,7 +110,7 @@ public class VeoClipRunner {
                     h.say("Tài khoản " + a.getName() + " lỗi (" + x.title() + ") – chuyển tài khoản khác");
                     continue;
                 }
-                if (e.kind() == FlowErrors.Kind.BUSY && !submitted[0] && ++busy <= MAX_BUSY_RETRIES) {
+                if (e.kind() == FlowErrors.Kind.BUSY && submitted[0] == null && ++busy <= MAX_BUSY_RETRIES) {
                     // Google chặn tạm lúc gửi (chưa tạo video, chưa tốn credit): tài khoản đã được cho nghỉ (FlowRpcGate),
                     // lần gửi sau tự chờ hết nghỉ – không tính là một lần thử của clip
                     // còn tài khoản khác không bị chặn → lần lặp sau pool.acquire chọn tài khoản đó, gửi ngay (cookie + captcha khác)
@@ -115,11 +123,29 @@ public class VeoClipRunner {
                 }
                 throw toVeo(e);
             } catch (IOException e) {
+                if (SubmitUncertain.notSent(e)) throw e;
                 throw new VeoException(0, "NETWORK", "Lỗi mạng khi gọi Google Flow: " + GlobalExceptionHandler.describe(e), true, false);
             } finally {
                 pool.release(a.getId());
             }
         }
+    }
+
+    static final String NO_ANSWER = "NO_VIDEO_ID";
+    public static final String JOB_MISSING = "JOB_MISSING";
+
+    /** Google báo video đã nhận nhưng tạo hỏng (chỉ khi đó mới được bỏ mã, gửi lại). */
+    public static boolean jobFailed(String code) {
+        return code != null && (code.startsWith("PUBLIC_ERROR") || code.startsWith("FLOW_VIDEO"));
+    }
+
+    /** Lúc gửi: máy chủ lỗi hoặc trả lời thiếu mã, không phải lời từ chối. */
+    private static boolean unclear(FlowException e) {
+        return e.kind() == FlowErrors.Kind.NETWORK || e.code().equals(NO_ANSWER) || e.code().equals("FLOW_RPC_EMPTY");
+    }
+
+    private static SubmitUncertain uncertain(Exception e) {
+        return SubmitUncertain.of("Google Flow", "trang Google Flow của tài khoản đó", e);
     }
 
     /** Theo dõi tiếp video đã gửi (taskId có tài khoản + video id). */
@@ -135,8 +161,9 @@ public class VeoClipRunner {
             throw e;
         } catch (FlowException e) {
             throw toVeo(e);
-        } catch (java.util.NoSuchElementException e) { // tài khoản đã bị xoá → gửi lại
-            throw new VeoException(404, "JOB_MISSING", "Tài khoản của video đang theo dõi đã bị xoá – gửi lại clip", true, false);
+        } catch (java.util.NoSuchElementException e) {
+            throw new VeoException(404, JOB_MISSING, "Tài khoản Google đã tạo video này không còn trong app nên không lấy về được – mở Google Flow bằng tài khoản đó để tải, "
+                    + "hoặc bấm “Tạo lại” để gửi mới", true, false);
         }
     }
 

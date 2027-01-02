@@ -52,6 +52,10 @@ final class ClipErrorPolicy {
     void handleError(Long clipId, ScriptProject project, Exception e) {
         String msg = GlobalExceptionHandler.describe(e);
         log.warn("Script clip {} error: {}", clipId, msg);
+        if (e instanceof ark.service.access.SubmitUncertain u) {
+            sr.sender.unsure(clipId, project, u);
+            return;
+        }
         if (e instanceof ScriptRunner.RefBlocked) {
             sr.requeue(clipId, msg);
             return;
@@ -71,7 +75,7 @@ final class ClipErrorPolicy {
             return;
         }
         if (e instanceof InterruptedException && sr.cancelRequested.contains(clipId)) {
-            sr.finish(clipId, ScriptClip.Status.CANCELLED, "Đã dừng theo yêu cầu", true);
+            sr.finish(clipId, ScriptClip.Status.CANCELLED, "Đã dừng theo yêu cầu", false);
             return;
         }
         if (e instanceof InterruptedException) {
@@ -104,6 +108,7 @@ final class ClipErrorPolicy {
             }
             return;
         }
+        // Từ đây là lỗi lúc gửi (chưa có mã) hoặc lúc hỏi / tải: đã có mã thì luôn giữ, kể cả 404 – chỉ TaskFailed ở trên mới là hỏng thật
         if (e instanceof ark.integration.botsd.BotsdException be) {
             int s = be.status();
             if (s == 429) {
@@ -120,11 +125,11 @@ final class ClipErrorPolicy {
                 sr.requeue(clipId, msg);
                 sr.pause(project, "Không đủ Point BOTSD – nạp thêm Point (hoặc chọn model / thời lượng rẻ hơn) rồi bấm Chạy");
             } else if (s == 404 || s == 410) {
-                transient_(clipId, project, msg, true); // task / dữ liệu không còn → gửi task mới
+                transient_(clipId, project, msg, false);
             } else if (s >= 500) {
                 transient_(clipId, project, msg, false);
             } else {
-                sr.finish(clipId, ScriptClip.Status.FAILED, msg, true);
+                sr.finish(clipId, ScriptClip.Status.FAILED, msg, false);
             }
             return;
         }
@@ -140,9 +145,9 @@ final class ClipErrorPolicy {
                 sr.requeue(clipId, msg);
                 sr.pause(project, "boyesir từ chối key (" + s + "): " + be.getMessage() + " – kiểm tra key trong Cài đặt › boyesir rồi bấm Chạy");
             } else if (s == 404 || s >= 500) {
-                transient_(clipId, project, msg, true); // task không còn / lỗi tạo (boyesir đã hoàn tiền) → gửi task mới
+                transient_(clipId, project, msg, false);
             } else {
-                sr.finish(clipId, ScriptClip.Status.FAILED, "boyesir: " + be.getMessage(), true);
+                sr.finish(clipId, ScriptClip.Status.FAILED, "boyesir: " + be.getMessage(), false);
             }
             return;
         }
@@ -159,13 +164,13 @@ final class ClipErrorPolicy {
                 sr.requeue(clipId, msg);
                 sr.pause(project, "Vipprompt từ chối key (" + s + "): " + ve.getMessage() + " – kiểm tra key ở Tài khoản Seedance › Vipprompt rồi bấm Chạy");
             } else if (ve.moderation()) {
-                sr.finish(clipId, ScriptClip.Status.FAILED, "Vipprompt chặn nội dung: " + ve.getMessage() + " – sửa prompt / ảnh rồi tạo lại", true);
+                sr.finish(clipId, ScriptClip.Status.FAILED, "Vipprompt chặn nội dung: " + ve.getMessage() + " – sửa prompt / ảnh rồi tạo lại", false);
             } else if (s == 404 || s == 410) {
-                transient_(clipId, project, msg, true); // task không còn → gửi task mới
+                transient_(clipId, project, msg, false);
             } else if (s >= 500) {
                 transient_(clipId, project, msg, false);
             } else {
-                sr.finish(clipId, ScriptClip.Status.FAILED, "Vipprompt: " + ve.getMessage(), true);
+                sr.finish(clipId, ScriptClip.Status.FAILED, "Vipprompt: " + ve.getMessage(), false);
             }
             return;
         }
@@ -182,13 +187,13 @@ final class ClipErrorPolicy {
                 sr.requeue(clipId, msg);
                 sr.pause(project, "1Route từ chối key (" + s + "): " + oe.getMessage() + " – kiểm tra key video ở Tài khoản Seedance › 1Route rồi bấm Chạy");
             } else if (oe.moderation()) {
-                sr.finish(clipId, ScriptClip.Status.FAILED, "1Route chặn nội dung: " + oe.getMessage() + " – sửa prompt / ảnh rồi tạo lại", true);
+                sr.finish(clipId, ScriptClip.Status.FAILED, "1Route chặn nội dung: " + oe.getMessage() + " – sửa prompt / ảnh rồi tạo lại", false);
             } else if (s == 404 || s == 410) {
-                transient_(clipId, project, msg, true); // task không còn → gửi task mới
+                transient_(clipId, project, msg, false);
             } else if (s >= 500) {
                 transient_(clipId, project, msg, false);
             } else {
-                sr.finish(clipId, ScriptClip.Status.FAILED, "1Route: " + oe.getMessage(), true);
+                sr.finish(clipId, ScriptClip.Status.FAILED, "1Route: " + oe.getMessage(), false);
             }
             return;
         }
@@ -211,17 +216,17 @@ final class ClipErrorPolicy {
                 sr.pause(project, "888API đã ngừng model " + (project == null ? "" : project.getApi888Model())
                         + " (model_retired, chưa tạo video, không tốn tiền) – vào Cấu hình chạy chọn model 888API khác rồi bấm Chạy");
             } else if (code.contains("RELAY_BUSY") || code.contains("RELAY_UNAVAILABLE") || code.contains("UNREACHABLE")) {
-                transient_(clipId, project, msg, true); // 888API bận đọc ảnh – task chưa tạo, gửi lại sau
+                transient_(clipId, project, msg, false); // 888API bận đọc ảnh – task chưa tạo, gửi lại sau
             } else if (code.contains("FAIL_TO_FETCH_TASK")) {
                 // 888API mãi không lấy được trạng thái task ("生成服务未提供具体失败原因"; runApi888 đã xem lại ~10 phút).
                 // Task có thể vẫn đang chạy và đã tính tiền → GIỮ mã task, lần thử sau xem tiếp đúng task đó, không gửi task mới
                 transient_(clipId, project, "888API chưa lấy được trạng thái task sau ~10 phút (fail_to_fetch_task) – xem tiếp cùng task: " + msg, false);
             } else if (s == 404 || s == 410) {
-                transient_(clipId, project, msg, true); // task không còn → gửi task mới
+                transient_(clipId, project, msg, false);
             } else if (s >= 500) {
                 transient_(clipId, project, msg, false);
             } else {
-                sr.finish(clipId, ScriptClip.Status.FAILED, "888API: " + ae.getMessage(), true);
+                sr.finish(clipId, ScriptClip.Status.FAILED, "888API: " + ae.getMessage(), false);
             }
             return;
         }
@@ -263,7 +268,7 @@ final class ClipErrorPolicy {
                     return;
                 }
             }
-            sr.finish(clipId, ScriptClip.Status.FAILED, msg + hint(code), true);
+            sr.finish(clipId, ScriptClip.Status.FAILED, msg + hint(code), false);
             sr.blockAnalyzer.analyzeLater(clipId, ae.code(), msg);
             return;
         }
@@ -273,7 +278,7 @@ final class ClipErrorPolicy {
             return;
         }
         if (e instanceof IllegalArgumentException) {
-            sr.finish(clipId, ScriptClip.Status.FAILED, msg, true);
+            sr.finish(clipId, ScriptClip.Status.FAILED, msg, false);
             return;
         }
         // Lỗi mạng / IO khác: thử lại, giữ taskId để chỉ theo dõi tiếp
@@ -387,7 +392,7 @@ final class ClipErrorPolicy {
                 c.setError("Lỗi tạm thời (lần " + c.getAttempt() + "/" + max + "), sẽ thử lại: " + msg);
             } else {
                 c.setStatus(ScriptClip.Status.FAILED);
-                c.setError("Hết " + max + " lần thử: " + msg);
+                c.setError("Hết " + max + " lần thử: " + msg + (c.getTaskId() == null ? "" : ScriptRunner.KEPT));
                 c.setFinishedAt(Instant.now());
             }
         });

@@ -34,6 +34,7 @@ import ark.repository.ScriptClipRepository;
 import ark.repository.ScriptProjectRepository;
 import ark.repository.ScriptReferenceRepository;
 import jakarta.annotation.PreDestroy;
+import ark.service.access.SubmitUncertain;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 
@@ -77,7 +78,7 @@ final class ClipRunnerBoyesir {
         if (o.cancelled()) {
             sr.throwIfStopped(clipId);
             sr.finish(clipId, ScriptClip.Status.CANCELLED,
-                    "Đã dừng theo dõi – boyesir không có lệnh huỷ nên task " + taskId + " vẫn chạy trên boyesir", true);
+                    "Đã dừng theo dõi – boyesir không có lệnh huỷ nên task " + taskId + " vẫn chạy trên boyesir", false);
             return;
         }
         Path target = sr.freeTarget(project, clip, "mp4");
@@ -133,8 +134,7 @@ final class ClipRunnerBoyesir {
         } catch (java.net.ConnectException | java.nio.channels.UnresolvedAddressException e) {
             throw new IOException("Không kết nối được boyesir: " + GlobalExceptionHandler.describe(e), e);
         } catch (IOException e) {
-            throw new ScriptRunner.BoyesirUncertain("Không chắc boyesir đã nhận clip (mất kết nối khi gửi: " + GlobalExceptionHandler.describe(e)
-                    + ") – xem lịch sử trên boyesir.com/console, tránh trả tiền 2 lần, rồi bấm Chạy");
+            throw SubmitUncertain.of("boyesir", "lịch sử trên boyesir.com/console", e);
         }
     }
 }

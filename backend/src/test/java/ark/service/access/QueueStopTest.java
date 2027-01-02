@@ -169,7 +169,7 @@ class QueueStopTest {
         imageRunner.recover();
         ScriptClip c = clips.findById(sending.getId()).orElseThrow();
         assertEquals(ScriptClip.Status.FAILED, c.getStatus());
-        assertTrue(c.getError().contains("Không chắc"), c.getError());
+        assertTrue(c.getError().contains("Chưa chắc"), c.getError());
         assertEquals(ScriptClip.Status.PENDING, clips.findById(followed.getId()).orElseThrow().getStatus());
         assertEquals("cgt-cu", clips.findById(followed.getId()).orElseThrow().getTaskId());
         assertEquals(ScriptReference.ImageStatus.FAILED, references.findById(img.getId()).orElseThrow().getImageStatus());

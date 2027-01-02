@@ -34,6 +34,7 @@ import ark.repository.ScriptClipRepository;
 import ark.repository.ScriptProjectRepository;
 import ark.repository.ScriptReferenceRepository;
 import jakarta.annotation.PreDestroy;
+import ark.service.access.SubmitUncertain;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 
@@ -87,7 +88,7 @@ final class ClipRunnerOneRoute {
         }
         if (done == null) {
             sr.throwIfStopped(clipId);
-            sr.finish(clipId, ScriptClip.Status.CANCELLED, "Đã dừng theo dõi – 1Route không có lệnh huỷ nên task " + taskId + " vẫn chạy trên 1Route", true);
+            sr.finish(clipId, ScriptClip.Status.CANCELLED, "Đã dừng theo dõi – 1Route không có lệnh huỷ nên task " + taskId + " vẫn chạy trên 1Route", false);
             return;
         }
         Path target = sr.freeTarget(project, clip, "mp4");
@@ -110,18 +111,16 @@ final class ClipRunnerOneRoute {
             r = client.createVideo(body);
         } catch (ark.integration.oneroute.OneRouteException e) {
             if (e.status() >= 500) {
-                throw new ScriptRunner.OneRouteUncertain("Không chắc 1Route đã nhận clip (HTTP " + e.status() + " khi gửi: " + e.getMessage()
-                        + ") – xem lịch sử trên 1route.dev, tránh trả tiền 2 lần, rồi bấm Chạy");
+                throw SubmitUncertain.of("1Route", "lịch sử trên 1route.dev", e);
             }
             throw e;
         } catch (java.net.ConnectException | java.nio.channels.UnresolvedAddressException e) {
             throw new IOException("Không kết nối được 1Route: " + GlobalExceptionHandler.describe(e), e);
         } catch (IOException e) {
-            throw new ScriptRunner.OneRouteUncertain("Không chắc 1Route đã nhận clip (mất kết nối khi gửi: " + GlobalExceptionHandler.describe(e)
-                    + ") – xem lịch sử trên 1route.dev, tránh trả tiền 2 lần, rồi bấm Chạy");
+            throw SubmitUncertain.of("1Route", "lịch sử trên 1route.dev", e);
         }
         String taskId = Json.str(r, "id");
-        if (taskId == null) throw new ScriptRunner.OneRouteUncertain("1Route không trả mã task – xem lịch sử trên 1route.dev rồi bấm Chạy");
+        if (taskId == null) throw SubmitUncertain.of("1Route", "lịch sử trên 1route.dev", "trả lời không có mã task");
         return taskId;
     }
 }
