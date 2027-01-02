@@ -35,6 +35,7 @@ public class ScriptBlockAnalyzer {
     private final ScriptClipRepository clips;
     private final ScriptProjectRepository projects;
     private final ScriptPromptWriter writer;
+    private final ark.service.access.WorkGate gate;
 
     private final ExecutorService pool = Executors.newFixedThreadPool(2);
     private final Set<Long> running = ConcurrentHashMap.newKeySet();
@@ -60,7 +61,7 @@ public class ScriptBlockAnalyzer {
 
     /** Chạy nền sau khi clip bị chặn hẳn; lỗi (chưa bật model, mạng…) chỉ ghi log – clip vẫn giữ thông báo lỗi gốc. */
     public void analyzeLater(Long clipId, String code, String message) {
-        if (config.apiKey().isEmpty() || !isContentBlock(code) || !running.add(clipId)) return;
+        if (config.apiKey().isEmpty() || !isContentBlock(code) || !gate.acceptsNew() || !running.add(clipId)) return;
         pool.submit(() -> {
             try {
                 analyze(clipId, code, message);
@@ -95,6 +96,6 @@ public class ScriptBlockAnalyzer {
 
     @PreDestroy
     void shutdown() {
-        pool.shutdownNow();
+        pool.shutdown(); // không ngắt luồng: ngắt lúc đang ghi có thể làm hỏng file H2
     }
 }

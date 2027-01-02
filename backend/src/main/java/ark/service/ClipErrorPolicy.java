@@ -75,8 +75,8 @@ final class ClipErrorPolicy {
             return;
         }
         if (e instanceof InterruptedException) {
-            Thread.currentThread().interrupt();
-            sr.requeue(clipId, "Bị ngắt khi backend tắt – sẽ chạy lại");
+            sr.requeue(clipId, "App dừng việc nền – chạy lại thì làm tiếp, clip đã gửi không gửi lại");
+            if (!(e instanceof ark.service.access.WorkGate.Stopped)) Thread.currentThread().interrupt(); // sau khi ghi DB
             return;
         }
         if (e instanceof ScriptRunner.TaskFailed tf && tf.code.equals("PromptTooLong")) {

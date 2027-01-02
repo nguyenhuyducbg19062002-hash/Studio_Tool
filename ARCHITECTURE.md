@@ -45,6 +45,23 @@ flowchart TD
   DL --> F["FileLibraryService: thư viện file, xem / tải zip"]
 ```
 
+### Mất quyền / mất mạng (02/01/2027)
+
+`AccessGuard` (luồng nền riêng, không cần giao diện mở) đếm giờ; `WorkGate` là cổng mọi hàng chờ phải hỏi; `AppStopper` dừng gọn.
+
+| Tình huống | API + giao diện | Việc nền |
+|---|---|---|
+| Chưa từng có quyền trong lần chạy này | màn đăng nhập, không đếm | không chạy |
+| Bị thu quyền / giấy phép hết hạn | khóa ngay, báo lý do + đếm ngược | chạy tiếp tối đa 5 phút, không tự thêm việc → dừng, tắt app |
+| Mất mạng (máy chủ quản lý VÀ mọi điểm dò khác không tới được) | vẫn dùng, hiện đếm ngược | 5 phút liên tục → dừng, tắt app |
+| Chỉ máy chủ quản lý hỏng | bình thường (giấy phép offline 3 ngày) | bình thường |
+| Tự đăng xuất | màn đăng nhập | thêm tối đa 5 phút rồi dừng, app ở lại |
+
+- "5 phút" chỉ có ở `AccessGuard.GRACE`. Giờ máy ngủ không tính.
+- Nguồn tạo video / ảnh mới: gửi việc qua `ScriptRunner.send` / `JobContext.send` (hoặc `WorkGate.send`) để mã việc được lưu ngay; vòng chờ kiểm `halted(clipId)`, thoát ra mà không phải người dùng bấm Dừng thì `throwIfStopped`. Hàng chờ mới: kiểm `gate.running()`, cài `BackgroundWork`.
+- Chết đúng lúc đang gửi (cột `sendingAt` còn giá trị): lần mở sau báo người dùng kiểm tra, không tự gửi lại.
+- Không `shutdownNow()` luồng có ghi DB: ngắt luồng đang ghi có thể đóng file H2.
+
 ### Muse: đăng nhập bằng mã email (23/12/2026)
 
 Tài khoản Muse đăng nhập bằng cookie `hatch_sess`, hoặc email + mã. Mã đọc từ `OtpMailbox` do `MuseMailboxes` chọn:
@@ -154,6 +171,8 @@ Thứ tự đợt: nhân vật, đạo cụ → ảnh 3D không gian `LOC-X.spac
 | `backend/src/main/java/ark/service/vipprompt/` | `VippromptCatalog` (danh mục model video / ảnh đọc từ `/api/relay/groups`, nhớ 10 phút), `VippromptService` (key, tải ảnh tham chiếu, body video, chờ / tải video, ảnh model `vp:…`) |
 | `backend/src/main/java/ark/service/upscale/` | Nâng 4K: `Upscale4kService` (hàng đợi 1 clip/lần, tự nhặt clip SUCCEEDED sau lúc bật, file ra `Videos/4K/`; Quét lại dự án → `recheckProject` bỏ dấu 4K của clip mất file 4K rồi xếp nâng lại), `UpscaleEngine` (Video2X / SeedVR2 + ffmpeg), `UpscaleSettings` (khoá `upscale_*`, mặc định bật), `UpscaleInstaller` (tự tải Video2X + ffmpeg, RTX VSR = uv + Python 3.12 + nvidia-vfx về `.studio-tool/tools`), `GpuInfo` (có card NVIDIA RTX không → chế độ mặc định RTX) |
 | `backend/src/main/resources/upscale/` | `rtxvsr_lite.py`: nâng video bằng NVIDIA RTX Video Super Resolution (nvidia-vfx: làm nét DEBLUR 1:1 rồi phóng ULTRA ngay trên card, chép khung qua cudart vào vòng bộ đệm pinned, không PyTorch), ffmpeg giải mã / NVENC H.264 nén (HEVC trình xem trong app không phát) |
+| `backend/src/main/java/ark/service/access/` | Luật mất quyền / mất mạng: `AccessGuard` (đếm giờ), `WorkGate` (cổng việc nền), `SocketNetworkProbe` (dò mạng), `AppStopper` + `BackgroundWork` (dừng gọn), `AppExit` (tắt app + tiến trình con) |
+| `backend/src/main/java/ark/service/JobResumer.java` | Trang Tạo video: lấy tiếp kết quả của job đã gửi khi app dừng giữa chừng |
 | `backend/src/main/java/ark/service/veo/VeoClipRunner.java` | Chạy một clip Veo, đổi tài khoản khi lỗi |
 | `backend/src/main/java/ark/service/veo/VeoAccountPool.java` | Chia clip cho tài khoản, giới hạn luồng Flow |
 | `backend/src/main/java/ark/service/veo/VeoPromptBuilder.java` | Prompt / ảnh / thời lượng gửi Veo |
@@ -180,8 +199,8 @@ Thứ tự đợt: nhân vật, đạo cụ → ảnh 3D không gian `LOC-X.spac
 | `backend/src/test/java/ark/entity/PamSeedanceInputsTest.java` | Test ảnh đầu vào theo đợt / mã bước PAM Seedance |
 | `backend/src/test/resources/flow/flowVideoStatusFixtures.json` | Mẫu phản hồi trạng thái video Flow |
 | `frontend/vite.config.js` | Dev server :5183, proxy `/api` |
-| `frontend/src/Root.vue` | Bọc cổng đăng nhập App Manager quanh App: hiện `LoginGate` khi chưa có quyền, App khi có; áp chủ đề (Tết/sáng/tối) ngay trong setup trước khi màn đăng nhập hiện; nghe `need-license` + kiểm lại `/license/status` mỗi 5 phút (`silent`, nuốt lỗi mạng để người dùng giấy phép offline vẫn chạy). Bị thu quyền GIỮA PHIÊN → chỉ lật về `LoginGate` (cờ `sessionEnded`, KHÔNG thoát app, việc nền ở backend chạy nốt), không dùng khi mở app lần đầu |
-| `frontend/src/components/LoginGate.vue` | Màn đăng nhập Tết 2027: ba trạng thái (kiểm tra / đăng nhập / đổi mật khẩu tạm), link "Quên mật khẩu?" tới `server`, "Thử lại"; gọi `/license/*` với `{ silent: true }`; pháo giấy khi đăng nhập thành công rồi mở app; prop `sessionEnded` → hiện lời nhắc nhẹ "Phiên đã kết thúc. Vui lòng đăng nhập lại." khi bị thu quyền giữa phiên |
+| `frontend/src/Root.vue` | Bọc cổng đăng nhập App Manager quanh App: hiện `LoginGate` khi chưa có quyền, App khi có; áp chủ đề (Tết/sáng/tối) ngay trong setup trước khi màn đăng nhập hiện; nghe `need-license` + hỏi `/license/status` mỗi 5 giây (không ép gọi máy chủ), hiện `AccessCountdown` khi mất mạng. Bị thu quyền GIỮA PHIÊN → chỉ lật về `LoginGate` (cờ `sessionEnded`, KHÔNG thoát app, việc nền ở backend chạy nốt), không dùng khi mở app lần đầu |
+| `frontend/src/components/LoginGate.vue` | Màn đăng nhập Tết 2027: ba trạng thái (kiểm tra / đăng nhập / đổi mật khẩu tạm), link "Quên mật khẩu?" tới `server`, "Thử lại"; gọi `/license/*` với `{ silent: true }`; pháo giấy khi đăng nhập thành công rồi mở app; prop `sessionEnded` → "Phiên đã kết thúc", luôn kèm lý do máy chủ báo (`reason`) và đếm ngược (`AccessCountdown.vue`) |
 | `frontend/src/components/festive/` | Hiệu ứng Tết của màn đăng nhập (dùng biến `--gate-*/--accent-*` ở `style.css`): `TetPetals` (canvas hoa mai/đào rơi), `TetLanterns` (lồng đèn đung đưa SVG/CSS), `TetConfetti` (pháo giấy một lần); tôn trọng `prefers-reduced-motion`, tạm dừng khi ẩn tab, dọn sạch khi rời màn |
 | `frontend/src/api.js` | Cổng gọi backend (403 `NEED_LICENSE` → phát sự kiện `need-license`, không toast) |
 | `frontend/src/router.js` | Định tuyến các trang |

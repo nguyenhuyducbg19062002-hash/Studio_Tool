@@ -56,7 +56,7 @@ import lombok.extern.slf4j.Slf4j;
 @Slf4j
 @Service
 @RequiredArgsConstructor
-public class ScriptRunner {
+public class ScriptRunner implements ark.service.access.BackgroundWork {
     static final long COOLDOWN_SECONDS = 60;
 
     private final Config config;
@@ -74,6 +74,7 @@ public class ScriptRunner {
     final ark.service.oneroute.OneRouteService oneroute;
     final ark.service.vipprompt.VippromptService vipprompt;
     final ark.service.veo.VeoClipRunner veoRunner;
+    final ark.service.access.WorkGate gate;
 
     static final String VEO_PREFIX = ark.service.veo.VeoClipRunner.TASK_PREFIX;
 
@@ -128,6 +129,7 @@ public class ScriptRunner {
      * sau theo dõi tiếp task cũ, không gửi lại (không tính tiền 2 lần).
      */
     void requeueOrphans() {
+        failUnsure();
         for (ScriptClip c : clips.findByStatus(ScriptClip.Status.GENERATING)) {
             if (active.containsKey(c.getId())) continue;
             if (clips.moveIf(c.getId(), ScriptClip.Status.GENERATING, ScriptClip.Status.PENDING,
@@ -137,9 +139,24 @@ public class ScriptRunner {
         }
     }
 
+    /** App chết đúng lúc đang gửi clip, chưa kịp có mã việc: có thể đã trả tiền → để người dùng quyết, không tự gửi lại. */
+    private void failUnsure() {
+        for (ScriptClip c : clips.findByStatus(ScriptClip.Status.GENERATING)) {
+            if (active.containsKey(c.getId()) || c.getTaskId() != null || c.getSendingAt() == null) continue;
+            updateClip(c.getId(), x -> {
+                x.setStatus(ScriptClip.Status.FAILED);
+                x.setSendingAt(null);
+                x.setFinishedAt(Instant.now());
+                x.setError("Không chắc " + (x.getSentVia() == null ? "nhà cung cấp" : x.getSentVia()) + " đã nhận clip (app tắt đúng lúc đang gửi)"
+                        + " – xem lịch sử bên đó, chưa có thì bấm Tạo lại");
+            });
+        }
+    }
+
     /** Backend khởi động lại: clip đang tạo dở quay về hàng đợi (giữ taskId → chỉ theo dõi tiếp, không gửi lại). */
     @EventListener(ApplicationReadyEvent.class)
     public void recover() {
+        failUnsure();
         int c = clips.updateStatus(ScriptClip.Status.GENERATING, ScriptClip.Status.PENDING);
         int p = projects.updateStatus(ScriptProject.Status.RUNNING, ScriptProject.Status.PAUSED,
                 "Backend vừa khởi động lại – bấm Chạy để tiếp tục");
@@ -182,6 +199,7 @@ public class ScriptRunner {
 
     @Scheduled(fixedDelay = 1500, initialDelay = 5000)
     public synchronized void dispatch() {
+        if (!gate.running()) return;
         if (System.currentTimeMillis() - lastOrphanCheck > ORPHAN_CHECK_MS) {
             lastOrphanCheck = System.currentTimeMillis();
             try {
@@ -493,16 +511,14 @@ public class ScriptRunner {
             if (taskId == null) {
                 VideoGenerator.Params p = params(clip, project, model, say);
                 say.accept("Đang gửi task lên Seedance (BytePlus " + model.id() + ")…");
-                markSent(clipId, "BytePlus · " + model.id());
-                taskId = submitBytePlus(client, p, say);
-                String t = taskId;
-                updateClip(clipId, c -> c.setTaskId(t));
+                taskId = send(clipId, "BytePlus · " + model.id(), () -> submitBytePlus(client, p, say));
             } else {
                 say.accept("Theo dõi tiếp task " + taskId);
             }
 
-            Map<String, Object> task = VideoGenerator.waitFor(client, taskId, say, () -> cancelRequested.contains(clipId));
+            Map<String, Object> task = VideoGenerator.waitFor(client, taskId, say, () -> halted(clipId));
             if (task == null) {
+                throwIfStopped(clipId);
                 try {
                     client.deleteVideoTask(taskId);
                 } catch (Exception ignored) {
@@ -675,9 +691,47 @@ public class ScriptRunner {
 
 
 
-    /** Ghi nguồn + model vừa gửi (hiện ở cột Trạng thái / tiến độ để biết clip đi model nào, kể cả khi gửi bị từ chối). */
-    void markSent(Long clipId, String via) {
-        updateClip(clipId, c -> c.setSentVia(via));
+    /** Vòng chờ phải thoát: người dùng bấm Dừng, hoặc app dừng việc nền. */
+    boolean halted(Long clipId) {
+        return cancelRequested.contains(clipId) || !gate.running();
+    }
+
+    /** Vòng chờ vừa thoát mà không phải người dùng bấm Dừng → clip về hàng chờ, giữ mã việc, không coi là đã hủy. */
+    void throwIfStopped(Long clipId) throws ark.service.access.WorkGate.Stopped {
+        if (!cancelRequested.contains(clipId)) throw new ark.service.access.WorkGate.Stopped();
+    }
+
+    /**
+     * Gửi clip: ghi nguồn + dấu "đang gửi" trước, lưu mã việc ngay khi có. Cổng đã đóng thì không gửi; tắt app phải chờ đoạn này.
+     *
+     * @param submit gửi và trả mã việc đủ tiền tố
+     */
+    String send(Long clipId, String via, java.util.concurrent.Callable<String> submit) throws Exception {
+        return gate.send(() -> {
+            updateClip(clipId, c -> {
+                c.setSentVia(via);
+                c.setSendingAt(Instant.now());
+            });
+            String[] task = new String[1];
+            try {
+                return task[0] = submit.call();
+            } finally {
+                updateClip(clipId, c -> {
+                    if (task[0] != null) c.setTaskId(task[0]);
+                    c.setSendingAt(null);
+                });
+            }
+        });
+    }
+
+    @Override
+    public int activeWork() {
+        return active.size();
+    }
+
+    @Override
+    public synchronized void parked(String reason) {
+        projects.updateStatus(ScriptProject.Status.RUNNING, ScriptProject.Status.PAUSED, reason);
     }
 
     /** 888API từ chối tạo task (fail_to_fetch_task khi gửi): chưa có task, gửi lại ngay vô ích → báo lỗi, gợi ý đổi model. */
@@ -762,7 +816,7 @@ public class ScriptRunner {
                 if (tos == null) {
                     say.accept("Đưa ảnh " + code + " lên Virtual Portrait (để BytePlus không chặn mặt người)…");
                     try {
-                        ok = assetLibrary.ensureActiveAsset(f, project, m -> say.accept(code + ": " + m), () -> cancelRequested.contains(clipId));
+                        ok = assetLibrary.ensureActiveAsset(f, project, m -> say.accept(code + ": " + m), () -> halted(clipId));
                     } catch (IllegalStateException e) {
                         tos = assetLibrary.tosUnavailable();
                         if (tos == null) throw e;
@@ -782,7 +836,7 @@ public class ScriptRunner {
                 }
                 f = fileLibrary.get(r.getFileId());
                 if (!ok) {
-                    if (cancelRequested.contains(clipId)) throw new InterruptedException("cancel");
+                    if (halted(clipId)) throw new InterruptedException("cancel");
                     String why = VP_FAILED + ": " + (f.getAssetError() == null ? "asset Failed" : f.getAssetError());
                     r.setBlockedReason(why.length() > 1000 ? why.substring(0, 1000) : why);
                     // Chỉ ghi cột blockedReason: entity r đọc từ đầu lượt gửi, người dùng có thể vừa gán ảnh khác
@@ -920,6 +974,6 @@ public class ScriptRunner {
 
     @PreDestroy
     void shutdown() {
-        pool.shutdownNow();
+        pool.shutdown(); // không ngắt luồng: ngắt lúc đang ghi có thể làm hỏng file H2 (AppStopper đã chờ việc dừng)
     }
 }

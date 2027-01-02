@@ -53,6 +53,7 @@ public class DesktopShell {
     private final ScriptClipRepository clips;
     private final ScriptReferenceRepository references;
     private final JobService jobs;
+    private final ark.service.access.WorkGate gate;
 
     private TrayIcon tray;
     private volatile Instant lastBeat;
@@ -170,6 +171,7 @@ public class DesktopShell {
     /** Mô tả các việc đang chạy (rỗng = rảnh). */
     public List<String> busy() {
         List<String> out = new ArrayList<>();
+        if (!gate.running()) return out; // chưa đăng nhập / đã dừng việc nền: hàng chờ không chạy nên không giữ app mở
         try {
             int running = projects.findByStatus(ScriptProject.Status.RUNNING).size();
             long clipsGen = clips.countByStatus(ScriptClip.Status.GENERATING);
@@ -242,8 +244,13 @@ public class DesktopShell {
         quit();
     }
 
-    private void quit() {
+    /** Bỏ biểu tượng khay (app sắp tắt). */
+    public void removeTray() {
         if (tray != null) SystemTray.getSystemTray().remove(tray);
+    }
+
+    private void quit() {
+        removeTray();
         new Thread(() -> System.exit(SpringApplication.exit(context, () -> 0)), "ark-exit").start();
     }
 }

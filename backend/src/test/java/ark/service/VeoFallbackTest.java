@@ -148,8 +148,11 @@ class VeoFallbackTest {
     @Autowired ark.service.veo.FlowGenerationService flowPages;
     @Autowired JobService jobService;
 
+    @Autowired ark.service.access.WorkGate workGate;
+
     @BeforeEach
     void clean() throws Exception {
+        workGate.open(); // như đã đăng nhập
         clips.deleteAll();
         references.deleteAll();
         projects.deleteAll();

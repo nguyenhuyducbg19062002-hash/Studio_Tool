@@ -56,11 +56,11 @@ public class FlowGenerationService {
                 if (ctx.isCancelled()) return;
                 Path target = dir.resolve("flow_" + LocalDateTime.now().format(STAMP) + "_" + i + ".jpg");
                 int n = i;
-                withAccount(VeoAccountPool.Kind.IMAGE, ctx::log, a -> {
+                withAccount(VeoAccountPool.Kind.IMAGE, ctx, a -> ctx.finishOnceStarted(() -> {
                     String url = flow.generateImage(a.getId(), prompt, modelId, ratio, refs, m -> ctx.log("Ảnh " + n + "/" + count + " · " + a.getName() + ": " + m));
                     flow.download(url, target, a.getId());
                     return null;
-                });
+                }));
                 GeneratedFile f = fileLibrary.record(new SavedOutput(target, null), "flow-" + modelId, prompt, null, ctx.getId());
                 ctx.addFile(f);
                 ctx.log("Đã lưu " + target.getFileName());
@@ -84,12 +84,12 @@ public class FlowGenerationService {
             Path target = dir.resolve("veo_" + LocalDateTime.now().format(STAMP) + ".mp4");
             ctx.log(model.name() + " · " + seconds + " giây · " + ratio + (refs.isEmpty() ? "" : " · " + refs.size() + " ảnh tham chiếu"));
             String[] videoId = new String[1];
-            withAccount(VeoAccountPool.Kind.VIDEO, ctx::log, a -> {
+            withAccount(VeoAccountPool.Kind.VIDEO, ctx, a -> {
                 FlowVideoService.Result r = flow.generate(a.getId(), new FlowVideoService.Request(prompt, model.id(), ratio, seconds, refs),
-                        ctx::isCancelled, m -> ctx.log(a.getName() + ": " + m), id -> {
-                            videoId[0] = id;
-                            ctx.setTaskId("veo:" + a.getId() + ":" + id);
-                        });
+                        ctx::isCancelled, m -> ctx.log(a.getName() + ": " + m), submit -> ctx.send(() -> {
+                            videoId[0] = submit.call();
+                            return VeoClipRunner.TASK_PREFIX + a.getId() + ":" + videoId[0];
+                        }));
                 ctx.log("Đang tải video về…");
                 flow.download(r.url(), target, a.getId());
                 return null;
@@ -105,13 +105,15 @@ public class FlowGenerationService {
     }
 
     /** Chạy việc trên một tài khoản Google rảnh; lỗi tài khoản → loại tạm và thử tài khoản khác. */
-    private <T> T withAccount(VeoAccountPool.Kind kind, Consumer<String> say, AccountTask<T> task) throws Exception {
+    private <T> T withAccount(VeoAccountPool.Kind kind, ark.service.JobContext ctx, AccountTask<T> task) throws Exception {
+        Consumer<String> say = ctx::log;
         List<VeoAccount> list = pool.candidates(null, VeoModels.model(VeoModels.DEFAULT_MODEL));
         if (list.isEmpty()) throw new IllegalStateException("Chưa có tài khoản Google Flow dùng được – thêm / kiểm tra tài khoản ở trang Veo");
         while (true) {
             if (!pool.anyUsable(list)) throw new IllegalStateException("Hết tài khoản Google Flow dùng được (đều đang bị loại tạm – xem trang Veo)");
             VeoAccount a = pool.acquire(list, kind);
             if (a == null) {
+                if (ctx.isCancelled()) throw new InterruptedException("cancel");
                 say.accept("Chờ tài khoản Google Flow rảnh…");
                 Thread.sleep(2000);
                 continue;

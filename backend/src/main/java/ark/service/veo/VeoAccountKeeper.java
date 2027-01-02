@@ -38,6 +38,7 @@ public class VeoAccountKeeper {
     private final VeoAccountPool pool;
     private final ark.repository.ScriptProjectRepository projects;
     private final org.springframework.beans.factory.ObjectProvider<ark.service.ScriptRunner> runner;
+    private final ark.service.access.WorkGate gate;
 
     /** Tài khoản bị loại (hết credit / quota…): cứ chừng này kiểm tra lại credit một lần. */
     static final Duration RECHECK_BENCHED = Duration.ofMinutes(1);
@@ -69,7 +70,7 @@ public class VeoAccountKeeper {
 
     @Scheduled(fixedDelay = 5000, initialDelay = 12000)
     public void tick() {
-        if (!enabled || !ticking.compareAndSet(false, true)) return; // lượt trước chưa xong thì bỏ lượt này
+        if (!enabled || !gate.running() || !ticking.compareAndSet(false, true)) return; // lượt trước chưa xong thì bỏ lượt này
         try {
             worker.submit(() -> {
                 try {
@@ -85,13 +86,13 @@ public class VeoAccountKeeper {
 
     @jakarta.annotation.PreDestroy
     void stopWorker() {
-        worker.shutdownNow();
+        worker.shutdown(); // không ngắt luồng: ngắt lúc đang ghi có thể làm hỏng file H2
     }
 
     void runTick() {
         if (!enabled) return;
         recheckBenched();
-        resumeWaitingProjects();
+        if (gate.acceptsNew()) resumeWaitingProjects();
         int minutes = settings.autoRefreshMinutes();
         for (VeoAccount a : accounts.findAll()) {
             Long id = a.getId();

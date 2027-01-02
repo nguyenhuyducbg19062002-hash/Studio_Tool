@@ -62,21 +62,20 @@ final class ClipRunnerBoyesir {
         if (clip.getTaskId() == null) {
             Map<String, Object> body = sr.boyesir.payload(boyesirRequest(clip, project, m), say);
             say.accept("Đang gửi task lên boyesir (" + m.id() + ", " + body.get("duration") + "s)…");
-            sr.markSent(clipId, "boyesir · " + m.id());
-            taskId = submitBoyesir(client, body);
-            String t = ScriptRunner.BOYESIR_PREFIX + taskId;
-            sr.updateClip(clipId, c -> c.setTaskId(t));
+            taskId = sr.send(clipId, "boyesir · " + m.id(), () -> ScriptRunner.BOYESIR_PREFIX + submitBoyesir(client, body))
+                    .substring(ScriptRunner.BOYESIR_PREFIX.length());
         } else {
             taskId = clip.getTaskId().substring(ScriptRunner.BOYESIR_PREFIX.length());
             say.accept("Theo dõi tiếp task boyesir " + taskId);
         }
         BoyesirService.Outcome o;
         try {
-            o = sr.boyesir.await(client, taskId, say, () -> sr.cancelRequested.contains(clipId));
+            o = sr.boyesir.await(client, taskId, say, () -> sr.halted(clipId));
         } catch (BoyesirService.BoyesirTaskFailed e) {
             throw new ScriptRunner.TaskFailed(boyesirContent(e.getMessage()) ? "BoyesirSensitive" : "BoyesirFailed", e.getMessage());
         }
         if (o.cancelled()) {
+            sr.throwIfStopped(clipId);
             sr.finish(clipId, ScriptClip.Status.CANCELLED,
                     "Đã dừng theo dõi – boyesir không có lệnh huỷ nên task " + taskId + " vẫn chạy trên boyesir", true);
             return;

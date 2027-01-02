@@ -54,7 +54,7 @@ public class FlowVideoService {
     /** Kết quả: link video + ID video trên Flow. */
     public record Result(String url, String videoId, String modelKey) {}
 
-    public Result generate(Long accountId, Request r, BooleanSupplier cancelled, Consumer<String> say, Consumer<String> onVideoId)
+    public Result generate(Long accountId, Request r, BooleanSupplier cancelled, Consumer<String> say, ark.service.access.SendScope scope)
             throws Exception {
         FlowSession s = sessions.session(accountId);
         List<String> imageIds = new ArrayList<>();
@@ -75,14 +75,20 @@ public class FlowVideoService {
 
         if (cancelled.getAsBoolean()) throw new InterruptedException("cancel");
         say.accept("Gửi lệnh tạo video lên Flow (" + modelKey + ")…");
-        Object res = submit(accountId, rpc, FlowCaptchaService.ACTION_VIDEO, token -> Json.write(
-                FlowVideoRequests.video(r.prompt(), modelKey, aspect, imageIds, requestId, workflowId, project, token, batchId)),
-                cancelled, say);
         List<String> known = new ArrayList<>(imageIds);
         known.addAll(List.of(project, requestId, workflowId, batchId));
-        String videoId = FlowVideoRequests.videoId(res, known);
-        if (videoId == null) throw new FlowException("NO_VIDEO_ID", 0, "Không lấy được Video ID từ Google Flow: " + abbreviate(res));
-        onVideoId.accept(videoId);
+        String videoId = submit(accountId, rpc, FlowCaptchaService.ACTION_VIDEO, token -> Json.write(
+                FlowVideoRequests.video(r.prompt(), modelKey, aspect, imageIds, requestId, workflowId, project, token, batchId)),
+                cancelled, say, call -> {
+                    String[] id = new String[1];
+                    scope.send(() -> {
+                        Object res = call.call();
+                        id[0] = FlowVideoRequests.videoId(res, known);
+                        if (id[0] == null) throw new FlowException("NO_VIDEO_ID", 0, "Không lấy được Video ID từ Google Flow: " + abbreviate(res));
+                        return id[0];
+                    });
+                    return id[0];
+                });
         say.accept("Flow đang tạo video " + videoId + "…");
         String url = waitVideo(accountId, videoId, project, cancelled, say);
         return new Result(url, videoId, modelKey);
@@ -186,13 +192,13 @@ public class FlowVideoService {
     /**
      * RPC gửi (tạo video / tải ảnh): chờ tới lượt của tài khoản (giãn cách, nghỉ khi bị chặn tạm), lấy captcha mới rồi gửi.
      */
-    private Object submit(Long accountId, String rpc, String action, Function<String, String> params, BooleanSupplier cancelled,
-                          Consumer<String> say) throws Exception {
+    private <T> T submit(Long accountId, String rpc, String action, Function<String, String> params, BooleanSupplier cancelled,
+                         Consumer<String> say, Sender<T> sender) throws Exception {
         gate.beforeSend(accountId, FlowCaptchaService.ACTION_VIDEO.equals(action) ? FlowRpcGate.Lane.VIDEO : FlowRpcGate.Lane.IMAGE,
                 cancelled, s -> say.accept("Google đang chặn tạm vì gửi dồn dập – chờ " + s + "s rồi gửi…"));
         String token = captcha.token(action);
         try {
-            Object res = call(accountId, rpc, params.apply(token), null);
+            T res = sender.send(() -> call(accountId, rpc, params.apply(token), null));
             gate.succeeded(accountId);
             return res;
         } catch (FlowException e) {
@@ -216,7 +222,12 @@ public class FlowVideoService {
     }
 
     private Object submit(Long accountId, String rpc, String action, Function<String, String> params) throws Exception {
-        return submit(accountId, rpc, action, params, null, m -> {});
+        return submit(accountId, rpc, action, params, null, m -> {}, java.util.concurrent.Callable::call);
+    }
+
+    /** Thực hiện đúng lượt gọi mạng gửi lệnh (sau khi đã chờ tới lượt và có captcha). */
+    private interface Sender<T> {
+        T send(java.util.concurrent.Callable<Object> call) throws Exception;
     }
 
     /** Số ms tài khoản còn phải nghỉ vì Google chặn tạm. */

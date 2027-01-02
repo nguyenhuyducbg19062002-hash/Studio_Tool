@@ -21,6 +21,9 @@ import lombok.Setter;
 @Setter
 @NoArgsConstructor
 public class JobRecord {
+    /** {@link #type} của job tạo video – loại duy nhất có mã việc để hỏi lại sau khi app dừng. */
+    public static final String VIDEO = "video";
+
     public enum Status { RUNNING, SUCCEEDED, FAILED, CANCELLED }
 
     @Id

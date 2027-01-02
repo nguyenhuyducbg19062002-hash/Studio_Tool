@@ -58,14 +58,11 @@ final class ClipRunnerVeo {
             }
 
             public boolean cancelled() {
-                return sr.cancelRequested.contains(clipId);
+                return sr.halted(clipId);
             }
 
-            public void taskSubmitted(String taskId) {
-                sr.updateClip(clipId, c -> {
-                    c.setTaskId(taskId);
-                    c.setSentVia("Veo · " + project.getVeoModel());
-                });
+            public String send(java.util.concurrent.Callable<String> submit) throws Exception {
+                return sr.send(clipId, "Veo · " + project.getVeoModel(), submit);
             }
 
             public Path target() throws IOException {
@@ -73,6 +70,7 @@ final class ClipRunnerVeo {
             }
         });
         if (!r.done()) {
+            sr.throwIfStopped(clipId);
             sr.finish(clipId, ScriptClip.Status.CANCELLED, r.taskId() == null ? "Đã dừng theo yêu cầu"
                     : "Đã dừng theo dõi – Google Flow không huỷ được video đã gửi nên video vẫn được tạo trên Flow (đã tốn credit)", true);
             return;

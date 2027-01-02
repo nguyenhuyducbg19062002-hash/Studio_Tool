@@ -172,7 +172,7 @@ public class LicenseClient {
     /** Hỏi máy chủ (dùng giấy phép đã lưu khi mất mạng). Gọi lúc mở app và định kỳ. */
     public synchronized Status check() {
         JsonNode saved = read();
-        if (saved == null || saved.path("token").asText().isBlank()) return need("Đăng nhập bằng tài khoản được cấp.");
+        if (saved == null || saved.path("token").asText().isBlank()) return need(""); // chưa từng đăng nhập: không có gì để báo
         HttpResponse<String> r = null;
         try {
             r = post("/api/client/check", JSON.createObjectNode().put("token", saved.path("token").asText()).put("app", app)

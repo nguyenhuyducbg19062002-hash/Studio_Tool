@@ -72,26 +72,8 @@ final class ClipRunnerOneRoute {
             Map<String, Object> body = ark.service.oneroute.OneRouteService.videoBody(m, prompt, clip.getDuration(), project.getRatio(),
                     project.isGenerateAudio(), images);
             say.accept("Đang gửi task lên 1Route (" + m.id() + ", " + body.get("seconds") + "s)…");
-            sr.markSent(clipId, "1Route · " + m.id());
-            Map<String, Object> r;
-            try {
-                r = client.createVideo(body);
-            } catch (ark.integration.oneroute.OneRouteException e) {
-                if (e.status() >= 500) {
-                    throw new ScriptRunner.OneRouteUncertain("Không chắc 1Route đã nhận clip (HTTP " + e.status() + " khi gửi: " + e.getMessage()
-                            + ") – xem lịch sử trên 1route.dev, tránh trả tiền 2 lần, rồi bấm Chạy");
-                }
-                throw e;
-            } catch (java.net.ConnectException | java.nio.channels.UnresolvedAddressException e) {
-                throw new IOException("Không kết nối được 1Route: " + GlobalExceptionHandler.describe(e), e);
-            } catch (IOException e) {
-                throw new ScriptRunner.OneRouteUncertain("Không chắc 1Route đã nhận clip (mất kết nối khi gửi: " + GlobalExceptionHandler.describe(e)
-                        + ") – xem lịch sử trên 1route.dev, tránh trả tiền 2 lần, rồi bấm Chạy");
-            }
-            taskId = Json.str(r, "id");
-            if (taskId == null) throw new ScriptRunner.OneRouteUncertain("1Route không trả mã task – xem lịch sử trên 1route.dev rồi bấm Chạy");
-            String t = ScriptRunner.ONEROUTE_PREFIX + taskId;
-            sr.updateClip(clipId, c -> c.setTaskId(t));
+            taskId = sr.send(clipId, "1Route · " + m.id(), () -> ScriptRunner.ONEROUTE_PREFIX + submit(client, body))
+                    .substring(ScriptRunner.ONEROUTE_PREFIX.length());
             log.info("Clip {} ({}): gửi task 1Route {} model {}", clipId, clip.getCode(), taskId, m.id());
         } else {
             taskId = clip.getTaskId().substring(ScriptRunner.ONEROUTE_PREFIX.length());
@@ -99,11 +81,12 @@ final class ClipRunnerOneRoute {
         }
         ark.service.oneroute.OneRouteService.VideoDone done;
         try {
-            done = sr.oneroute.await(client, taskId, say, () -> sr.cancelRequested.contains(clipId));
+            done = sr.oneroute.await(client, taskId, say, () -> sr.halted(clipId));
         } catch (ark.service.oneroute.OneRouteService.VideoFailed e) {
             throw new ScriptRunner.TaskFailed("OneRouteFailed", e.getMessage());
         }
         if (done == null) {
+            sr.throwIfStopped(clipId);
             sr.finish(clipId, ScriptClip.Status.CANCELLED, "Đã dừng theo dõi – 1Route không có lệnh huỷ nên task " + taskId + " vẫn chạy trên 1Route", true);
             return;
         }
@@ -118,5 +101,27 @@ final class ClipRunnerOneRoute {
             c.setError(null);
             c.setFinishedAt(Instant.now());
         });
+    }
+
+    /** Gửi task, trả mã của 1Route. Lỗi 5xx / đứt kết nối sau khi gửi = không chắc đã nhận → tạm dừng, không tự gửi lại. */
+    private static String submit(ark.integration.oneroute.OneRouteClient client, Map<String, Object> body) throws Exception {
+        Map<String, Object> r;
+        try {
+            r = client.createVideo(body);
+        } catch (ark.integration.oneroute.OneRouteException e) {
+            if (e.status() >= 500) {
+                throw new ScriptRunner.OneRouteUncertain("Không chắc 1Route đã nhận clip (HTTP " + e.status() + " khi gửi: " + e.getMessage()
+                        + ") – xem lịch sử trên 1route.dev, tránh trả tiền 2 lần, rồi bấm Chạy");
+            }
+            throw e;
+        } catch (java.net.ConnectException | java.nio.channels.UnresolvedAddressException e) {
+            throw new IOException("Không kết nối được 1Route: " + GlobalExceptionHandler.describe(e), e);
+        } catch (IOException e) {
+            throw new ScriptRunner.OneRouteUncertain("Không chắc 1Route đã nhận clip (mất kết nối khi gửi: " + GlobalExceptionHandler.describe(e)
+                    + ") – xem lịch sử trên 1route.dev, tránh trả tiền 2 lần, rồi bấm Chạy");
+        }
+        String taskId = Json.str(r, "id");
+        if (taskId == null) throw new ScriptRunner.OneRouteUncertain("1Route không trả mã task – xem lịch sử trên 1route.dev rồi bấm Chạy");
+        return taskId;
     }
 }

@@ -56,10 +56,7 @@ final class ClipRunnerBotsd {
         if (clip.getTaskId() == null) {
             Map<String, Object> payload = botsdPayload(clip, project, m);
             say.accept("Đang gửi task lên BOTSD (" + m.name() + ", " + payload.get("seconds") + "s)…");
-            sr.markSent(clipId, "BOTSD · " + m.id());
-            jobId = submitBotsd(payload, say);
-            String t = ScriptRunner.BOTSD_PREFIX + jobId;
-            sr.updateClip(clipId, c -> c.setTaskId(t));
+            jobId = submitBotsd(clipId, m, payload, say);
         } else {
             jobId = clip.getTaskId().substring(ScriptRunner.BOTSD_PREFIX.length());
             say.accept("Theo dõi tiếp task BOTSD " + jobId);
@@ -68,7 +65,8 @@ final class ClipRunnerBotsd {
         long nextPoll = 0;
         int netErrors = 0;
         while (true) {
-            if (sr.cancelRequested.contains(clipId)) {
+            if (sr.halted(clipId)) {
+                sr.throwIfStopped(clipId);
                 sr.finish(clipId, ScriptClip.Status.CANCELLED,
                         "Đã dừng theo dõi – BOTSD không có lệnh huỷ nên task " + jobId + " vẫn chạy trên BOTSD (Point đã trừ)", true);
                 return;
@@ -177,42 +175,46 @@ final class ClipRunnerBotsd {
      * sau – có đúng một task mới thì nhận task đó; không có thì gửi lại an toàn (lỗi tạm thời); không xác định được thì
      * tạm dừng dự án để người dùng kiểm tra, không tự gửi lại (tránh trừ Point 2 lần).
      */
-    String submitBotsd(Map<String, Object> payload, Consumer<String> say) throws Exception {
+    String submitBotsd(Long clipId, BotsdService.BotsdModel m, Map<String, Object> payload, Consumer<String> say) throws Exception {
         synchronized (sr.botsdCreateLock) {
-            Set<String> before = null;
+            return sr.send(clipId, "BOTSD · " + m.id(), () -> ScriptRunner.BOTSD_PREFIX + submitBotsd(payload, say))
+                    .substring(ScriptRunner.BOTSD_PREFIX.length());
+        }
+    }
+    private String submitBotsd(Map<String, Object> payload, Consumer<String> say) throws Exception {
+        Set<String> before = null;
+        try {
+            before = botsdJobIds(sr.botsd.history());
+        } catch (Exception e) {
+            log.debug("Không đọc được lịch sử BOTSD trước khi gửi: {}", GlobalExceptionHandler.describe(e));
+        }
+        try {
+            Map<String, Object> r = sr.botsd.create(payload);
+            String id = Json.str(r, "job", "id");
+            if (id == null || id.isBlank()) throw new IllegalStateException("BOTSD không trả về job.id – kiểm tra lịch sử BOTSD rồi bấm Chạy");
+            return id;
+        } catch (ark.integration.botsd.BotsdException e) {
+            throw e; // BOTSD đã trả lời rõ ràng (task không được tạo)
+        } catch (IOException e) {
+            say.accept("Mất kết nối khi gửi – kiểm tra lịch sử BOTSD xem task đã được nhận chưa…");
+            Thread.sleep(5000);
+            Set<String> after;
             try {
-                before = botsdJobIds(sr.botsd.history());
-            } catch (Exception e) {
-                log.debug("Không đọc được lịch sử BOTSD trước khi gửi: {}", GlobalExceptionHandler.describe(e));
+                after = botsdJobIds(sr.botsd.history());
+            } catch (Exception e2) {
+                after = null;
             }
-            try {
-                Map<String, Object> r = sr.botsd.create(payload);
-                String id = Json.str(r, "job", "id");
-                if (id == null || id.isBlank()) throw new IllegalStateException("BOTSD không trả về job.id – kiểm tra lịch sử BOTSD rồi bấm Chạy");
-                return id;
-            } catch (ark.integration.botsd.BotsdException e) {
-                throw e; // BOTSD đã trả lời rõ ràng (task không được tạo)
-            } catch (IOException e) {
-                say.accept("Mất kết nối khi gửi – kiểm tra lịch sử BOTSD xem task đã được nhận chưa…");
-                Thread.sleep(5000);
-                Set<String> after;
-                try {
-                    after = botsdJobIds(sr.botsd.history());
-                } catch (Exception e2) {
-                    after = null;
+            if (before != null && after != null) {
+                after.removeAll(before);
+                if (after.size() == 1) {
+                    String id = after.iterator().next();
+                    log.info("BOTSD đã nhận task {} dù mất kết nối khi gửi", id);
+                    return id;
                 }
-                if (before != null && after != null) {
-                    after.removeAll(before);
-                    if (after.size() == 1) {
-                        String id = after.iterator().next();
-                        log.info("BOTSD đã nhận task {} dù mất kết nối khi gửi", id);
-                        return id;
-                    }
-                    if (after.isEmpty()) throw e; // chưa nhận → thử lại như lỗi mạng thường
-                }
-                throw new IllegalStateException("Không chắc BOTSD đã nhận clip (mất kết nối khi gửi: "
-                        + GlobalExceptionHandler.describe(e) + ") – xem lịch sử trên botsd.pro, tránh trừ Point 2 lần, rồi bấm Chạy");
+                if (after.isEmpty()) throw e; // chưa nhận → thử lại như lỗi mạng thường
             }
+            throw new IllegalStateException("Không chắc BOTSD đã nhận clip (mất kết nối khi gửi: "
+                    + GlobalExceptionHandler.describe(e) + ") – xem lịch sử trên botsd.pro, tránh trừ Point 2 lần, rồi bấm Chạy");
         }
     }
     static Set<String> botsdJobIds(List<?> jobs) {

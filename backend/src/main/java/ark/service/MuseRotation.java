@@ -33,13 +33,15 @@ public class MuseRotation {
     private final MuseService muse;
     private final MuseAccounts accounts;
     private final Config config;
+    private final ark.service.access.WorkGate gate;
     private final ExecutorService pool = Executors.newFixedThreadPool(10, r -> {
         Thread t = new Thread(r, "muse-hang-cho");
         t.setDaemon(true);
         return t;
     });
 
-    public MuseRotation(MuseService muse, MuseAccounts accounts, Config config) {
+    public MuseRotation(MuseService muse, MuseAccounts accounts, Config config, ark.service.access.WorkGate gate) {
+        this.gate = gate;
         this.muse = muse;
         this.accounts = accounts;
         this.config = config;
@@ -52,7 +54,7 @@ public class MuseRotation {
 
     @Scheduled(initialDelay = 20_000, fixedDelay = 15_000)
     public void tick() {
-        if (!config.museRotate()) return;
+        if (!config.museRotate() || !gate.running()) return;
         try {
             retireSpent();
             java.util.Set<String> act = muse.computeActiveSet();

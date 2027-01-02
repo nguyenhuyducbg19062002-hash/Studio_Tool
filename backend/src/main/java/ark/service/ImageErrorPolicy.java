@@ -56,8 +56,8 @@ final class ImageErrorPolicy {
         log.warn("Reference image {} error: {}", refId, msg);
         int max = project == null ? 3 : project.getMaxAttempts();
         if (e instanceof InterruptedException) {
-            Thread.currentThread().interrupt();
             sr.update(refId, x -> x.setImageStatus(ImageStatus.PENDING));
+            if (!(e instanceof ark.service.access.WorkGate.Stopped)) Thread.currentThread().interrupt(); // sau khi ghi DB
             return;
         }
         if (e instanceof ark.service.veo.VeoGaveUp) { // hết tài khoản Google

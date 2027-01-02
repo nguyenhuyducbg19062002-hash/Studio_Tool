@@ -44,6 +44,7 @@ public class Api888DownloadRescue {
         Thread t = new Thread(() -> {
             try {
                 Thread.sleep(15_000); // để app mở xong, không tranh luồng lúc khởi động
+                while (!sr.gate.running()) Thread.sleep(2_000); // chưa đăng nhập thì chưa làm gì
                 rescue();
             } catch (InterruptedException ignored) {
                 Thread.currentThread().interrupt();

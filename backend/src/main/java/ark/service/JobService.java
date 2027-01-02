@@ -25,6 +25,8 @@ import ark.entity.JobRecord;
 import ark.exception.GlobalExceptionHandler;
 import ark.repository.GeneratedFileRepository;
 import ark.repository.JobRecordRepository;
+import ark.service.access.BackgroundWork;
+import ark.service.access.WorkGate;
 import jakarta.annotation.PreDestroy;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -36,10 +38,11 @@ import lombok.extern.slf4j.Slf4j;
 @Slf4j
 @Service
 @RequiredArgsConstructor
-public class JobService {
+public class JobService implements BackgroundWork {
     private final JobRecordRepository jobRepository;
     private final GeneratedFileRepository fileRepository;
     private final FileLibraryService fileLibrary;
+    private final WorkGate gate;
 
     private final Map<String, JobContext> running = new ConcurrentHashMap<>();
     private final ExecutorService pool = Executors.newFixedThreadPool(12);
@@ -51,8 +54,7 @@ public class JobService {
 
     @EventListener(ApplicationReadyEvent.class)
     public void markInterruptedJobs() {
-        int n = jobRepository.updateStatus(JobRecord.Status.RUNNING, JobRecord.Status.CANCELLED,
-                "Backend khởi động lại khi job đang chạy");
+        int n = jobRepository.cancelInterrupted("Backend khởi động lại khi job đang chạy");
         if (n > 0) log.info("Marked {} interrupted job(s) as cancelled", n);
     }
 
@@ -65,17 +67,53 @@ public class JobService {
         record.setCreatedAt(Instant.now());
         jobRepository.save(record);
 
-        JobContext ctx = new JobContext(record.getId(), type, title, record.getCreatedAt());
+        return toDto(launch(record, work, false));
+    }
+
+    private JobContext launch(JobRecord record, Work work, boolean again) {
+        JobContext ctx = new JobContext(record.getId(), record.getType(), record.getTitle(), record.getCreatedAt(), gate,
+                task -> saveTask(record.getId(), task));
+        if (again) ctx.restore(record.getTaskId(), fileIds(record));
         running.put(ctx.getId(), ctx);
         pool.submit(() -> execute(ctx, work));
-        return toDto(ctx);
+        return ctx;
+    }
+
+    private void saveTask(String id, String task) {
+        jobRepository.findById(id).ifPresent(r -> {
+            r.setTaskId(task);
+            jobRepository.save(r);
+        });
+    }
+
+    /** Job tạo video đã gửi (có mã việc) mà app dừng giữa chừng. */
+    List<JobRecord> interruptedVideos() {
+        return jobRepository.findByStatusAndTypeAndTaskIdNotNull(JobRecord.Status.RUNNING, JobRecord.VIDEO).stream()
+                .filter(r -> !running.containsKey(r.getId())).toList();
+    }
+
+    /** Chạy tiếp một job cũ bằng việc mới (chỉ theo dõi + tải về). */
+    void resume(JobRecord record, Work follow) {
+        JobContext ctx = launch(record, follow, true);
+        ctx.log("Mở lại job đang dở.");
+    }
+
+    @Override
+    public int activeWork() {
+        return running.size();
     }
 
     private void execute(JobContext ctx, Work work) {
         try {
             work.run(ctx);
-            ctx.setStatus(ctx.isCancelled() ? JobRecord.Status.CANCELLED : JobRecord.Status.SUCCEEDED);
-            ctx.log(ctx.isCancelled() ? "Đã dừng." : "Hoàn thành.");
+            if (ctx.stoppedByApp() && (ctx.isAwaitingResult() || ctx.getFileIds().isEmpty())) throw new WorkGate.Stopped();
+            ctx.setStatus(ctx.cancelledByUser() ? JobRecord.Status.CANCELLED : JobRecord.Status.SUCCEEDED);
+            ctx.log(ctx.cancelledByUser() ? "Đã dừng." : "Hoàn thành.");
+        } catch (InterruptedException e) { // giữ RUNNING nếu đã có mã việc → JobResumer lấy kết quả về khi app chạy lại
+            boolean resumable = ctx.stoppedByApp() && JobRecord.VIDEO.equals(ctx.getType()) && ctx.isAwaitingResult();
+            ctx.setStatus(resumable ? JobRecord.Status.RUNNING : JobRecord.Status.CANCELLED);
+            ctx.setError(resumable ? null : "Đã dừng");
+            ctx.log(resumable ? "App dừng việc nền – mở lại app sẽ lấy kết quả về, không gửi lại." : "Đã dừng.");
         } catch (Exception e) {
             ctx.setError(GlobalExceptionHandler.describe(e));
             ctx.setStatus(JobRecord.Status.FAILED);
@@ -88,7 +126,7 @@ public class JobService {
                 r.setTaskId(ctx.getTaskId());
                 r.setFileIds(ctx.getFileIds().stream().map(String::valueOf).collect(Collectors.joining(",")));
                 r.setLogs(String.join("\n", ctx.logs()));
-                r.setFinishedAt(Instant.now());
+                r.setFinishedAt(ctx.getStatus() == JobRecord.Status.RUNNING ? null : Instant.now());
                 jobRepository.save(r);
             } catch (Exception e) {
                 log.error("Could not persist job {}", ctx.getId(), e);
@@ -136,12 +174,16 @@ public class JobService {
     }
 
     private JobDto toDto(JobRecord r, boolean withLogs) {
-        List<Long> ids = r.getFileIds() == null || r.getFileIds().isBlank() ? List.of()
-                : Arrays.stream(r.getFileIds().split(",")).map(Long::valueOf).toList();
+        List<Long> ids = fileIds(r);
         return JobDto.builder().id(r.getId()).type(r.getType()).title(r.getTitle()).status(r.getStatus())
                 .taskId(r.getTaskId()).error(r.getError()).createdAt(r.getCreatedAt()).finishedAt(r.getFinishedAt())
                 .logs(withLogs && r.getLogs() != null ? List.of(r.getLogs().split("\n")) : null)
                 .files(files(ids)).build();
+    }
+
+    private static List<Long> fileIds(JobRecord r) {
+        return r.getFileIds() == null || r.getFileIds().isBlank() ? List.of()
+                : Arrays.stream(r.getFileIds().split(",")).map(Long::valueOf).toList();
     }
 
     private List<GeneratedFileDto> files(List<Long> ids) {
@@ -150,6 +192,6 @@ public class JobService {
 
     @PreDestroy
     void shutdown() {
-        pool.shutdownNow();
+        pool.shutdown(); // không ngắt luồng: ngắt lúc đang ghi có thể làm hỏng file H2 (AppStopper đã chờ việc dừng)
     }
 }

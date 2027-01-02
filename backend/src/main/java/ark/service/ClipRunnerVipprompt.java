@@ -58,17 +58,20 @@ final class ClipRunnerVipprompt {
             Map<String, Object> body = VippromptService.videoBody(m, clip.getPrompt(), clip.getDuration(), project.getRatio(), res, images);
             taskId = VippromptService.newTaskId("clip" + clipId);
             String t = VippromptService.TASK_PREFIX + taskId;
-            sr.updateClip(clipId, c -> c.setTaskId(t)); // lưu mã trước khi gửi (xem chú thích lớp)
             say.accept("Đang gửi task lên Vipprompt (" + m.id() + ", " + body.get("resolution") + ", " + body.get("duration") + "s)…");
-            sr.markSent(clipId, "Vipprompt · " + m.id());
-            Map<String, Object> r;
-            try {
-                r = client.createVideo(body, taskId);
-            } catch (VippromptException e) {
-                if (e.status() == 409) r = Map.of(); // trùng mã: task đã được nhận ở lần gửi trước → theo dõi
-                else if (e.status() >= 500) throw new IOException("Vipprompt lỗi máy chủ khi gửi (" + e.getMessage() + ") – sẽ hỏi lại đúng mã task", e);
-                else throw e;
-            }
+            Map<String, Object> r = sr.gate.send(() -> {
+                sr.updateClip(clipId, c -> { // lưu mã trước khi gửi (xem chú thích lớp)
+                    c.setTaskId(t);
+                    c.setSentVia("Vipprompt · " + m.id());
+                });
+                try {
+                    return client.createVideo(body, t.substring(VippromptService.TASK_PREFIX.length()));
+                } catch (VippromptException e) {
+                    if (e.status() == 409) return Map.<String, Object>of(); // trùng mã: task đã được nhận ở lần gửi trước → theo dõi
+                    if (e.status() >= 500) throw new IOException("Vipprompt lỗi máy chủ khi gửi (" + e.getMessage() + ") – sẽ hỏi lại đúng mã task", e);
+                    throw e;
+                }
+            });
             String got = Json.str(r, "id");
             if (got != null && !got.isBlank() && !got.equals(taskId)) {
                 String t2 = VippromptService.TASK_PREFIX + got;
@@ -83,11 +86,12 @@ final class ClipRunnerVipprompt {
         }
         VippromptService.VideoDone done;
         try {
-            done = sr.vipprompt.await(client, taskId, say, () -> sr.cancelRequested.contains(clipId));
+            done = sr.vipprompt.await(client, taskId, say, () -> sr.halted(clipId));
         } catch (VippromptService.VideoFailed e) {
             throw new ScriptRunner.TaskFailed("VippromptFailed", e.getMessage());
         }
         if (done == null) {
+            sr.throwIfStopped(clipId);
             sr.finish(clipId, ScriptClip.Status.CANCELLED, "Đã dừng theo dõi – Vipprompt không có lệnh huỷ nên task " + taskId + " vẫn chạy", true);
             return;
         }

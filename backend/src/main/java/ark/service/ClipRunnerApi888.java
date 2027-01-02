@@ -83,7 +83,7 @@ final class ClipRunnerApi888 {
                 while (true) {
                     lease = sr.api888Pool.acquire(ark.service.api888.Api888Pool.Kind.VIDEO, say, "888API " + m.id());
                     try {
-                        taskId = submitApi888Relinking(lease.client(), clip, project, m, say);
+                        taskId = submitApi888Relinking(lease, clip, project, m, say);
                         break;
                     } catch (ark.integration.api888.Api888Exception e) {
                         ark.service.api888.Api888Pool.Lease failed = lease;
@@ -96,8 +96,6 @@ final class ClipRunnerApi888 {
                         throw e;
                     }
                 }
-                String t = api888TaskRef(lease.accountId(), taskId);
-                sr.updateClip(clipId, c -> c.setTaskId(t));
                 log.info("Clip {} ({}): gửi task 888API {} model {} bằng tài khoản {}", clipId, clip.getCode(), taskId, m.id(), lease.name());
             } else {
                 String[] ref = parseApi888TaskRef(clip.getTaskId());
@@ -150,7 +148,8 @@ final class ClipRunnerApi888 {
         int fetchFails = 0;
         String url = null;
         while (true) {
-            if (sr.cancelRequested.contains(clipId)) {
+            if (sr.halted(clipId)) {
+                sr.throwIfStopped(clipId);
                 sr.finish(clipId, ScriptClip.Status.CANCELLED,
                         "Đã dừng theo dõi – 888API không có lệnh huỷ nên task " + taskId + " vẫn chạy trên 888API", true);
                 return;
@@ -272,15 +271,15 @@ final class ClipRunnerApi888 {
      * Gửi task; 888API không đọc được link ảnh (REFERENCE_UNREADABLE – chưa tạo task, không tốn tiền) → bỏ link cũ, tải ảnh
      * đó lên lại lấy link mới, chờ rồi gửi lại (tài liệu: không thử lại liên tục cùng một link). Hết lượt → lỗi rõ ảnh nào.
      */
-    String submitApi888Relinking(ark.integration.api888.Api888Client client, ScriptClip clip, ScriptProject project,
+    String submitApi888Relinking(ark.service.api888.Api888Pool.Lease lease, ScriptClip clip, ScriptProject project,
                                          Api888Service.Model m, Consumer<String> say) throws Exception {
         List<String> codes = clip.refList();
         for (int round = 0; ; round++) {
             Map<String, Object> body = api888Payload(clip, project, m, say);
             say.accept("Đang gửi task lên 888API (" + m.id() + ", " + body.get("duration") + "s)…");
-            sr.markSent(clip.getId(), "888API · " + m.id());
             try {
-                return submitApi888(client, body);
+                return parseApi888TaskRef(sr.send(clip.getId(), "888API · " + m.id(),
+                        () -> api888TaskRef(lease.accountId(), submitApi888(lease.client(), body))))[1];
             } catch (ark.integration.api888.Api888Exception e) {
                 if (!refUnreadable(e)) throw e;
                 Integer idx = refIndex(e.getMessage());

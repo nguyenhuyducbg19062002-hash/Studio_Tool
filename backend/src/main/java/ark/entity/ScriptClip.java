@@ -130,6 +130,9 @@ public class ScriptClip {
     @Column(length = 160)
     private String sentVia;
 
+    /** Đang gửi dở mà chưa có mã việc; còn giá trị lúc mở app = app chết giữa chừng, không chắc nhà cung cấp đã nhận. */
+    private java.time.Instant sendingAt;
+
     @Column(length = 2000)
     private String error;
 

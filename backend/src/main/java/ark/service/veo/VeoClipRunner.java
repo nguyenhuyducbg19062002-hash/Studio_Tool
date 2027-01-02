@@ -42,8 +42,8 @@ public class VeoClipRunner {
 
         boolean cancelled();
 
-        /** Lưu taskId ngay sau khi Flow nhận lệnh (backend tắt giữa chừng thì lần sau theo dõi tiếp). */
-        void taskSubmitted(String taskId);
+        /** Gửi và lưu taskId ngay sau khi Flow nhận lệnh (backend tắt giữa chừng thì lần sau theo dõi tiếp). */
+        String send(java.util.concurrent.Callable<String> submit) throws Exception;
 
         /** File đích cho video (không ghi đè bản cũ). */
         Path target() throws IOException;
@@ -81,10 +81,11 @@ public class VeoClipRunner {
                 h.say("Tài khoản " + a.getName() + ": chuẩn bị…");
                 Long accountId = a.getId();
                 FlowVideoService.Result r = videos.generate(accountId, req, h::cancelled, m -> h.say(a.getName() + ": " + m),
-                        videoId -> {
+                        submit -> h.send(() -> {
+                            String taskId = TASK_PREFIX + accountId + ":" + submit.call();
                             submitted[0] = true;
-                            h.taskSubmitted(TASK_PREFIX + accountId + ":" + videoId);
-                        });
+                            return taskId;
+                        }));
                 Path file = h.target();
                 h.say("Đang tải video Veo…");
                 download(r.url(), file, accountId, h);

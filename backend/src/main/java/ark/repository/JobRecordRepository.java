@@ -12,9 +12,12 @@ import ark.entity.JobRecord;
 @Repository
 public interface JobRecordRepository extends JpaRepository<JobRecord, String> {
 
-    /** Used at startup: jobs still RUNNING after a restart can never finish. */
+    /** Lúc mở app: job chưa xong mà không có mã việc video để hỏi lại thì không thể xong được nữa. */
     @Modifying
     @Transactional
-    @Query("update JobRecord j set j.status = :to, j.error = :error where j.status = :from")
-    int updateStatus(@Param("from") JobRecord.Status from, @Param("to") JobRecord.Status to, @Param("error") String error);
+    @Query("update JobRecord j set j.status = CANCELLED, j.error = :error "
+            + "where j.status = RUNNING and (j.taskId is null or j.type <> '" + JobRecord.VIDEO + "')")
+    int cancelInterrupted(@Param("error") String error);
+
+    java.util.List<JobRecord> findByStatusAndTypeAndTaskIdNotNull(JobRecord.Status status, String type);
 }

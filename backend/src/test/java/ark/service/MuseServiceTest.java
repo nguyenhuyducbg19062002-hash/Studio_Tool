@@ -59,7 +59,11 @@ class MuseServiceTest {
         }
         String thread = System.getProperty("muse.thread"); // theo dõi tiếp đoạn chat đã gửi
         MuseService.Result r = muse.generate(prompt, images, seconds, "16:9", thread == null || thread.isBlank() ? null : MuseService.token(acct, thread), out,
-                m -> System.out.println("[muse] " + m), u -> System.out.println("[muse] thread " + u), () -> false);
+                m -> System.out.println("[muse] " + m), submit -> {
+                    String tok = submit.call();
+                    System.out.println("[muse] thread " + tok);
+                    return tok;
+                }, () -> false);
         System.out.println("[muse] DONE " + r + " → " + out + " " + Files.size(out));
     }
 }

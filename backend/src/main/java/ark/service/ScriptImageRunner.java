@@ -52,7 +52,7 @@ import lombok.extern.slf4j.Slf4j;
 @Slf4j
 @Service
 @RequiredArgsConstructor
-public class ScriptImageRunner {
+public class ScriptImageRunner implements ark.service.access.BackgroundWork {
     public static final String DEFAULT_IMAGE_MODEL = "seedream-5-0-260128";
     static final long COOLDOWN_SECONDS = 60;
     /** Google Flow chặn tạm (THROTTLED / bận): ngưng gửi ảnh mới của dự án trong khoảng này rồi tự tạo lại. */
@@ -79,6 +79,7 @@ public class ScriptImageRunner {
     private final Api888Service api888;
     private final ark.service.oneroute.OneRouteService oneroute;
     private final ark.service.vipprompt.VippromptService vipprompt;
+    private final ark.service.access.WorkGate gate;
 
     private final ExecutorService pool = Executors.newCachedThreadPool(); // giới hạn bằng "song song" của dự án
     /** refId → projectId đang tạo trong tiến trình này. */
@@ -118,6 +119,14 @@ public class ScriptImageRunner {
 
     @EventListener(ApplicationReadyEvent.class)
     public void recover() {
+        for (ScriptReference r : references.findByImageStatus(ImageStatus.GENERATING)) {
+            if (r.getSendingAt() == null) continue; // app chết đúng lúc chờ ảnh: có thể đã trả tiền → không tự tạo lại
+            update(r.getId(), x -> {
+                x.setImageStatus(ImageStatus.FAILED);
+                x.setSendingAt(null);
+                x.setImageError("Không chắc ảnh đã được tạo (app tắt đúng lúc đang gửi) – xem lịch sử bên nhà cung cấp rồi bấm Tạo lại");
+            });
+        }
         int n = references.updateImageStatus(ImageStatus.GENERATING, ImageStatus.PENDING);
         if (n > 0) log.info("Requeued {} reference image(s) after restart", n);
     }
@@ -141,6 +150,7 @@ public class ScriptImageRunner {
 
     @Scheduled(fixedDelay = 1500, initialDelay = 6000)
     public synchronized void dispatch() {
+        if (!gate.running()) return;
         Map<Long, List<ScriptReference>> pending = references.findByImageStatus(ImageStatus.PENDING).stream()
                 .collect(Collectors.groupingBy(ScriptReference::getProjectId));
         for (Map.Entry<Long, List<ScriptReference>> e : pending.entrySet()) {
@@ -212,7 +222,12 @@ public class ScriptImageRunner {
     }
 
     private void run(Long refId) {
-        Consumer<String> say = m -> lastLog.put(refId, m);
+        // Mọi vòng chờ của các nguồn ảnh đều báo tiến độ qua đây → app dừng việc nền thì thoát ở lần báo kế tiếp (job đã gửi được
+        // nhớ trong remoteJob nên lần sau theo dõi tiếp)
+        Consumer<String> say = m -> {
+            gate.checkQuiet();
+            lastLog.put(refId, m);
+        };
         ScriptProject project = null;
         try {
             ScriptReference r = references.findById(refId).orElseThrow();
@@ -298,7 +313,7 @@ public class ScriptImageRunner {
             Path tmp = Files.createTempDirectory("ark-ref-");
             List<SavedOutput> out;
             try {
-                out = ImageGenerator.run(ArkClient.from(config), p, tmp, say);
+                out = send(refId, () -> ImageGenerator.run(ArkClient.from(config), p, tmp, say));
                 SavedOutput first = out.get(0);
                 Path dir = pendingDir(project);
                 Path target = ReferenceFiles.unique(dir, r.getCode() + "_" + java.time.LocalDateTime.now().format(STAMP), ReferenceFiles.ext(first.file()));
@@ -311,7 +326,7 @@ public class ScriptImageRunner {
                     x.setImageError(null);
                 });
                 if (oldPending != null && !oldPending.equals(f.getId())) files.deleteFileQuietly(oldPending);
-                say.accept("Đã tạo ảnh " + target.getFileName() + " – chờ duyệt");
+                lastLog.put(refId, "Đã tạo ảnh " + target.getFileName() + " – chờ duyệt");
                 if (project.isAutoApproveImages() || r.isPipelineStep()) {
                     // Ảnh đã tạo xong: tự duyệt lỗi (vd không chép được vào thư mục riêng) không được biến mã thành “Tạo ảnh lỗi”
                     try {
@@ -335,6 +350,23 @@ public class ScriptImageRunner {
         }
     }
 
+    /** Nguồn ảnh trả ảnh ngay, không có mã việc để hỏi lại: lúc tắt app phải chờ nó xong, chết giữa chừng thì lần sau không tự tạo lại. */
+    private <T> T send(Long refId, java.util.concurrent.Callable<T> make) throws Exception {
+        return gate.send(() -> {
+            update(refId, x -> x.setSendingAt(Instant.now()));
+            try {
+                return make.call();
+            } finally {
+                update(refId, x -> x.setSendingAt(null));
+            }
+        });
+    }
+
+    @Override
+    public int activeWork() {
+        return active.size();
+    }
+
     /** Tạo ảnh tham chiếu bằng Google Flow (Banana) cho dự án Veo rồi đưa vào mục chờ duyệt như ảnh Seedream. */
     private void makeWithFlow(ScriptReference r, ScriptProject project, Consumer<String> say) throws Exception {
         Long refId = r.getId();
@@ -355,7 +387,8 @@ public class ScriptImageRunner {
             }
         }
         Path target = ReferenceFiles.unique(pendingDir(project), r.getCode() + "_" + java.time.LocalDateTime.now().format(STAMP), "jpg");
-        veoImages.make(project, prompt, refs, target, say);
+        String text = prompt;
+        veoImages.make(project, text, refs, target, say, make -> send(refId, make));
         toReview(r, project, target, ark.service.veo.VeoImageMaker.modelLabel(project), say);
     }
 
@@ -413,7 +446,7 @@ public class ScriptImageRunner {
             x.setImageError(null);
         });
         if (oldPending != null && !oldPending.equals(f.getId())) files.deleteFileQuietly(oldPending);
-        say.accept("Đã tạo ảnh " + target.getFileName() + " – chờ duyệt");
+        lastLog.put(refId, "Đã tạo ảnh " + target.getFileName() + " – chờ duyệt");
         // bước trung gian của PAM Seedance (LOC-X.space / .primary / .cam-…) tự duyệt để đợt sau chạy tiếp
         if (project.isAutoApproveImages() || r.isPipelineStep()) {
             try {
@@ -671,6 +704,6 @@ public class ScriptImageRunner {
 
     @PreDestroy
     void shutdown() {
-        pool.shutdownNow();
+        pool.shutdown(); // không ngắt luồng: ngắt lúc đang ghi có thể làm hỏng file H2 (AppStopper đã chờ việc dừng)
     }
 }

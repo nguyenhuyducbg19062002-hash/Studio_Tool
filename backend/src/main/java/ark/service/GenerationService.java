@@ -46,7 +46,7 @@ public class GenerationService {
         Path outDir = config.outputDir();
 
         return jobs.start("image", "Tạo ảnh – " + p.model.name(), ctx -> {
-            List<SavedOutput> saved = ImageGenerator.run(client, p, outDir, ctx::log);
+            List<SavedOutput> saved = ctx.finishOnceStarted(() -> ImageGenerator.run(client, p, outDir, ctx::log));
             List<GeneratedFile> files = new ArrayList<>();
             for (SavedOutput o : saved) {
                 GeneratedFile f = fileLibrary.record(o, p.model.id(), p.prompt, null, ctx.getId());
@@ -83,8 +83,7 @@ public class GenerationService {
 
         return jobs.start("video", "Tạo video – " + p.model.name(), ctx -> {
             notes.forEach(ctx::log);
-            String taskId = VideoGenerator.submit(client, p, ctx::log);
-            ctx.setTaskId(taskId);
+            String taskId = ctx.send(() -> VideoGenerator.submit(client, p, ctx::log));
             var task = VideoGenerator.waitFor(client, taskId, ctx::log, ctx::isCancelled);
             if (task == null) return;
             List<GeneratedFile> files = new ArrayList<>();

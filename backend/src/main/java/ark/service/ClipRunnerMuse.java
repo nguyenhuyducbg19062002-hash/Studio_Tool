@@ -55,12 +55,11 @@ final class ClipRunnerMuse {
                 ? clip.getTaskId().substring(ScriptRunner.MUSE_PREFIX.length()) : null;
         List<Path> images = thread == null ? sr.refImages(clip, project, 30, "Muse") : List.of();
         int seconds = Math.max(4, Math.min(30, clip.getDuration()));
-        if (thread == null) sr.markSent(clipId, "Muse · muse.ai");
         Path target = sr.freeTarget(project, clip, "mp4");
         MuseService.Result r;
         try {
             r = sr.muse.generate(clip.getPrompt(), images, seconds, project.getRatio(), thread, target, say,
-                    tok -> sr.updateClip(clipId, c -> c.setTaskId(ScriptRunner.MUSE_PREFIX + tok)), () -> sr.cancelRequested.contains(clipId));
+                    submit -> sr.send(clipId, "Muse · muse.ai", () -> ScriptRunner.MUSE_PREFIX + submit.call()), () -> sr.halted(clipId));
         } catch (InterruptedException e) {
             if (!sr.cancelRequested.contains(clipId)) throw e;
             sr.finish(clipId, ScriptClip.Status.CANCELLED, e.getMessage(), true);

@@ -8,3 +8,5 @@ Mỗi lỗi một dòng: ngày · triệu chứng · nguyên nhân · cách sử
 - 02/01/2027 · Giấy phép hết hạn mà app vẫn dùng được tới khi giao diện hỏi lại · quyền nhớ trong bộ nhớ không xem hạn, không ai tự kiểm lại · `LicenseService.allowedCached` xem hạn, `recheck()` cho luồng nền · `LicenseServiceTest`
 - 02/01/2027 · BytePlus lỗi 5xx lúc gửi clip thì app tự gửi lại · xếp lỗi máy chủ lúc gửi chung với lỗi lúc hỏi tiến độ · lúc gửi: coi là không chắc, tạm dừng dự án; lúc hỏi: vẫn theo dõi tiếp · `BytePlusSubmitTest`
 - 02/01/2027 · Chạy test đọc và ghi cài đặt thật của người dùng máy · test dùng `user.home` / `APPDATA` thật · `pom.xml` trỏ cả hai vào `target/test-data/home`
+- 02/01/2027 · Mất quyền / mất mạng mà hàng chờ vẫn chạy mãi, mở app chưa đăng nhập cũng tự tạo ảnh · các bộ chạy nền không biết gì về giấy phép · package `service/access`, mọi hàng chờ hỏi `WorkGate` · `AccessGuardTest`, `WorkGateTest`, `QueueStopTest`
+- 02/01/2027 · App tắt đúng lúc đang gửi thì lần sau gửi lại · chỉ lưu mã việc sau khi gửi xong, ngắt ngang luồng khi tắt · chờ lượt gửi xong mới tắt, dấu `sendingAt` cho trường hợp chết hẳn · `QueueStopTest`

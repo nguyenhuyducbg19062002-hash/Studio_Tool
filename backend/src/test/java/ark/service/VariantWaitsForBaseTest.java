@@ -53,6 +53,11 @@ class VariantWaitsForBaseTest {
     @Autowired ScriptProjectRepository projects;
     @Autowired ScriptReferenceRepository references;
 
+    @org.junit.jupiter.api.BeforeEach
+    void signedIn(@Autowired ark.service.access.WorkGate gate) {
+        gate.open();
+    }
+
     @Test
     void variantWaitsWhileBaseHasNoApprovedImage() {
         ScriptProject p = new ScriptProject();

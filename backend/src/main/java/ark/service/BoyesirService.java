@@ -451,8 +451,7 @@ public class BoyesirService {
                 if (ctx.isCancelled()) return;
                 String tag = count > 1 ? "Video " + i + "/" + count + ": " : "";
                 ctx.log(tag + "Đang gửi task lên boyesir…");
-                String taskId = submit(c, body);
-                ctx.setTaskId("boyesir:" + taskId);
+                String taskId = ctx.send(() -> "boyesir:" + submit(c, body)).substring("boyesir:".length());
                 ctx.log(tag + "Task " + taskId);
                 Outcome o = await(c, taskId, s -> ctx.log(tag + s), ctx::isCancelled);
                 if (o.cancelled()) {

@@ -92,6 +92,9 @@ public class ScriptReference {
     @Column(length = 400)
     private String remoteJob;
 
+    /** Đang gửi dở mà chưa có mã việc; còn giá trị lúc mở app = app chết giữa chừng, không chắc nhà cung cấp đã nhận. */
+    private java.time.Instant sendingAt;
+
     private Integer imageAttempt;
 
     /** BytePlus từ chối ảnh này (vd mặt người thật) → clip dùng mã này đứng chờ tới khi đổi ảnh / đẩy Virtual Portrait. */

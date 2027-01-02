@@ -803,10 +803,10 @@ public class MuseService {
      * Gửi một clip lên Muse và chờ video về {@code target}.
      *
      * @param resume null = gửi mới; khác null = mã {@link #token} của đoạn chat đã gửi (app khởi động lại) → theo dõi tiếp
-     * @param onSent nhận mã {@link #token} ngay khi gửi xong (lưu vào clip để theo dõi tiếp)
+     * @param scope  bọc lúc gửi, nhận mã {@link #token} ngay khi gửi xong (lưu vào clip để theo dõi tiếp)
      */
     public Result generate(String prompt, List<Path> images, int seconds, String ratio, String resume, Path target,
-                           Consumer<String> say, Consumer<String> onSent, BooleanSupplier cancelled) throws Exception {
+                           Consumer<String> say, ark.service.access.SendScope scope, BooleanSupplier cancelled) throws Exception {
         String acct = null;
         String threadUrl = null;
         if (resume != null && !resume.isBlank()) {
@@ -841,10 +841,15 @@ public class MuseService {
                         if (small == null) small = images.isEmpty() ? List.of() : MusePage.shrink(images, say);
                         if (!small.isEmpty()) MusePage.attach(s, small, say);
                         say.accept("Đang gửi prompt lên " + label + (regionTries > 0 ? " (lần " + (regionTries + 1) + ")" : "") + "…");
-                        MusePage.send(s, MusePage.wrap(prompt, images.size(), seconds, ratio));
-                        MusePage.waitDelivered(s, say);
-                        threadUrl = String.valueOf(s.eval("location.href"));
-                        onSent.accept(token(acct, threadUrl));
+                        String who = acct;
+                        String[] url = new String[1];
+                        scope.send(() -> {
+                            MusePage.send(s, MusePage.wrap(prompt, images.size(), seconds, ratio));
+                            MusePage.waitDelivered(s, say);
+                            url[0] = String.valueOf(s.eval("location.href"));
+                            return token(who, url[0]);
+                        });
+                        threadUrl = url[0];
                     } else {
                         say.accept("Theo dõi tiếp đoạn chat " + label + ": " + threadUrl);
                     }

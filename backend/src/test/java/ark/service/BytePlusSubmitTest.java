@@ -32,12 +32,14 @@ class BytePlusSubmitTest {
     }
 
     @Autowired org.springframework.context.ApplicationContext ctx;
+    @Autowired ark.service.access.WorkGate gate;
     @Autowired Config config;
     @Autowired ScriptProjectRepository projects;
     @Autowired ScriptClipRepository clips;
 
     @BeforeEach
     void setUp() {
+        gate.open();
         config.setBaseUrl(ARK.url());
         config.setApiKey("khoa-gia");
         config.setOutputDir(java.nio.file.Path.of("target", "test-data", "output").toAbsolutePath().toString());

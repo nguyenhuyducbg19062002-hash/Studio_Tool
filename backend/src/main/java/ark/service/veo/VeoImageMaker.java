@@ -37,8 +37,13 @@ public class VeoImageMaker {
         return pool.perAccount(VeoAccountPool.Kind.IMAGE);
     }
 
+    /** Bọc đoạn từ lúc gửi tới lúc tải xong ảnh (Flow không có mã việc để hỏi lại). */
+    public interface Scope {
+        void send(java.util.concurrent.Callable<Void> make) throws Exception;
+    }
+
     /** Tạo ảnh và lưu vào target (đuôi .jpg). Lỗi: FlowException (nội dung / tạm thời) hoặc VeoGaveUp (hết tài khoản). */
-    public void make(ScriptProject project, String prompt, List<Path> refs, Path target, Consumer<String> say) throws Exception {
+    public void make(ScriptProject project, String prompt, List<Path> refs, Path target, Consumer<String> say, Scope scope) throws Exception {
         List<VeoAccount> list = pool.candidates(project.getVeoAccounts(), VeoModels.model(VeoModels.DEFAULT_MODEL));
         if (list.isEmpty()) {
             throw new VeoGaveUp("Chưa có tài khoản Google Flow dùng được để tạo ảnh – thêm / kiểm tra tài khoản ở trang Veo", true, null);
@@ -54,8 +59,11 @@ public class VeoImageMaker {
                 continue;
             }
             try {
-                String url = flow.generateImage(a.getId(), prompt, project.getVeoImageModel(), project.getRatio(), refs, m -> say.accept(a.getName() + ": " + m));
-                download(url, target, a.getId(), say); // ảnh đã tạo (đã tốn credit) → chỉ tải lại, không tạo lại
+                scope.send(() -> {
+                    String url = flow.generateImage(a.getId(), prompt, project.getVeoImageModel(), project.getRatio(), refs, m -> say.accept(a.getName() + ": " + m));
+                    download(url, target, a.getId(), say); // ảnh đã tạo (đã tốn credit) → chỉ tải lại, không tạo lại
+                    return null;
+                });
                 return;
             } catch (FlowException e) {
                 // Google chặn tạm tài khoản này (gửi dồn dập, chưa tạo ảnh): còn tài khoản khác không bị chặn → đổi sang gửi ngay

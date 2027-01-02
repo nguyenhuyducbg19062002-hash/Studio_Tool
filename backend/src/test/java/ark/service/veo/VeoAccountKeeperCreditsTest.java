@@ -11,7 +11,7 @@ import ark.integration.flow.FlowErrors;
 
 /** Tài khoản bị loại vì hết credit / quota chỉ được dùng lại khi credit tăng (16/12/2026: 2 credit, video cần 5 → lặp lỗi mỗi phút). */
 class VeoAccountKeeperCreditsTest {
-    private final VeoAccountKeeper keeper = new VeoAccountKeeper(null, null, null, null, null, null, null, null);
+    private final VeoAccountKeeper keeper = new VeoAccountKeeper(null, null, null, null, null, null, null, null, null);
 
     private static VeoAccountPool.Bench bench(FlowErrors.Kind kind) {
         return new VeoAccountPool.Bench(Instant.now().plusSeconds(1800), "x", kind);

@@ -78,9 +78,20 @@ public final class ChromeLauncher {
                 + java.util.regex.Pattern.quote(profileDir.toAbsolutePath().normalize().toString()) + PROFILE_TAIL);
     }
 
+    /** Đóng cửa sổ giao diện của app (Edge / Chrome chạy bằng đúng hồ sơ này). */
+    public static int killWindow(Path profileDir) {
+        String dir = profileDir.toAbsolutePath().normalize().toString().replace("'", "''");
+        return runKill("$_.CommandLine -match ('--user-data-dir=\"?' + [regex]::Escape('" + dir + "') + '" + PROFILE_TAIL + "')",
+                "name='msedge.exe' or name='chrome.exe'");
+    }
+
     private static int runKill(String where) {
+        return runKill(where, "name='chrome.exe'");
+    }
+
+    private static int runKill(String where, String processes) {
         if (!System.getProperty("os.name", "").toLowerCase().contains("win")) return 0;
-        String ps = "$n=0; Get-CimInstance Win32_Process -Filter \"name='chrome.exe'\" | Where-Object { " + where
+        String ps = "$n=0; Get-CimInstance Win32_Process -Filter \"" + processes + "\" | Where-Object { " + where
                 + " } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue; $n++ }; $n";
         try {
             String encoded = java.util.Base64.getEncoder().encodeToString(ps.getBytes(java.nio.charset.StandardCharsets.UTF_16LE));

@@ -38,11 +38,12 @@ import lombok.extern.slf4j.Slf4j;
 @Slf4j
 @Service
 @RequiredArgsConstructor
-public class Upscale4kService {
+public class Upscale4kService implements ark.service.access.BackgroundWork {
     private final Config config;
     private final ClipUpscaleRepository rows;
     private final ScriptClipRepository clips;
     private final FileLibraryService fileLibrary;
+    private final ark.service.access.WorkGate gate;
 
     private final ExecutorService worker = Executors.newSingleThreadExecutor(r -> {
         Thread t = new Thread(r, "upscale-4k");
@@ -96,7 +97,7 @@ public class Upscale4kService {
     @PreDestroy
     void stop() {
         cancelRunning = true;
-        worker.shutdownNow();
+        worker.shutdown(); // không ngắt luồng: ngắt lúc đang ghi có thể làm hỏng file H2
     }
 
     public UpscaleSettings settings() {
@@ -267,13 +268,13 @@ public class Upscale4kService {
 
     @Scheduled(fixedDelay = 4000, initialDelay = 15000)
     public void tick() {
-        if (runningClip != null || installing != null || fakeConfig) return;
+        if (runningClip != null || installing != null || fakeConfig || !gate.running()) return;
         try {
             UpscaleSettings s = settings();
             if (missingTools(s)) {
                 // tự cài khi 4K đang bật hoặc có clip xếp tay; lỗi mạng thì 10 phút sau thử lại
                 boolean want = s.enabled() || rows.countByStatus(ClipUpscale.Status.QUEUED) > 0;
-                if (want && System.currentTimeMillis() - installFailedAt > 600_000) install();
+                if (want && gate.acceptsNew() && System.currentTimeMillis() - installFailedAt > 600_000) install();
                 return;
             }
             ScriptClip next = pickNext(s);
@@ -305,7 +306,7 @@ public class Upscale4kService {
             if (c == null) rows.delete(u);
             else fail(u, "Clip chưa có video xong");
         }
-        if (!s.enabled()) return null;
+        if (!s.enabled() || !gate.acceptsNew()) return null;
         List<ScriptClip> auto = rows.autoCandidates(ScriptClip.Status.SUCCEEDED, s.since(), PageRequest.of(0, 1));
         return auto.isEmpty() ? null : auto.get(0);
     }
@@ -336,15 +337,33 @@ public class Upscale4kService {
             u.setFinishedAt(Instant.now());
             rows.save(u);
         } catch (UpscaleEngine.Cancelled e) {
-            if (u != null) fail(u, e.getMessage());
+            if (u != null && !gate.running()) requeue(u); // app dừng việc nền, không phải người dùng bấm Huỷ
+            else if (u != null) fail(u, e.getMessage());
         } catch (Throwable e) {
             log.warn("Nâng 4K clip {} lỗi: {}", clipId, e.toString());
-            if (u != null) fail(u, e.getMessage() == null ? e.toString() : e.getMessage());
+            if (u != null && !gate.running()) requeue(u);
+            else if (u != null) fail(u, e.getMessage() == null ? e.toString() : e.getMessage());
         } finally {
             runningClip = null;
             runningLog = null;
             cancelRunning = false;
         }
+    }
+
+    private void requeue(ClipUpscale u) {
+        u.setStatus(ClipUpscale.Status.QUEUED);
+        u.setError(null);
+        rows.save(u);
+    }
+
+    @Override
+    public int activeWork() {
+        return runningClip == null ? 0 : 1;
+    }
+
+    @Override
+    public void halt() {
+        if (runningClip != null) cancelRunning = true;
     }
 
     private void fail(ClipUpscale u, String msg) {

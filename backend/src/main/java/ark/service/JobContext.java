@@ -4,10 +4,13 @@ import java.time.Instant;
 import java.time.LocalTime;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.Callable;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.function.Consumer;
 
 import ark.entity.GeneratedFile;
 import ark.entity.JobRecord;
+import ark.service.access.WorkGate;
 import lombok.Getter;
 import lombok.Setter;
 import lombok.extern.slf4j.Slf4j;
@@ -30,7 +33,14 @@ public class JobContext {
     @Setter
     private volatile String error;
 
-    JobContext(String id, String type, String title, Instant createdAt) {
+    /** Việc đã gửi ({@link #taskId}) chưa có kết quả về. */
+    private volatile boolean awaitingResult;
+    private final WorkGate gate;
+    private final Consumer<String> taskSaver;
+
+    JobContext(String id, String type, String title, Instant createdAt, WorkGate gate, Consumer<String> taskSaver) {
+        this.gate = gate;
+        this.taskSaver = taskSaver;
         this.id = id;
         this.type = type;
         this.title = title;
@@ -51,7 +61,45 @@ public class JobContext {
         }
     }
 
+    /** Job cũ chạy tiếp: việc đã gửi và các file đã có từ trước. */
+    void restore(String task, List<Long> files) {
+        taskId = task;
+        awaitingResult = true;
+        fileIds.addAll(files);
+    }
+
+    /** Gửi việc tạo video: lưu mã việc vào DB ngay để app tắt giữa chừng thì lần sau lấy kết quả về. */
+    public String send(Callable<String> submit) throws Exception {
+        return gate.send(() -> {
+            String id = submit.call();
+            taskId = id;
+            awaitingResult = true;
+            taskSaver.accept(id);
+            return id;
+        });
+    }
+
+    /** Việc trả kết quả ngay, không có mã để hỏi lại (tạo ảnh): tắt app phải chờ nó xong. */
+    public <T> T finishOnceStarted(Callable<T> work) throws Exception {
+        return gate.send(work);
+    }
+
+    /** Vòng chờ phải thoát: người dùng bấm Dừng, hoặc app dừng việc nền. */
+    public boolean isCancelled() {
+        return cancelled || !gate.running();
+    }
+
+    /** Dừng vì app dừng việc nền, không phải người dùng bấm Dừng. */
+    boolean stoppedByApp() {
+        return !cancelled && !gate.running();
+    }
+
+    boolean cancelledByUser() {
+        return cancelled;
+    }
+
     public void addFile(GeneratedFile f) {
+        awaitingResult = false;
         fileIds.add(f.getId());
     }
 
