@@ -20,6 +20,7 @@ import ClipEngineTag from '../components/veo/ClipEngineTag.vue'
 import RefFolderImport from '../components/RefFolderImport.vue'
 import ClipRefEditor from '../components/script/ClipRefEditor.vue'
 import { askBeforePayingAgain } from '../composables/payAgain'
+import { holdRows, typingInRow } from '../composables/holdRows'
 import { lastScriptPlace, useScriptDrafts, useScriptPlace } from '../composables/useScriptDrafts'
 import { syncReferenceOrder } from '../composables/referenceOrder'
 import ProjectFolderDialog from '../components/ProjectFolderDialog.vue'
@@ -63,9 +64,15 @@ const clips = useAsync(
     const params = { page: query.page, size: query.size, status: filter.value || undefined, q: query.q || undefined, ...limitParams() }
     const asked = JSON.stringify([currentId.value, params])
     // tự làm mới: dòng đang mở vẫn ở lại dù không còn khớp bộ lọc, không thì ô đang gõ biến mất
-    const open = asked === clipsAsked ? clips.data.value.items.map((c) => c.id).filter((id) => expanded.value.includes(id)) : []
+    const again = asked === clipsAsked
+    const open = again ? clips.data.value.items.map((c) => c.id).filter((id) => typingInRow() || expanded.value.includes(id)) : []
     clipsAsked = asked
+    const hold = () => again && asked === clipsAsked && typingInRow()
     return api.get(`/script-projects/${currentId.value}/clips`, { params: { ...params, keep: open.join(',') || undefined }, silent: true })
+      .then((next) => (hold() ? holdRows(clips.data.value.items, next, () => clips.run()) : next), (e) => {
+        if (hold()) return clips.data.value // báo lỗi sẽ gỡ cả bảng: đang gõ thì giữ, lượt sau tải lại
+        throw e
+      })
   },
   { initial: { items: [], total: 0 } }
 )

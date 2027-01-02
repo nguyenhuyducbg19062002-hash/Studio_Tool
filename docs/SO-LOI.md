@@ -49,3 +49,4 @@ Mỗi lỗi một dòng: ngày · triệu chứng · nguyên nhân · cách sử
 - 02/01/2027 · Clip đã xóa khỏi Excel vẫn được gửi khi chạy lại clip lỗi / chạy theo cảnh / làm lại theo khoảng · các đường hàng loạt không xem dấu đã bỏ · lọc ở từng đường, `ScriptRunner.dispatch` chặn lần cuối · `ExcelRescanTest`
 - 02/01/2027 · Lưu và chạy clip thì app gửi bản Excel chờ chứ không phải bản đang hiện · mọi lượt đặt lại đều áp bản Excel · chỉ "Tạo lại" áp, và hộp hỏi cho thấy sẽ đổi gì · `ExcelRescanTest`
 - 02/01/2027 · Đổi mã clip trong Excel hoặc nhập lại file thì clip đã trả tiền bị gửi lần nữa · ghép clip chỉ theo mã, nội dung đổi là về hàng chờ · khớp duy nhất thì giữ việc cũ sang mã mới, không chắc thì hỏi; clip đã có video không tự về hàng chờ · `ExcelRescanTest`
+- 02/01/2027 · Gõ prompt khi danh sách tự làm mới thì con trỏ rơi khỏi ô · bảng ghép dòng theo vị trí, dòng trên biến mất là ô bị tạo lại · `holdRows`: đang gõ thì danh sách đứng yên, rời ô mới tải lại · thử trên app thật
