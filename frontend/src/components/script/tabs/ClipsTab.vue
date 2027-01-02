@@ -118,10 +118,10 @@ const canFollow = (row) => (row.status === 'FAILED' || row.status === 'CANCELLED
                   {{ [row.promptEdited && 'Prompt', row.refsEdited && 'Ảnh tham chiếu'].filter(Boolean).join(' và ') }} đã sửa tay – nhập lại Excel không ghi đè.
                 </p>
                 <div v-if="row.excelPrompt" class="flex flex-wrap items-center gap-2 rounded-lg bg-amber-50 p-2 text-xs text-amber-800 ring-1 ring-inset ring-amber-200 dark:bg-amber-500/10 dark:text-amber-200 dark:ring-amber-500/30">
-                  <span>Excel lần nhập gần nhất có prompt khác bản sửa tay.</span>
+                  <span>{{ row.promptEdited ? 'Excel lần nhập gần nhất có prompt khác bản sửa tay.' : 'Excel đã đổi prompt, nhưng clip này đã gửi nên app giữ bản đã gửi. Bấm “Tạo lại” thì dùng bản Excel mới.' }}</span>
                   <details class="w-full"><summary class="cursor-pointer select-none">Xem prompt trong Excel</summary>
                     <pre class="mt-1 max-h-60 overflow-auto whitespace-pre-wrap font-mono">{{ row.excelPrompt }}</pre></details>
-                  <el-button size="small" :loading="busy === 'clip' + row.id" :disabled="row.status === 'GENERATING'" @click="useExcelPrompt(row)">Dùng prompt trong Excel</el-button>
+                  <el-button v-if="row.promptEdited" size="small" :loading="busy === 'clip' + row.id" :disabled="row.status === 'GENERATING'" @click="useExcelPrompt(row)">Dùng prompt trong Excel</el-button>
                 </div>
                 <div class="flex flex-wrap items-center gap-3">
                   <span class="text-sm text-slate-500">Thời lượng</span>

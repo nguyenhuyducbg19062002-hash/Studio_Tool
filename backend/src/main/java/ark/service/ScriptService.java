@@ -427,6 +427,7 @@ public class ScriptService {
         String note = req.getNote() == null ? "" : req.getNote().trim();
         // Chỉ chạy các clip làm lại, không kéo theo cả kịch bản
         return startSelected(id, picked.stream().map(ScriptClip::getId).toList(), c -> {
+            c.applyExcel();
             if (!note.isEmpty()) {
                 c.setPrompt(c.getPrompt() + "\n\nREVISION NOTE FROM THE DIRECTOR (apply this change, keep everything else unchanged): " + note);
                 c.setPromptEdited(true);
@@ -537,8 +538,11 @@ public class ScriptService {
             c.setPrompt(c.getExcelPrompt());
             c.setPromptEdited(false);
         }
-        if (!c.isPromptEdited() || prompt.equals(c.getExcelPrompt())) c.setExcelPrompt(null);
-        if (req.getDuration() != null) c.setDuration(req.getDuration());
+        if (c.getPrompt().equals(c.getExcelPrompt())) c.setExcelPrompt(null);
+        if (req.getDuration() != null && req.getDuration() != c.getDuration()) {
+            c.setDuration(req.getDuration());
+            c.setExcelDuration(null);
+        }
         if (req.getRefCodes() != null) ClipRefEdit.apply(c, req.getRefCodes(), references);
         clips.saveAndFlush(c);
         if (req.isRun()) { // chỉ chạy clip này
@@ -600,6 +604,7 @@ public class ScriptService {
 
     /** Gửi mới hoàn toàn (làm lại / sửa rồi chạy): bỏ mã việc cũ. */
     private static void resetForRun(ScriptClip c, int priority) {
+        c.applyExcel();
         c.setStatus(ScriptClip.Status.PENDING);
         c.setAttempt(0);
         c.setTaskId(null);

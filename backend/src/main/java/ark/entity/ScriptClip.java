@@ -109,6 +109,23 @@ public class ScriptClip {
     @Column(columnDefinition = "CLOB")
     private String excelPrompt;
 
+    /** Như {@link #excelPrompt} cho ảnh và thời lượng: Excel đã đổi nhưng clip đã trả tiền nên chưa áp. null = không khác. */
+    @Column(length = 1000)
+    private String excelRefCodes;
+    private Integer excelDuration;
+
+    /** Gửi mới: dùng bản Excel mới nhất, trừ phần người dùng đã tự sửa. */
+    public void applyExcel() {
+        if (excelPrompt != null && !isPromptEdited()) {
+            prompt = excelPrompt;
+            excelPrompt = null;
+        }
+        if (excelRefCodes != null && !isRefsEdited()) refCodes = excelRefCodes;
+        if (excelDuration != null) duration = excelDuration;
+        excelRefCodes = null;
+        excelDuration = null;
+    }
+
     /** Lần nhập lại gần nhất không còn clip này trong Excel: không chạy nữa (giữ video đã có). null = false. */
     private Boolean removedFromSource;
 
@@ -167,7 +184,7 @@ public class ScriptClip {
 
     /** Đã gửi mà không biết nhà cung cấp nhận chưa, cũng không có mã để hỏi: không được tự gửi lại. */
     public boolean maybeSent() {
-        return taskId == null && sendingAt != null && status != Status.GENERATING;
+        return taskId == null && sendingAt != null && status != Status.GENERATING && status != Status.SUCCEEDED;
     }
 
     /** Đã gửi (còn mã việc) mà chưa có video: bên kia có thể vẫn đang tạo / đã tính tiền. */

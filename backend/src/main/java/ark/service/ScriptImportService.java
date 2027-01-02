@@ -362,6 +362,21 @@ public class ScriptImportService {
                 if (e.getExcelPrompt() != null) warnings.add(c.code() + ": prompt đã sửa tay trong app – giữ bản sửa tay (Excel có bản khác, xem ở Chi tiết clip)");
             }
             seen.add(c.code());
+            // Đã trả tiền mà chưa có video: giữ mã việc, dấu "chưa chắc" và bản đã gửi; bản Excel mới chờ người dùng chọn tạo lại
+            if (e != null && (e.maybeSent() || e.sentAndUnfinished())) {
+                boolean other = !Objects.equals(e.getPrompt(), prompt) || !Objects.equals(e.getRefCodes(), refCodes) || e.getDuration() != c.duration();
+                if (!e.isPromptEdited()) e.setExcelPrompt(Objects.equals(e.getPrompt(), c.prompt()) ? null : c.prompt());
+                e.setExcelRefCodes(Objects.equals(e.getRefCodes(), refCodes) ? null : refCodes);
+                e.setExcelDuration(e.getDuration() == c.duration() ? null : c.duration());
+                e.setSeq(seq);
+                e.setRemovedFromSource(null);
+                clips.save(e);
+                if (other) {
+                    warnings.add(c.code() + ": clip này đã gửi (có thể đã tính tiền) nên giữ nguyên bản đã gửi. Muốn dùng bản mới trong Excel thì bấm “Tạo lại”.");
+                }
+                unchanged++;
+                continue;
+            }
             boolean back = e != null && e.isRemovedFromSource(); // clip từng bị bỏ khỏi Excel nay có lại
             String warn = cut(String.join("\n", c.warnings()), 4000);
             if (e == null) {
@@ -388,6 +403,9 @@ public class ScriptImportService {
             e.setDuration(c.duration());
             e.setRefCodes(refCodes);
             e.setPrompt(prompt);
+            if (!e.isPromptEdited()) e.setExcelPrompt(null);
+            e.setExcelRefCodes(null);
+            e.setExcelDuration(null);
             e.setRemovedFromSource(null);
             if (back && e.getStatus() == ScriptClip.Status.CANCELLED) { // bị huỷ vì bỏ khỏi Excel, nay có lại → chạy được
                 e.setStatus(ScriptClip.Status.PENDING);
@@ -409,7 +427,8 @@ public class ScriptImportService {
                 e.setSeq(++seq);
                 if (!e.isRemovedFromSource()) {
                     e.setRemovedFromSource(true);
-                    if (e.getStatus() == ScriptClip.Status.PENDING || e.getStatus() == ScriptClip.Status.FAILED) {
+                    boolean paid = e.maybeSent() || e.sentAndUnfinished();
+                    if (!paid && (e.getStatus() == ScriptClip.Status.PENDING || e.getStatus() == ScriptClip.Status.FAILED)) {
                         e.setStatus(ScriptClip.Status.CANCELLED);
                         e.setError("Đã bỏ khỏi Excel – không chạy nữa (nhập lại file có clip này để chạy)");
                     }
