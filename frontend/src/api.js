@@ -18,16 +18,16 @@ api.interceptors.response.use(
       window.dispatchEvent(new Event('need-license'))
       return Promise.reject(err)
     }
-    let msg =
+    const msg =
       d?.error ||
       (err.code === 'ERR_NETWORK' || err.response?.status === 502 || err.response?.status === 504
-        ? 'Không kết nối được backend (http://127.0.0.1:8090) – đã chạy start-backend.bat chưa?'
+        ? 'Mất liên lạc với app trên máy này. Chờ vài giây; vẫn không được thì đóng cửa sổ và mở lại Studio Tool.'
         : err.message)
-    if (d?.code && d.code !== 'VALIDATION' && d.code !== 'BAD_REQUEST') msg = `[${d.code}] ${msg}`
     const e = new Error(msg)
     e.status = err.response?.status
     e.fields = d?.fields || {}
-    if (!err.config?.silent) ElMessage.error({ message: msg, duration: 7000, showClose: true, grouping: true })
+    e.code = d?.code
+    if (!err.config?.silent && e.code !== 'MAYBE_PAID') ElMessage.error({ message: msg, duration: 7000, showClose: true, grouping: true })
     return Promise.reject(e)
   }
 )
