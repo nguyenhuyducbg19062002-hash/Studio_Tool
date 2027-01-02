@@ -1,9 +1,13 @@
 <template>
-  <LoginGate v-if="!licensed" :session-ended="sessionEnded" :reason="reason" :countdown="countdown" @licensed="onLicensed" />
-  <template v-else>
-    <App />
-    <AccessCountdown v-if="countdown" class="offline-bar" :countdown="countdown" />
-  </template>
+  <LoginGate v-if="!licensed" :session-ended="sessionEnded" :reason="reason" :countdown="countdown" :closing="closing" :last-close="lastClose" @licensed="onLicensed" />
+  <div v-else class="flex h-full flex-col">
+    <AccessCountdown v-if="countdown" class="bar" :countdown="countdown" />
+    <div v-if="lastClose" class="bar note" role="status">
+      <span><b>Lần trước app tự tắt.</b> {{ lastClose }}</span>
+      <button type="button" @click="lastClose = ''">Đã hiểu</button>
+    </div>
+    <App class="min-h-0 flex-1" />
+  </div>
 </template>
 
 <script setup>
@@ -25,12 +29,16 @@ const sessionEnded = ref(false)
 // Lý do bị đưa về màn đăng nhập và đếm ngược dừng việc nền (backend tự đếm, xem AccessGuard)
 const reason = ref('')
 const countdown = ref(null)
+/** Hết giờ, backend đang lưu rồi tắt: khóa form đăng nhập. */
+const closing = ref(false)
+/** Lý do app tự tắt lần trước (backend chỉ trả một lần). */
+const lastClose = ref('')
 let timer = null
 
 // Theme-before-gate: màn đăng nhập (position:fixed phủ body) phải đúng tông Tết đỏ–gold ngay từ frame đầu.
 useUiStore().apply()
 
-function onLicensed() { licensed.value = true; sessionEnded.value = false; reason.value = ''; countdown.value = null }
+function onLicensed(typed) { if (typed === true) lastClose.value = ''; licensed.value = true; sessionEnded.value = false; reason.value = ''; countdown.value = null }
 
 // Quay về cổng đăng nhập mà KHÔNG thoát app: chỉ đổi cờ hiển thị. Việc nền đang chạy ở backend không bị đụng tới
 // (cổng chỉ chặn request HTTP nghiệp vụ; runner chạy trong tiến trình vẫn chạy nốt và lưu kết quả), heartbeat ở main.js
@@ -43,6 +51,7 @@ async function poll() {
   try {
     const s = await api.get('/license/status', { silent: true })
     countdown.value = s.countdown || null
+    closing.value = !!s.closing
     if (!s.allowed) { endSession(); if (sessionEnded.value) reason.value = s.message || '' }
     else if (sessionEnded.value) onLicensed() // có quyền lại mà không cần đăng nhập (vd vừa có mạng)
   } catch { /* backend đang khởi động lại: giữ nguyên */ }
@@ -50,6 +59,7 @@ async function poll() {
 
 onMounted(() => {
   window.addEventListener('need-license', endSession)
+  api.get('/license/last-close', { silent: true }).then((r) => (lastClose.value = r.reason || '')).catch(() => {})
   poll()
   timer = setInterval(poll, 5000)
 })
@@ -57,14 +67,18 @@ onBeforeUnmount(() => { clearInterval(timer); window.removeEventListener('need-l
 </script>
 
 <style scoped>
-.offline-bar {
-  position: fixed;
-  left: 50%;
-  top: 12px;
-  pointer-events: none; /* không che nút bên dưới */
-  transform: translateX(-50%);
-  z-index: 3000;
-  max-width: calc(100vw - 32px);
-  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.25);
+.bar { margin: 8px 16px 0; flex-shrink: 0; }
+.note {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 9px 12px;
+  border-radius: 10px;
+  font-size: 13px;
+  color: #7a2e00;
+  background: #fff3d6;
+  border: 1px solid #e6b94f;
 }
+.note button { flex-shrink: 0; font-weight: 700; text-decoration: underline; }
 </style>

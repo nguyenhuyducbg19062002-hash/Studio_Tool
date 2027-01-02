@@ -7,6 +7,7 @@ import { useUiStore } from './stores/ui'
 import StatusBadge from './components/StatusBadge.vue'
 import ChristmasSnow from './components/ChristmasSnow.vue'
 import UpdateBanner from './components/UpdateBanner.vue'
+import AccountBar from './components/AccountBar.vue'
 import BackgroundMusic from './components/BackgroundMusic.vue'
 
 /** Dây đèn Giáng sinh: màu bóng lặp lại, mỗi bóng nhấp nháy lệch nhịp. */
@@ -117,6 +118,7 @@ onMounted(() => {
           <el-icon><component :is="ui.dark ? 'Moon' : 'Sunny'" /></el-icon>
         </button>
         <BackgroundMusic />
+        <AccountBar />
         <UpdateBanner />
       </div>
     </aside>

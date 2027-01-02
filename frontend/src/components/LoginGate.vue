@@ -11,20 +11,24 @@
 
       <!-- Bị thu quyền giữa phiên: lời nhắc nhẹ nhàng (không phải lỗi) thay vì màn đăng nhập trống trơn.
            App không thoát, việc nền đang chạy vẫn chạy nốt và giữ kết quả. -->
-      <div v-if="!checking && (sessionEnded || why)" class="ended">
-        <template v-if="sessionEnded">Phiên đã kết thúc. </template>{{ why || 'Vui lòng đăng nhập lại.' }}
+      <div v-if="lastClose && !closing" class="ended">Lần trước app tự tắt. {{ lastClose }}</div>
+      <div v-if="closing || (!checking && (sessionEnded || why))" class="ended">
+        {{ closing ? 'App đang lưu và tắt. Mở lại sau ít giây rồi đăng nhập.' : why || 'Phiên đã kết thúc. Đăng nhập lại để dùng tiếp.' }}
       </div>
-      <AccessCountdown v-if="countdown" class="count" :countdown="countdown" />
+      <AccessCountdown v-if="countdown && !closing" class="count" :countdown="countdown" />
 
       <div v-if="checking" class="muted center">Đang kiểm tra tài khoản…</div>
 
       <!-- đổi mật khẩu khi đăng nhập bằng mật khẩu tạm -->
+      <div v-else-if="entering" class="muted center">{{ entering }}</div>
+
       <template v-else-if="mustChange">
         <p class="sub">Mật khẩu này là tạm thời. Đặt mật khẩu mới để vào app.</p>
         <form @submit.prevent="changePassword">
           <input v-model="newPass" type="password" placeholder="Mật khẩu mới (≥ 8 ký tự)" autocomplete="new-password" :disabled="busy" />
           <input v-model="newPass2" type="password" placeholder="Nhập lại mật khẩu mới" autocomplete="new-password" :disabled="busy" />
-          <button :disabled="busy || newPass.length < 8 || newPass !== newPass2">{{ busy ? 'Đang đổi…' : 'Đổi mật khẩu & vào app' }}</button>
+          <button :disabled="locked || !!passHint">{{ busy ? 'Đang đổi…' : 'Đổi mật khẩu & vào app' }}</button>
+          <p v-if="passHint" class="muted">{{ passHint }}</p>
         </form>
         <div v-if="msg" class="msg">{{ msg }}</div>
       </template>
@@ -33,12 +37,12 @@
         <form @submit.prevent="submit">
           <input v-model="username" placeholder="Tên đăng nhập" autocomplete="username" :disabled="busy" />
           <input v-model="password" type="password" placeholder="Mật khẩu" autocomplete="current-password" :disabled="busy" />
-          <button :disabled="busy || !username || !password">{{ busy ? 'Đang đăng nhập…' : 'Đăng nhập' }}</button>
+          <button :disabled="locked || !username || !password">{{ busy ? 'Đang đăng nhập…' : 'Đăng nhập' }}</button>
         </form>
         <div v-if="msg" class="msg">{{ msg }}</div>
         <div class="foot">
           <a v-if="server" class="link" :href="server" target="_blank" rel="noopener">Quên mật khẩu?</a>
-          <button class="link" :disabled="busy" @click="check(true)">Thử lại</button>
+          <button class="link" :disabled="busy" @click="check('retry')">Thử lại</button>
         </div>
       </template>
 
@@ -61,6 +65,8 @@ const props = defineProps({
   sessionEnded: { type: Boolean, default: false },
   reason: { type: String, default: '' },
   countdown: { type: Object, default: null },
+  closing: { type: Boolean, default: false },
+  lastClose: { type: String, default: '' },
 })
 const emit = defineEmits(['licensed'])
 const reduce = !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
@@ -78,21 +84,31 @@ const mustChange = ref(false)
 const newPass = ref('')
 const newPass2 = ref('')
 const celebrate = ref(false)
+/** Đã được vào: thay form bằng câu này trong lúc chờ pháo giấy. */
+const entering = ref('')
+const locked = computed(() => busy.value || props.closing)
+/** Vì sao nút đổi mật khẩu đang mờ. */
+const passHint = computed(() => {
+  if (newPass.value.length < 8) return `Mật khẩu mới cần ít nhất 8 ký tự${newPass.value ? ` (đang có ${newPass.value.length})` : ''}.`
+  if (!newPass2.value) return 'Nhập lại mật khẩu mới lần nữa.'
+  return newPass.value !== newPass2.value ? 'Hai ô mật khẩu chưa giống nhau.' : ''
+})
 
 /** Pháo giấy một lần rồi mở app. Máy giảm chuyển động thì vào app ngay. */
-function done() {
-  if (reduce) return emit('licensed')
+function done(text, typed = true) {
+  entering.value = text
+  if (reduce) return emit('licensed', typed)
   celebrate.value = true
-  setTimeout(() => emit('licensed'), 1100)
+  setTimeout(() => emit('licensed', typed), 1100)
 }
 
 async function check(force) {
   checking.value = !force && checking.value
-  busy.value = force
+  busy.value = !!force
   try {
     const s = await api.get('/license/status', { params: { force: !!force }, silent: true })
     server.value = s.server || ''
-    if (s.allowed) return done()
+    if (s.allowed) return done('Đang mở app…', force === 'retry')
     statusMsg.value = s.message || ''
   } catch {
     msg.value = 'Không kết nối được máy chủ đăng nhập. Kiểm tra mạng rồi bấm Thử lại.'
@@ -108,26 +124,26 @@ async function submit() {
   try {
     const s = await api.post('/license/login', { username: username.value.trim(), password: password.value }, { silent: true })
     server.value = s.server || server.value
-    if (s.allowed) { password.value = ''; return done() }
+    if (s.allowed) { password.value = ''; return done('Đang mở app…') }
     if (s.mustChange) { mustChange.value = true; msg.value = ''; return } // giữ mật khẩu hiện tại làm mật khẩu tạm để đổi
     msg.value = s.error || s.message || 'Đăng nhập không thành công.'
   } catch (e) {
-    msg.value = e?.response?.data?.error || 'Không kết nối được máy chủ đăng nhập.'
+    msg.value = e.message
   } finally {
     busy.value = false
   }
 }
 
 async function changePassword() {
-  if (newPass.value !== newPass2.value) { msg.value = 'Hai mật khẩu chưa khớp.'; return }
+  if (passHint.value) return
   busy.value = true
   msg.value = ''
   try {
     const s = await api.post('/license/change-password', { username: username.value.trim(), current: password.value, next: newPass.value }, { silent: true })
-    if (s.allowed) { password.value = ''; newPass.value = ''; newPass2.value = ''; return done() }
+    if (s.allowed) { password.value = ''; newPass.value = ''; newPass2.value = ''; return done('Đã đổi mật khẩu, đang mở app…') }
     msg.value = s.error || 'Đổi mật khẩu không thành công.'
   } catch (e) {
-    msg.value = e?.response?.data?.error || 'Không kết nối được máy chủ.'
+    msg.value = e.message
   } finally {
     busy.value = false
   }
@@ -142,9 +158,7 @@ onMounted(() => check(true)) // mở app: hỏi trạng thái một lần có fo
   inset: 0;
   z-index: 2000;
   display: flex;
-  align-items: center;
-  justify-content: center;
-  overflow: hidden;
+  overflow: hidden auto; /* cửa sổ thấp thì cuộn được */
   padding: 16px;
   background: var(--gate-bg);
   color: var(--gate-text, #3a0d12);
@@ -155,6 +169,7 @@ onMounted(() => check(true)) // mở app: hỏi trạng thái một lần có fo
   z-index: 2;
   width: 100%;
   max-width: 372px;
+  margin: auto;
   background: var(--gate-card, #fffdf9);
   border: 1px solid color-mix(in srgb, var(--accent-gold, #e6b94f) 60%, transparent);
   border-radius: 22px;

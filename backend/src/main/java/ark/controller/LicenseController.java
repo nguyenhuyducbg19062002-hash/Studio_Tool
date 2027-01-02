@@ -59,15 +59,17 @@ public class LicenseController {
     @PostMapping("/login")
     public Map<String, Object> login(@RequestBody Map<String, String> b) {
         if (guard.closing()) return closing(new java.util.HashMap<>());
-        return license.login(String.valueOf(b.getOrDefault("username", "")).trim(), String.valueOf(b.getOrDefault("password", "")));
+        Map<String, Object> m = license.login(String.valueOf(b.getOrDefault("username", "")).trim(), String.valueOf(b.getOrDefault("password", "")));
+        return guard.closing() ? closing(m) : m; // hết giờ đúng lúc đang đăng nhập
     }
 
     /** đổi mật khẩu khi bị buộc đổi (đăng nhập bằng mật khẩu tạm) */
     @PostMapping("/change-password")
     public Map<String, Object> changePassword(@RequestBody Map<String, String> b) {
         if (guard.closing()) return closing(new java.util.HashMap<>());
-        return license.changePassword(String.valueOf(b.getOrDefault("username", "")).trim(),
+        Map<String, Object> m = license.changePassword(String.valueOf(b.getOrDefault("username", "")).trim(),
                 String.valueOf(b.getOrDefault("current", "")), String.valueOf(b.getOrDefault("next", "")));
+        return guard.closing() ? closing(m) : m;
     }
 
     @PostMapping("/logout")
