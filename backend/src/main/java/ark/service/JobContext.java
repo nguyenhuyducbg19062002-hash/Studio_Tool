@@ -26,6 +26,7 @@ public class JobContext {
     private final List<Long> fileIds = new CopyOnWriteArrayList<>();
     private final List<String> logLines = new ArrayList<>();
     private volatile boolean cancelled;
+    private volatile boolean stoppedByApp;
     @Setter
     private volatile String taskId;
     @Setter
@@ -74,7 +75,11 @@ public class JobContext {
             String id = submit.call();
             taskId = id;
             awaitingResult = true;
-            taskSaver.accept(id);
+            try {
+                taskSaver.accept(id);
+            } catch (RuntimeException e) { // mã còn trong bộ nhớ và log; lúc job xong lưu lại lần nữa
+                log.error("Job {}: chưa lưu được mã việc {}", this.id, id, e);
+            }
             return id;
         });
     }
@@ -86,12 +91,13 @@ public class JobContext {
 
     /** Vòng chờ phải thoát: người dùng bấm Dừng, hoặc app dừng việc nền. */
     public boolean isCancelled() {
-        return cancelled || !gate.running();
+        return cancelled || stoppedByApp();
     }
 
-    /** Dừng vì app dừng việc nền, không phải người dùng bấm Dừng. */
+    /** Dừng vì app dừng việc nền, không phải người dùng bấm Dừng. Nhớ lại: cổng có thể mở lại trước khi job thoát xong. */
     boolean stoppedByApp() {
-        return !cancelled && !gate.running();
+        if (!cancelled && !gate.running()) stoppedByApp = true;
+        return stoppedByApp;
     }
 
     boolean cancelledByUser() {

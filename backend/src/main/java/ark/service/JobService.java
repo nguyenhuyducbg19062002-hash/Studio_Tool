@@ -93,7 +93,11 @@ public class JobService implements BackgroundWork {
     }
 
     /** Chạy tiếp một job cũ bằng việc mới (chỉ theo dõi + tải về). */
-    void resume(JobRecord record, Work follow) {
+    void resume(JobRecord listed, Work follow) {
+        // job có thể vừa xong sau khi danh sách được đọc: bản ghi được lưu TRƯỚC khi rời `running` nên hỏi theo đúng thứ tự này
+        if (running.containsKey(listed.getId())) return;
+        JobRecord record = jobRepository.findById(listed.getId()).orElse(null);
+        if (record == null || record.getStatus() != JobRecord.Status.RUNNING) return;
         JobContext ctx = launch(record, follow, true);
         ctx.log("Mở lại job đang dở.");
     }
@@ -115,6 +119,7 @@ public class JobService implements BackgroundWork {
             ctx.setError(resumable ? null : "Đã dừng");
             ctx.log(resumable ? "App dừng việc nền – mở lại app sẽ lấy kết quả về, không gửi lại." : "Đã dừng.");
         } catch (Exception e) {
+            if (keepFollowing(ctx, e)) return; // finally vẫn lưu bản ghi
             ctx.setError(GlobalExceptionHandler.describe(e));
             ctx.setStatus(JobRecord.Status.FAILED);
             ctx.log("LỖI: " + ctx.getError());
@@ -134,6 +139,21 @@ public class JobService implements BackgroundWork {
                 running.remove(ctx.getId());
             }
         }
+    }
+
+    /** Số lần một job đã gửi được theo dõi lại sau lỗi mạng (khoảng 10 phút). */
+    private static final int FOLLOW_TRIES = 120;
+    private final Map<String, Integer> follows = new ConcurrentHashMap<>();
+
+    /** Video đã gửi mà mất mạng lúc chờ / tải: để RUNNING cho JobResumer lấy tiếp, không báo hỏng (người dùng sẽ gửi lại). */
+    private boolean keepFollowing(JobContext ctx, Exception e) {
+        boolean network = e instanceof java.io.IOException && !(e instanceof java.nio.file.FileSystemException)
+                && !e.getClass().getName().startsWith("ark.integration.");
+        if (!network || ctx.cancelledByUser() || !JobRecord.VIDEO.equals(ctx.getType()) || !ctx.isAwaitingResult() || ctx.getTaskId() == null) return false;
+        if (follows.merge(ctx.getId(), 1, Integer::sum) > FOLLOW_TRIES) return false;
+        ctx.setStatus(JobRecord.Status.RUNNING);
+        ctx.log("Mất kết nối khi lấy kết quả (" + GlobalExceptionHandler.describe(e) + ") – video đã gửi, app tự lấy tiếp, không gửi lại.");
+        return true;
     }
 
     /** Số job nền đang chạy. */

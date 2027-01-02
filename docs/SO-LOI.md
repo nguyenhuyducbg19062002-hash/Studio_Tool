@@ -22,3 +22,4 @@ Mỗi lỗi một dòng: ngày · triệu chứng · nguyên nhân · cách sử
 - 02/01/2027 · Lưu mã việc lỗi thì clip bị gửi lại · lỗi lưu đi chung đường "lỗi tạm thời" · thử lưu 5 lần, vẫn lỗi thì ghi mã vào log + lỗi clip và dừng, không gửi lại · `BytePlusSubmitTest`
 - 02/01/2027 · Mất mạng vài giây làm cả hàng clip lỗi · chưa nối được cũng bị trừ lần thử · chắc chắn chưa gửi thì hàng chờ đứng đợi, có mạng tự chạy tiếp · `BytePlusSubmitTest`
 - 02/01/2027 · Test từng ghi cài đặt thật và tải 2 GB công cụ 4K · thư mục người dùng lấy từ máy đang chạy · extension `KeepOffRealData` tự áp cho mọi lớp test · `KeepOffRealDataTest`
+- 02/01/2027 · Video đã gửi bị ghi là hủy / lỗi khi cổng mở lại nhanh hoặc mất mạng; việc vừa xong bị lấy lại lần nữa · hỏi lại cổng thay vì nhớ, dùng danh sách cũ · nhớ lý do dừng, đọc lại bản ghi trước khi lấy tiếp · `JobStopTest`
