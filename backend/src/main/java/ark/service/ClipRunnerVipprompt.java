@@ -39,7 +39,9 @@ final class ClipRunnerVipprompt {
         VippromptClient client = sr.vipprompt.client();
         String taskId;
         String modelId = project.getVippromptModel();
-        if (clip.getTaskId() == null) {
+        // Lần gửi trước không rõ kết quả: Vipprompt chưa có task thì gửi lại đúng mã đó (trùng mã trả 409, không tính tiền 2 lần)
+        boolean again = clip.getTaskId() != null && clip.getSendingAt() != null && !received(client, clipId, clip.getTaskId());
+        if (clip.getTaskId() == null || again) {
             VippromptCatalog.VideoModel m = VippromptCatalog.video(modelId);
             if (m == null) {
                 throw new IllegalArgumentException("Vipprompt không còn model " + modelId + " (hoặc chưa tải được danh mục model) – chọn model khác trong Cấu hình chạy");
@@ -56,21 +58,31 @@ final class ClipRunnerVipprompt {
             List<String> images = new ArrayList<>();
             for (Path p : refPaths(clip, project)) images.add(sr.vipprompt.uploadImage(p, say));
             Map<String, Object> body = VippromptService.videoBody(m, clip.getPrompt(), clip.getDuration(), project.getRatio(), res, images);
-            taskId = VippromptService.newTaskId("clip" + clipId);
+            taskId = again ? clip.getTaskId().substring(VippromptService.TASK_PREFIX.length()) : VippromptService.newTaskId("clip" + clipId);
             String t = VippromptService.TASK_PREFIX + taskId;
             say.accept("Đang gửi task lên Vipprompt (" + m.id() + ", " + body.get("resolution") + ", " + body.get("duration") + "s)…");
             Map<String, Object> r = sr.gate.send(() -> {
                 sr.updateClip(clipId, c -> { // lưu mã trước khi gửi (xem chú thích lớp)
                     c.setTaskId(t);
                     c.setSentVia("Vipprompt · " + m.id());
+                    c.setSendingAt(java.time.Instant.now());
                 });
+                Map<String, Object> sent;
                 try {
-                    return client.createVideo(body, t.substring(VippromptService.TASK_PREFIX.length()));
+                    sent = client.createVideo(body, t.substring(VippromptService.TASK_PREFIX.length()));
                 } catch (VippromptException e) {
-                    if (e.status() == 409) return Map.<String, Object>of(); // trùng mã: task đã được nhận ở lần gửi trước → theo dõi
-                    if (e.status() >= 500) throw new IOException("Vipprompt lỗi máy chủ khi gửi (" + e.getMessage() + ") – sẽ hỏi lại đúng mã task", e);
-                    throw e;
+                    if (e.status() >= 500) throw new IOException("Vipprompt lỗi máy chủ khi gửi (" + e.getMessage() + ")", e);
+                    if (e.status() != 409) { // từ chối rõ ràng: task không được tạo
+                        sr.updateClip(clipId, c -> {
+                            c.setTaskId(null);
+                            c.setSendingAt(null);
+                        });
+                        throw e;
+                    }
+                    sent = Map.of(); // trùng mã: task đã được nhận ở lần gửi trước → theo dõi
                 }
+                sr.updateClip(clipId, c -> c.setSendingAt(null));
+                return sent;
             });
             String got = Json.str(r, "id");
             if (got != null && !got.isBlank() && !got.equals(taskId)) {
@@ -106,6 +118,17 @@ final class ClipRunnerVipprompt {
             c.setError(null);
             c.setFinishedAt(Instant.now());
         });
+    }
+
+    private boolean received(VippromptClient client, Long clipId, String stored) throws Exception {
+        try {
+            client.video(stored.substring(VippromptService.TASK_PREFIX.length()));
+        } catch (VippromptException e) {
+            if (e.status() == 404) return false;
+            throw e;
+        }
+        sr.updateClip(clipId, c -> c.setSendingAt(null));
+        return true;
     }
 
     /** File ảnh trên máy theo đúng thứ tự mã ảnh của clip (Ảnh 1, 2…). */

@@ -37,13 +37,19 @@ public class VeoImageMaker {
         return pool.perAccount(VeoAccountPool.Kind.IMAGE);
     }
 
-    /** Bọc đoạn từ lúc gửi tới lúc tải xong ảnh (Flow không có mã việc để hỏi lại). */
-    public interface Scope {
-        void send(java.util.concurrent.Callable<Void> make) throws Exception;
-    }
 
     /** Tạo ảnh và lưu vào target (đuôi .jpg). Lỗi: FlowException (nội dung / tạm thời) hoặc VeoGaveUp (hết tài khoản). */
-    public void make(ScriptProject project, String prompt, List<Path> refs, Path target, Consumer<String> say, Scope scope) throws Exception {
+    public void make(ScriptProject project, String prompt, List<Path> refs, Path target, Consumer<String> say, FlowVideoService.ImageScope scope,
+                     ark.service.ImageJobMemo memo) throws Exception {
+        String fp = ark.service.ImageJobMemo.fingerprint("flow:" + project.getVeoImageModel(), prompt, project.getRatio(), refs);
+        String made = memo.payload("flow-url", fp);
+        if (made != null) {
+            say.accept("Ảnh đã tạo từ lần trước – chỉ tải về, không tạo lại…");
+            memo.forget(); // tải vẫn hỏng (link hết hạn) thì "Tạo lại" là tạo mới
+            int bar = made.indexOf('|');
+            download(made.substring(bar + 1), target, Long.valueOf(made.substring(0, bar)), say);
+            return;
+        }
         List<VeoAccount> list = pool.candidates(project.getVeoAccounts(), VeoModels.model(VeoModels.DEFAULT_MODEL));
         if (list.isEmpty()) {
             throw new VeoGaveUp("Chưa có tài khoản Google Flow dùng được để tạo ảnh – thêm / kiểm tra tài khoản ở trang Veo", true, null);
@@ -59,11 +65,10 @@ public class VeoImageMaker {
                 continue;
             }
             try {
-                scope.send(() -> {
-                    String url = flow.generateImage(a.getId(), prompt, project.getVeoImageModel(), project.getRatio(), refs, m -> say.accept(a.getName() + ": " + m));
-                    download(url, target, a.getId(), say); // ảnh đã tạo (đã tốn credit) → chỉ tải lại, không tạo lại
-                    return null;
-                });
+                String url = flow.generateImage(a.getId(), prompt, project.getVeoImageModel(), project.getRatio(), refs, m -> say.accept(a.getName() + ": " + m), scope);
+                memo.remember("flow-url", fp, a.getId() + "|" + url);
+                download(url, target, a.getId(), say); // ảnh đã tạo (đã tốn credit) → chỉ tải lại, không tạo lại
+                memo.forget();
                 return;
             } catch (FlowException e) {
                 // Google chặn tạm tài khoản này (gửi dồn dập, chưa tạo ảnh): còn tài khoản khác không bị chặn → đổi sang gửi ngay
@@ -79,6 +84,7 @@ public class VeoImageMaker {
                 pool.bench(a.getId(), e.kind(), x.title());
                 log.info("Ảnh Veo: loại tạm tài khoản {} ({})", a.getName(), x.title());
             } catch (IOException e) {
+                if (ark.service.access.SubmitUncertain.notSent(e)) throw e;
                 throw new FlowException("NETWORK", 0, "Lỗi mạng khi gọi Google Flow: " + GlobalExceptionHandler.describe(e));
             } finally {
                 pool.release(a.getId(), VeoAccountPool.Kind.IMAGE);
@@ -100,7 +106,7 @@ public class VeoImageMaker {
         }
         // không ném lỗi "tạm thời": tạo lại sẽ tốn thêm credit
         throw new FlowException("DOWNLOAD_FAILED", 0, "Google Flow đã tạo ảnh nhưng không tải về được (" + last
-                + ") – ảnh vẫn còn trong project Flow của tài khoản (Mở Chrome để xem); bấm Tạo AI nếu muốn tạo lại");
+                + ") – bấm “Tạo lại” để tải lần nữa (không tạo lại ảnh)");
     }
 
     /** Tên model ảnh Flow của dự án (cho thư viện ảnh). */

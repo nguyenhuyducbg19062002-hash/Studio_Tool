@@ -54,6 +54,11 @@ final class ImageErrorPolicy {
         // chuỗi "chặn tạm liền nhau" đứt khi gặp lỗi khác (trừ bị ngắt) → lần chặn sau đếm lại từ 1
         if (!busy && !(e instanceof InterruptedException)) sr.busyCount.remove(refId);
         log.warn("Reference image {} error: {}", refId, msg);
+        if (e instanceof ark.service.access.SubmitUncertain u) {
+            log.warn("Ảnh {}: không chắc đã gửi – {}", refId, u.detail());
+            sr.fail(refId, msg);
+            return;
+        }
         int max = project == null ? 3 : project.getMaxAttempts();
         if (e instanceof InterruptedException) {
             sr.update(refId, x -> x.setImageStatus(ImageStatus.PENDING));

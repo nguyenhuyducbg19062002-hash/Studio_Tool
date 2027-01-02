@@ -60,6 +60,11 @@ final class ClipRunnerApi888 {
         String s = (e.code() + " " + e.getMessage()).toUpperCase(Locale.ROOT);
         return s.contains("REFERENCE_UNREADABLE") || s.contains("REFERENCE_PREPARE_FAILED");
     }
+    /** 5xx mà mã lỗi nói rõ chưa tạo task (888API bận đọc ảnh, không đọc được ảnh, model đã gỡ): gửi lại được. */
+    static boolean notCreated(ark.integration.api888.Api888Exception e) {
+        String s = (e.code() + " " + e.getMessage()).toUpperCase(Locale.ROOT);
+        return refUnreadable(e) || s.contains("RELAY_BUSY") || s.contains("RELAY_UNAVAILABLE") || s.contains("MODEL_RETIRED") || s.contains("MODEL_NOT_FOUND");
+    }
     /** Ảnh thứ mấy bị lỗi (1-based), theo "第 4 份参考图片" / "image 4" / "reference 4"; null nếu không rõ. */
     static Integer refIndex(String msg) {
         if (msg == null) return null;
@@ -389,7 +394,7 @@ final class ClipRunnerApi888 {
                         + " Đổi model 888API khác (vd Seedance 2.0) trong Cấu hình chạy rồi bấm Tạo lại, hoặc gửi request id cho 888API: "
                         + e.getMessage());
             }
-            if (e.status() == 500 || e.status() == 502 || e.status() == 504) {
+            if (e.status() >= 500 && !notCreated(e)) {
                 throw SubmitUncertain.of("888API", "Nhật ký trên 888api.xin/console", e);
             }
             throw e;

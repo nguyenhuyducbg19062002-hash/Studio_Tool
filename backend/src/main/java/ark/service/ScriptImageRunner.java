@@ -46,7 +46,7 @@ import lombok.extern.slf4j.Slf4j;
  * chưa dùng cho clip. Khi duyệt ({@link #approve}): đổi tên thành output/assets/&lt;dự án&gt;/&lt;mã&gt;.jpeg (tự tạo thư mục),
  * ảnh cũ chuyển vào _cu/ và gán cho mã. Không đẩy Virtual Portrait ở đây – bộ chạy video tự đẩy khi gửi clip.
  * Dự án bật "tự duyệt" thì duyệt ngay.</li>
- * <li>429: chờ 60s; 5xx / mạng: thử lại tới maxAttempts; nội dung bị từ chối / sai tham số: FAILED.</li>
+ * <li>429 / chưa nối được mạng: chờ rồi gửi; 5xx / đứt giữa chừng: không chắc đã tạo → FAILED, không tự gửi lại; nội dung bị từ chối / sai tham số: FAILED.</li>
  * </ul>
  */
 @Slf4j
@@ -123,8 +123,7 @@ public class ScriptImageRunner implements ark.service.access.BackgroundWork {
             if (r.getSendingAt() == null) continue; // app chết đúng lúc chờ ảnh: có thể đã trả tiền → không tự tạo lại
             update(r.getId(), x -> {
                 x.setImageStatus(ImageStatus.FAILED);
-                x.setSendingAt(null);
-                x.setImageError("Không chắc ảnh đã được tạo (app tắt đúng lúc đang gửi) – xem lịch sử bên nhà cung cấp rồi bấm Tạo lại");
+                x.setImageError(ark.service.access.SubmitUncertain.image("nhà cung cấp", "").getMessage());
             });
         }
         int n = references.updateImageStatus(ImageStatus.GENERATING, ImageStatus.PENDING);
@@ -313,7 +312,7 @@ public class ScriptImageRunner implements ark.service.access.BackgroundWork {
             Path tmp = Files.createTempDirectory("ark-ref-");
             List<SavedOutput> out;
             try {
-                out = send(refId, () -> ImageGenerator.run(ArkClient.from(config), p, tmp, say));
+                out = makeWithBytePlus(refId, p, tmp, say);
                 SavedOutput first = out.get(0);
                 Path dir = pendingDir(project);
                 Path target = ReferenceFiles.unique(dir, r.getCode() + "_" + java.time.LocalDateTime.now().format(STAMP), ReferenceFiles.ext(first.file()));
@@ -354,12 +353,62 @@ public class ScriptImageRunner implements ark.service.access.BackgroundWork {
     private <T> T send(Long refId, java.util.concurrent.Callable<T> make) throws Exception {
         return gate.send(() -> {
             update(refId, x -> x.setSendingAt(Instant.now()));
+            T done;
             try {
-                return make.call();
-            } finally {
+                done = make.call();
+            } catch (ark.service.access.SubmitUncertain e) {
+                throw e; // giữ dấu
+            } catch (Exception e) {
                 update(refId, x -> x.setSendingAt(null));
+                throw e;
             }
+            update(refId, x -> x.setSendingAt(null));
+            return done;
         });
+    }
+
+    /** Ảnh BytePlus: nhớ link ngay khi tạo xong để tải hỏng thì lần sau chỉ tải lại. */
+    private List<SavedOutput> makeWithBytePlus(Long refId, ImageGenerator.Params p, Path tmp, Consumer<String> say) throws Exception {
+        ArkClient client = ArkClient.from(config);
+        ImageJobMemo memo = memo(refId);
+        String fp = ImageJobMemo.fingerprint(p.model.id(), p.prompt + "\n" + String.join("\n", p.refs), p.size, List.of());
+        String url = memo.payload("bp-url", fp);
+        List<SavedOutput> out;
+        if (url != null) {
+            say.accept("Ảnh đã tạo từ lần trước – chỉ tải về, không tạo lại…");
+            try {
+                out = ImageGenerator.save(client, p, Map.of("data", List.of(Map.of("url", url))), tmp, say);
+            } catch (ark.integration.byteplus.LinkExpired e) {
+                memo.forget();
+                throw new IllegalStateException("Ảnh đã tạo nhưng link tải đã hết hạn trước khi lấy về – bấm “Tạo lại” để tạo ảnh mới (tính tiền lại)", e);
+            }
+        } else {
+            out = send(refId, () -> {
+                Map<String, Object> made;
+                try {
+                    made = ImageGenerator.request(client, p, say);
+                } catch (ArkException e) {
+                    if (e.status() >= 500) throw ark.service.access.SubmitUncertain.image("BytePlus", e);
+                    throw e;
+                } catch (java.io.IOException e) {
+                    if (ark.service.access.SubmitUncertain.notSent(e)) throw e;
+                    throw ark.service.access.SubmitUncertain.image("BytePlus", e);
+                }
+                List<?> data = ark.integration.byteplus.Json.list(made, "data");
+                String link = data.isEmpty() ? null : ark.integration.byteplus.Json.str(data.get(0), "url");
+                if (link != null) memo.remember("bp-url", fp, link);
+                return ImageGenerator.save(client, p, made, tmp, say);
+            });
+        }
+        memo.forget();
+        return out;
+    }
+
+    private ImageJobMemo memo(Long refId) {
+        return new ImageJobMemo() { // nhớ việc đã gửi vào DB: thử lại thì theo dõi / tải tiếp, không tính tiền 2 lần
+            public String get() { return references.findById(refId).map(ScriptReference::getRemoteJob).orElse(null); }
+            public void set(String v) { update(refId, x -> x.setRemoteJob(v)); }
+        };
     }
 
     @Override
@@ -388,7 +437,7 @@ public class ScriptImageRunner implements ark.service.access.BackgroundWork {
         }
         Path target = ReferenceFiles.unique(pendingDir(project), r.getCode() + "_" + java.time.LocalDateTime.now().format(STAMP), "jpg");
         String text = prompt;
-        veoImages.make(project, text, refs, target, say, make -> send(refId, make));
+        veoImages.make(project, text, refs, target, say, make -> send(refId, make), memo(refId));
         toReview(r, project, target, ark.service.veo.VeoImageMaker.modelLabel(project), say);
     }
 
@@ -415,10 +464,7 @@ public class ScriptImageRunner implements ark.service.access.BackgroundWork {
         // ảnh tham chiếu (bảng nhân vật / bối cảnh) luôn ngang 16:9 như bố cục trong prompt ảnh
         Path target = ReferenceFiles.unique(pendingDir(project), r.getCode() + "_" + java.time.LocalDateTime.now().format(STAMP), "png");
         Long refId = r.getId();
-        ImageJobMemo memo = new ImageJobMemo() { // nhớ job đã gửi vào DB: thử lại thì theo dõi tiếp, không tính tiền 2 lần
-            public String get() { return references.findById(refId).map(ScriptReference::getRemoteJob).orElse(null); }
-            public void set(String v) { update(refId, x -> x.setRemoteJob(v)); }
-        };
+        ImageJobMemo memo = memo(refId);
         if (ark.service.vipprompt.VippromptCatalog.isImageModel(m.id())) vipprompt.makeImage(m.id(), prompt, "16:9", level, refs, target, say, memo);
         else if (ark.service.oneroute.OneRouteService.isImageModel(m.id())) oneroute.makeImage(m.id(), prompt, "16:9", level, refs, target, say, memo);
         else api888.makeImage(m.id(), prompt, "16:9", level, refs, target, say, memo);

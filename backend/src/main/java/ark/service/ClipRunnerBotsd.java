@@ -34,6 +34,7 @@ import ark.repository.ScriptClipRepository;
 import ark.repository.ScriptProjectRepository;
 import ark.repository.ScriptReferenceRepository;
 import jakarta.annotation.PreDestroy;
+import ark.service.access.SubmitUncertain;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 
@@ -171,9 +172,7 @@ final class ClipRunnerBotsd {
         return body;
     }
     /**
-     * Gửi task BOTSD (lần lượt từng task). Lỗi mạng / hết giờ chờ phản hồi thì chưa chắc BOTSD đã nhận: so lịch sử trước và
-     * sau – có đúng một task mới thì nhận task đó; không có thì gửi lại an toàn (lỗi tạm thời); không xác định được thì
-     * tạm dừng dự án để người dùng kiểm tra, không tự gửi lại (tránh trừ Point 2 lần).
+     * Gửi task BOTSD lần lượt từng task (để so lịch sử trước / sau khi không rõ task đã được nhận chưa).
      */
     String submitBotsd(Long clipId, BotsdService.BotsdModel m, Map<String, Object> payload, Consumer<String> say) throws Exception {
         synchronized (sr.botsdCreateLock) {
@@ -191,31 +190,33 @@ final class ClipRunnerBotsd {
         try {
             Map<String, Object> r = sr.botsd.create(payload);
             String id = Json.str(r, "job", "id");
-            if (id == null || id.isBlank()) throw new IllegalStateException("BOTSD không trả về job.id – kiểm tra lịch sử BOTSD rồi bấm Chạy");
+            if (id == null || id.isBlank()) throw new IOException("BOTSD không trả về job.id");
             return id;
         } catch (ark.integration.botsd.BotsdException e) {
-            throw e; // BOTSD đã trả lời rõ ràng (task không được tạo)
+            if (e.status() < 500) throw e; // từ chối rõ ràng: task không được tạo
+            return findInHistory(before, e, say);
         } catch (IOException e) {
-            say.accept("Mất kết nối khi gửi – kiểm tra lịch sử BOTSD xem task đã được nhận chưa…");
-            Thread.sleep(5000);
-            Set<String> after;
-            try {
-                after = botsdJobIds(sr.botsd.history());
-            } catch (Exception e2) {
-                after = null;
-            }
-            if (before != null && after != null) {
-                after.removeAll(before);
-                if (after.size() == 1) {
-                    String id = after.iterator().next();
-                    log.info("BOTSD đã nhận task {} dù mất kết nối khi gửi", id);
-                    return id;
-                }
-                if (after.isEmpty()) throw e; // chưa nhận → thử lại như lỗi mạng thường
-            }
-            throw new IllegalStateException("Không chắc BOTSD đã nhận clip (mất kết nối khi gửi: "
-                    + GlobalExceptionHandler.describe(e) + ") – xem lịch sử trên botsd.pro, tránh trừ Point 2 lần, rồi bấm Chạy");
+            if (SubmitUncertain.notSent(e)) throw e;
+            return findInHistory(before, e, say);
         }
+    }
+
+    /** Không rõ BOTSD đã nhận: lịch sử có đúng một task mới thì nhận task đó. Chưa thấy cũng chưa chắc là không có → không gửi lại. */
+    private String findInHistory(Set<String> before, IOException e, Consumer<String> say) throws InterruptedException {
+        say.accept("Chưa rõ BOTSD đã nhận clip – xem lịch sử BOTSD…");
+        Thread.sleep(5000);
+        try {
+            Set<String> after = botsdJobIds(sr.botsd.history());
+            if (before != null) after.removeAll(before);
+            if (before != null && after.size() == 1) {
+                String id = after.iterator().next();
+                log.info("BOTSD đã nhận task {} dù lỗi khi gửi", id);
+                return id;
+            }
+        } catch (Exception e2) {
+            log.info("Không đọc được lịch sử BOTSD sau khi gửi: {}", GlobalExceptionHandler.describe(e2));
+        }
+        throw SubmitUncertain.of("BOTSD", "lịch sử trên botsd.pro", e);
     }
     static Set<String> botsdJobIds(List<?> jobs) {
         Set<String> ids = new java.util.HashSet<>();

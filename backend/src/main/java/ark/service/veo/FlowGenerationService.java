@@ -56,11 +56,12 @@ public class FlowGenerationService {
                 if (ctx.isCancelled()) return;
                 Path target = dir.resolve("flow_" + LocalDateTime.now().format(STAMP) + "_" + i + ".jpg");
                 int n = i;
-                withAccount(VeoAccountPool.Kind.IMAGE, ctx, a -> ctx.finishOnceStarted(() -> {
-                    String url = flow.generateImage(a.getId(), prompt, modelId, ratio, refs, m -> ctx.log("Ảnh " + n + "/" + count + " · " + a.getName() + ": " + m));
+                withAccount(VeoAccountPool.Kind.IMAGE, ctx, a -> {
+                    String url = flow.generateImage(a.getId(), prompt, modelId, ratio, refs, m -> ctx.log("Ảnh " + n + "/" + count + " · " + a.getName() + ": " + m),
+                            ctx::finishOnceStarted);
                     flow.download(url, target, a.getId());
                     return null;
-                }));
+                });
                 GeneratedFile f = fileLibrary.record(new SavedOutput(target, null), "flow-" + modelId, prompt, null, ctx.getId());
                 ctx.addFile(f);
                 ctx.log("Đã lưu " + target.getFileName());
@@ -122,7 +123,7 @@ public class FlowGenerationService {
                 return task.run(a);
             } catch (FlowException e) {
                 FlowErrors.Explanation x = FlowErrors.explain(e);
-                if (!FlowErrors.isAccount(e.kind())) {
+                if (!FlowErrors.isAccount(e.kind()) || ctx.isAwaitingResult() && !VeoClipRunner.jobFailed(e.code())) { // đã gửi: không gửi sang tài khoản khác
                     throw new IllegalStateException("Google Flow: " + x.title() + (x.hint().isEmpty() ? "" : " – " + x.hint()) + " (" + e.getMessage() + ")", e);
                 }
                 pool.bench(a.getId(), e.kind(), x.title());

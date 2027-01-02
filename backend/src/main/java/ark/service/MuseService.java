@@ -875,6 +875,10 @@ public class MuseService {
                 picker.release(acct);
                 acct = null;
             } catch (NotLoggedIn e) {
+                if (threadUrl != null) { // clip đã gửi ở tài khoản này: đăng nhập lại để lấy video, không gửi sang tài khoản khác
+                    picker.release(acct);
+                    throw new IOException(e.getMessage() + " – đăng nhập lại tài khoản này ở trang Muse, app lấy tiếp video đã gửi", e);
+                }
                 // hàng chờ: mất đăng nhập → đưa lại vào hàng chờ (tự đăng nhập lại; lỗi 2 lần thì xoá hồ sơ, bỏ qua)
                 if (config.museRotate() && info != null && MuseAccounts.canRotate(info)) accounts.markFailed(acct, "Mất đăng nhập lúc tạo video");
                 say.accept(e.getMessage() + " – thử tài khoản khác…");

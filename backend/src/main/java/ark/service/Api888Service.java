@@ -266,7 +266,15 @@ public class Api888Service {
                     Map<String, Object> res;
                     if (receipt == null) { // máy chủ không có API bất đồng bộ → đồng bộ như cũ
                         say.accept(tag + " – đang tạo ảnh (có thể mất vài phút)…");
-                        res = send.isEmpty() ? c.generateImage(body) : c.editImage(id, prompt, size, send);
+                        memo.forget(); // kiểu đồng bộ không có mã / khoá để hỏi lại
+                        try {
+                            res = send.isEmpty() ? c.generateImage(body) : c.editImage(id, prompt, size, send);
+                        } catch (ark.integration.api888.Api888Exception e) {
+                            throw e;
+                        } catch (IOException e) {
+                            if (ark.service.access.SubmitUncertain.notSent(e)) throw e;
+                            throw ark.service.access.SubmitUncertain.image("888API", e);
+                        }
                     } else {
                         String task = Api888Client.taskId(receipt);
                         if (task == null) throw new IOException("888API nhận ảnh nhưng không trả mã task: " + Json.write(receipt));

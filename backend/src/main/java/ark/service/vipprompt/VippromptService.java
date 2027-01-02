@@ -313,7 +313,7 @@ public class VippromptService {
         if (oldJob != null) {
             say.accept("Vipprompt: theo dõi tiếp task ảnh đã gửi " + oldJob + " (không gửi lại, không tính tiền 2 lần)…");
             if (pollImage(c, oldJob, "Vipprompt " + model, target, say, memo)) return;
-            say.accept("Vipprompt không thấy task ảnh cũ – gửi task mới…");
+            say.accept("Vipprompt chưa có task ảnh này – gửi lại cùng mã (không tính tiền 2 lần)…");
         }
         if (im != null && im.maxImages() > 0 && refs.size() > im.maxImages()) {
             throw new IllegalArgumentException(model + " chỉ nhận tối đa " + im.maxImages() + " ảnh tham chiếu, mã này có " + refs.size()
@@ -331,7 +331,7 @@ public class VippromptService {
         body.put("aspect_ratio", im != null && !im.ratios().isEmpty() && !im.ratios().contains(ratio) ? im.ratios().get(0) : ratio);
         if (!urls.isEmpty()) body.put("image", urls);
         String what = "Vipprompt " + model + (refs.isEmpty() ? "" : " · " + refs.size() + " ảnh tham chiếu");
-        String taskId = newTaskId("img");
+        String taskId = oldJob != null ? oldJob : newTaskId("img");
         memo.remember("vp-job", fp, taskId);
         Map<String, Object> r = null;
         for (int attempt = 1; r == null; attempt++) {
@@ -351,7 +351,7 @@ public class VippromptService {
                     continue;
                 }
                 if (e.status() == 409) break; // trùng mã: task đã có → theo dõi
-                memo.forget();
+                if (e.status() < 500) memo.forget(); // 5xx: có thể đã nhận → giữ mã
                 throw e;
             } catch (IOException e) {
                 if (attempt >= 4) throw e; // giữ mã task: lần thử sau theo dõi tiếp
@@ -384,10 +384,7 @@ public class VippromptService {
                 errors = 0;
             } catch (VippromptException e) {
                 if (e.status() == 404) {
-                    if (++notFound >= 8) {
-                        memo.forget();
-                        return false;
-                    }
+                    if (++notFound >= 8) return false;
                     continue;
                 }
                 if ((e.status() == 429 || e.status() >= 500) && ++errors <= 20) continue;

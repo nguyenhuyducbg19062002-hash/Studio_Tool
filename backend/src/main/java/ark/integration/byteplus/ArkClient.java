@@ -94,7 +94,8 @@ public final class ArkClient {
                 StandardOpenOption.CREATE, StandardOpenOption.WRITE, StandardOpenOption.TRUNCATE_EXISTING));
         if (r.statusCode() >= 400) {
             Files.deleteIfExists(tmp);
-            throw new IOException("Tải file lỗi HTTP " + r.statusCode() + " (URL có thể đã hết hạn 24h)");
+            if (r.statusCode() < 500 && r.statusCode() != 429) throw new LinkExpired(r.statusCode());
+            throw new IOException("Tải file lỗi HTTP " + r.statusCode());
         }
         Files.move(tmp, target, StandardCopyOption.REPLACE_EXISTING);
         return target;

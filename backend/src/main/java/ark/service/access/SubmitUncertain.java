@@ -15,6 +15,12 @@ public final class SubmitUncertain extends IllegalStateException {
                 + ": chưa thấy thì bấm “Tạo lại” để gửi mới.", detail);
     }
 
+    /** Như {@link #of} cho ảnh. */
+    public static SubmitUncertain image(String who, Object detail) {
+        return new SubmitUncertain("Chưa chắc " + who + " đã tạo ảnh này – có thể đã tính tiền, app không tự gửi lại. Xem lịch sử bên đó, "
+                + "chưa thấy thì bấm “Tạo lại”.", detail);
+    }
+
     private final String detail;
 
     public SubmitUncertain(String message, Object detail) {

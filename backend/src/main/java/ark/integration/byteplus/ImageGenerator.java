@@ -62,11 +62,22 @@ public final class ImageGenerator {
     /** Runs the request and saves every returned image into outDir/images. */
     public static List<SavedOutput> run(ArkClient client, Params p, Path outDir, Consumer<String> log)
             throws IOException, InterruptedException {
+        return save(client, p, request(client, p, log), outDir, log);
+    }
+
+    /** Chỉ gửi yêu cầu (bước tốn tiền). */
+    public static Map<String, Object> request(ArkClient client, Params p, Consumer<String> log) throws IOException, InterruptedException {
         Map<String, Object> body = buildBody(p);
         log.accept("Gửi yêu cầu tạo ảnh tới " + p.model.name() + "…");
         long t0 = System.currentTimeMillis();
         Map<String, Object> resp = client.generateImages(body);
         log.accept(String.format("Nhận phản hồi sau %.1f giây", (System.currentTimeMillis() - t0) / 1000.0));
+        return resp;
+    }
+
+    /** Lưu mọi ảnh trong phản hồi vào outDir/images. */
+    public static List<SavedOutput> save(ArkClient client, Params p, Map<String, Object> resp, Path outDir, Consumer<String> log)
+            throws IOException, InterruptedException {
 
         String stamp = LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyyMMdd_HHmmss"));
         String defaultExt = p.model.outputFormat() && "png".equals(p.outputFormat) ? "png" : "jpeg";

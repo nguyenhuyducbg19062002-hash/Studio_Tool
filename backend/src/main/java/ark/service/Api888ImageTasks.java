@@ -125,17 +125,23 @@ final class Api888ImageTasks {
             }
         }
     }
-    static Map<String, Object> findByKey(Api888Client c, String key, Consumer<String> say) throws InterruptedException {
+    /** null = 888API trả lời rõ là chưa nhận; không hỏi được (mạng / 5xx) thì ném lỗi, không coi là chưa nhận. */
+    static Map<String, Object> findByKey(Api888Client c, String key, Consumer<String> say) throws IOException, InterruptedException {
         say.accept("888API: mất phản hồi lúc gửi – đang kiểm tra 888API đã nhận ảnh chưa…");
+        IOException last = null;
         for (long w : new long[] {5000, 15000, 30000}) {
             Thread.sleep(w);
+            last = null;
             try {
                 Map<String, Object> r = c.imageTaskByKey(key);
                 if (Api888Client.taskId(r) != null) return r;
+            } catch (ark.integration.api888.Api888Exception e) {
+                if (e.status() != 404) last = e;
             } catch (IOException e) {
-                // 404 = chưa nhận; lỗi mạng: thử lại
+                last = e;
             }
         }
+        if (last != null) throw new IOException("Chưa hỏi được 888API đã nhận ảnh chưa: " + last.getMessage(), last);
         return null;
     }
     /** Hỏi tiến độ task tới khi xong; trả JSON kết quả ({data:[{url}]}). */

@@ -130,6 +130,7 @@ final class ClipRunnerBoyesir {
         try {
             return sr.boyesir.submit(client, body);
         } catch (ark.integration.boyesir.BoyesirException e) {
+            if (e.status() >= 500 && !e.quota()) throw SubmitUncertain.of("boyesir", "lịch sử trên boyesir.com/console", e);
             throw e;
         } catch (java.net.ConnectException | java.nio.channels.UnresolvedAddressException e) {
             throw new IOException("Không kết nối được boyesir: " + GlobalExceptionHandler.describe(e), e);

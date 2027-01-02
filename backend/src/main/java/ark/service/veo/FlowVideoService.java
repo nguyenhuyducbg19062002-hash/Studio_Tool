@@ -144,8 +144,8 @@ public class FlowVideoService {
      *
      * @return link ảnh (lh3.googleusercontent.com/asb/… – từ 16/12/2026; trước đó flow-content.google/image/…)
      */
-    public String generateImage(Long accountId, String prompt, String modelId, String ratio, List<Path> refs, Consumer<String> say)
-            throws Exception {
+    public String generateImage(Long accountId, String prompt, String modelId, String ratio, List<Path> refs, Consumer<String> say,
+                                ImageScope scope) throws Exception {
         List<String> ids = new ArrayList<>();
         for (Path p : refs) {
             say.accept("Tải ảnh tham chiếu lên Flow…");
@@ -159,7 +159,18 @@ public class FlowVideoService {
         say.accept("Tạo ảnh bằng " + model.name() + " trên Google Flow…");
         Object res = submit(accountId, ark.integration.flow.FlowImageRequests.RPC_IMAGE, FlowCaptchaService.ACTION_IMAGE,
                 token -> Json.write(ark.integration.flow.FlowImageRequests.image(prompt, model, "medium",
-                        ark.integration.flow.FlowImageRequests.aspect(ratio), ids, seed, u1, u2, project, token, batch)));
+                        ark.integration.flow.FlowImageRequests.aspect(ratio), ids, seed, u1, u2, project, token, batch)), null, say,
+                call -> scope.send(() -> {
+                    try {
+                        return call.call();
+                    } catch (FlowException e) {
+                        if (e.kind() == FlowErrors.Kind.NETWORK || e.code().equals("FLOW_RPC_EMPTY")) throw ark.service.access.SubmitUncertain.image("Google Flow", e);
+                        throw e;
+                    } catch (IOException e) {
+                        if (ark.service.access.SubmitUncertain.notSent(e)) throw e;
+                        throw ark.service.access.SubmitUncertain.image("Google Flow", e);
+                    }
+                }));
         String url = ark.integration.flow.FlowImageRequests.imageUrl(res);
         if (url == null) {
             String code = FlowErrors.publicCode(String.valueOf(res));
@@ -171,6 +182,11 @@ public class FlowVideoService {
                     + (code != null ? ": " + code : ""));
         }
         return url;
+    }
+
+    /** Bọc đúng lượt gửi lệnh tạo ảnh (không gồm tải ảnh tham chiếu lên, captcha, chờ lượt). */
+    public interface ImageScope {
+        Object send(java.util.concurrent.Callable<Object> call) throws Exception;
     }
 
     /** Tải ảnh lên project Flow của tài khoản; cùng nội dung ảnh thì dùng lại mediaId cũ. */
