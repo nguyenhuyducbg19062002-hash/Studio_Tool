@@ -161,6 +161,14 @@ public class LicenseClient {
         return s;
     }
 
+    String server() { return server; }
+
+    /** Trên máy còn phiên đăng nhập đã lưu. */
+    synchronized boolean hasSession() {
+        JsonNode saved = read();
+        return saved != null && !saved.path("token").asText().isBlank();
+    }
+
     /** Hỏi máy chủ (dùng giấy phép đã lưu khi mất mạng). Gọi lúc mở app và định kỳ. */
     public synchronized Status check() {
         JsonNode saved = read();
