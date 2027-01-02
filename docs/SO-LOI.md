@@ -38,3 +38,4 @@ Mỗi lỗi một dòng: ngày · triệu chứng · nguyên nhân · cách sử
 - 02/01/2027 · Một clip có link tải hỏng làm cả hàng đứng chờ mãi · tưởng là mất mạng · hỏi bộ dò mạng: có mạng thì chỉ clip đó hết lần thử (giữ mã), hàng chạy tiếp · `PaidWorkTest`
 - 02/01/2027 · Đổi nền tảng dự án thì không lấy được video đã trả tiền ở nơi cũ · kiểm nền tảng đang chọn và ảnh tham chiếu trước cả khi chỉ lấy về · clip còn mã đi theo nơi đã gửi, không cần nền tảng mới sẵn sàng · `PaidWorkTest`
 - 02/01/2027 · Bấm Dừng (hoặc hủy task) đúng lúc video vừa xong làm mất video đã trả tiền; gắn nhầm task không gỡ được · lệnh xóa của BytePlus xóa cả task đã xong · hỏi trạng thái trước, chỉ hủy task đang chờ; gỡ task giữ mã, xem thử video và giờ tới giây trong hộp gắn · `PaidWorkTest`
+- 02/01/2027 · Xóa dự án làm mất mã của clip đã trả tiền mà không nói; tạo lại clip đã xong tốn tiền không hỏi · chỉ hỏi chung chung / không hỏi · backend đếm và bắt xác nhận · `PaidWorkTest`

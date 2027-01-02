@@ -232,19 +232,16 @@ public class ScriptService {
     }
 
     @Transactional
-    public void delete(Long id) {
-        delete(id, false);
-    }
-
     /**
      * Xoá dự án. deleteImages = true → xoá luôn ảnh tham chiếu của dự án (file + thư viện; video giữ lại);
      * false → ảnh / video ở lại thư viện thành "không thuộc dự án nào".
      */
-    public void delete(Long id, boolean deleteImages) {
+    public void delete(Long id, boolean deleteImages, boolean paidLost) {
         ScriptProject p = project(id);
         if (p.getStatus() == ScriptProject.Status.RUNNING || clips.countByProjectIdAndStatus(id, ScriptClip.Status.GENERATING) > 0) {
             throw new IllegalStateException("Dự án đang chạy – tạm dừng và chờ các clip đang tạo xong rồi mới xoá");
         }
+        PayAgain.checkDelete(clips.findByProjectIdOrderBySeq(id), references.findByProjectIdOrderByKindAscCodeAsc(id), paidLost);
         clips.deleteByProjectId(id);
         references.deleteByProjectId(id);
         for (GeneratedFile f : fileLibrary.filesOf(id)) {

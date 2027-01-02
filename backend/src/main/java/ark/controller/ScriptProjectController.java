@@ -161,8 +161,9 @@ public class ScriptProjectController {
 
     @DeleteMapping("/script-projects/{id}")
     public ResponseEntity<Void> delete(@PathVariable Long id,
-                                       @org.springframework.web.bind.annotation.RequestParam(defaultValue = "false") boolean deleteImages) {
-        service.delete(id, deleteImages);
+                                       @org.springframework.web.bind.annotation.RequestParam(defaultValue = "false") boolean deleteImages,
+                                       @RequestParam(defaultValue = "false") boolean paidLost) {
+        service.delete(id, deleteImages, paidLost);
         return ResponseEntity.noContent().build();
     }
 
