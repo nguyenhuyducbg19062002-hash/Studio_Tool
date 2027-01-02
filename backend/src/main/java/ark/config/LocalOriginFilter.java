@@ -25,7 +25,7 @@ public class LocalOriginFilter extends OncePerRequestFilter {
 
     @Override
     protected boolean shouldNotFilter(HttpServletRequest request) {
-        return !request.getRequestURI().startsWith("/api/") || SAFE_METHODS.contains(request.getMethod());
+        return !RequestPaths.isApi(request) || SAFE_METHODS.contains(request.getMethod());
     }
 
     @Override

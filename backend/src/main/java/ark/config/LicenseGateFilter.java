@@ -32,15 +32,14 @@ public class LicenseGateFilter extends OncePerRequestFilter {
         this.license = license;
     }
 
-    /** Đường luôn mở, kể cả khi chưa đăng nhập. */
-    static boolean openPath(String p) {
-        if (!p.startsWith("/api/")) return true;                 // index.html, assets… → tải màn đăng nhập
-        return p.startsWith("/api/v1/license/") || p.startsWith("/api/v1/app/") || p.equals("/api/v1/app");
+    /** Đường luôn mở, kể cả khi chưa đăng nhập; mọi đường khác dưới /api/ (và đường viết không chuẩn) đều đóng. */
+    static boolean open(HttpServletRequest req) {
+        return !RequestPaths.isApi(req) || RequestPaths.under(req, "/api/v1/license/") || RequestPaths.under(req, "/api/v1/app/");
     }
 
     @Override
     protected boolean shouldNotFilter(HttpServletRequest req) {
-        return openPath(req.getRequestURI());
+        return open(req);
     }
 
     @Override

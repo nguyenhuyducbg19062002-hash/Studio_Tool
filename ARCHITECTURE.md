@@ -82,6 +82,7 @@ Thứ tự đợt: nhân vật, đạo cụ → ảnh 3D không gian `LOC-X.spac
 | `backend/src/main/java/ark/config/Config.java` | Đọc/ghi `config.properties` ngoài repo |
 | `backend/src/main/java/ark/config/SafeFiles.java` | Ghi file cấu hình / tài khoản an toàn khi máy tắt ngang (file tạm → ép xuống ổ → đổi tên) + bản chụp mỗi ngày `.ngay-YYYY-MM-DD` (giữ 7) |
 | `backend/src/main/java/ark/config/ListCacheResetFilter.java` | Mọi lệnh sửa (/api/ không phải GET) → quên số đếm dự án đã nhớ 15 s của `ScriptService.list()` |
+| `backend/src/main/java/ark/config/RequestPaths.java` | Đường dẫn đã chuẩn hóa dùng chung cho 4 bộ lọc; viết không chuẩn = đóng |
 | `backend/src/main/java/ark/config/LicenseGateFilter.java` | Cổng đăng nhập App Manager: chặn nghiệp vụ `/api/**` khi máy chưa có quyền (`LicenseService.allowedCached()`, trả 403 `NEED_LICENSE`); luôn mở `/api/v1/license/*` + `/api/v1/app/*` (ping / heartbeat / closing / quit / update) |
 | `backend/src/main/java/ark/controller/LicenseController.java` | REST đăng nhập App Manager (`/api/v1/license`): trạng thái / đăng nhập / đổi mật khẩu / đăng xuất (luôn mở, không bị cổng chặn) |
 | `backend/src/main/java/ark/controller/ScriptProjectController.java` | REST kịch bản hàng loạt: nhập, gán ảnh, chạy, làm lại |
@@ -217,6 +218,7 @@ Thứ tự đợt: nhân vật, đạo cụ → ảnh 3D không gian `LOC-X.spac
 | `packaging/bump-version.ps1` | Tăng phiên bản phát hành |
 | `scripts/` | Script phụ (giải phóng cổng, QC clip) |
 | `docs/` | Kế hoạch, tài liệu API, hướng dẫn |
+| `docs/SO-LOI.md` | Sổ lỗi đã sửa: nguyên nhân, cách sửa, test giữ |
 | `docs/api/google-flow-2026-12-16.md` | Ghi chép API Google Flow |
 | `graphify-out/GRAPH_REPORT.md` | Sơ đồ graphify của code (đọc trước khi nâng cấp, `graphify update .` sau khi sửa) |
 | `desktop-legacy/` | Bản desktop cũ byteplus-ark (tách riêng, không build cùng) |

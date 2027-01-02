@@ -27,7 +27,7 @@ public class ListCacheResetFilter extends OncePerRequestFilter {
     @Override
     protected boolean shouldNotFilter(HttpServletRequest req) {
         return "GET".equals(req.getMethod()) || "HEAD".equals(req.getMethod()) || "OPTIONS".equals(req.getMethod())
-                || !req.getRequestURI().startsWith("/api/");
+                || !RequestPaths.isApi(req);
     }
 
     @Override

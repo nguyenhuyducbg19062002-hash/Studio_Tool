@@ -23,10 +23,9 @@ public class NoCacheIndexFilter extends OncePerRequestFilter {
     @Override
     protected void doFilterInternal(HttpServletRequest req, HttpServletResponse res, FilterChain chain)
             throws ServletException, IOException {
-        String path = req.getRequestURI();
-        if (path.startsWith("/assets/")) {
+        if (RequestPaths.under(req, "/assets/")) {
             res.setHeader("Cache-Control", "public, max-age=31536000, immutable");
-        } else if (!path.startsWith("/api/")) {
+        } else if (!RequestPaths.isApi(req)) {
             res.setHeader("Cache-Control", "no-cache, no-store, must-revalidate");
         }
         chain.doFilter(req, res);
