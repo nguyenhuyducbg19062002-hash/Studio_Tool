@@ -43,11 +43,27 @@ final class ClipSender {
         });
     }
 
-    private void saveTask(Long clipId, String via, String task) {
-        sr.updateClip(clipId, c -> {
-            c.setTaskId(task);
-            c.setSendingAt(null);
-        });
+    private static final int SAVE_TRIES = 5;
+    private static final long SAVE_GAP_MS = 500;
+
+    private void saveTask(Long clipId, String via, String task) throws InterruptedException {
+        for (int i = 1; ; i++) {
+            try {
+                sr.updateClip(clipId, c -> {
+                    c.setTaskId(task);
+                    c.setSendingAt(null);
+                });
+                return;
+            } catch (RuntimeException e) {
+                log.error("Clip {}: không lưu được mã việc {} ({}), lần {}", clipId, task, via, i, e);
+                if (i < SAVE_TRIES) {
+                    Thread.sleep(SAVE_GAP_MS);
+                    continue;
+                }
+                throw new SubmitUncertain("Chưa chắc lưu được clip này: " + name(via) + " đã nhận (mã " + task + ", đã tính tiền) nhưng app không ghi được vào máy"
+                        + " – kiểm tra ổ đĩa còn trống, lấy video bằng mã đó ở " + name(via) + "; bấm “Tạo lại” là gửi mới, tính tiền lần nữa.", e);
+            }
+        }
     }
 
     private static String name(String via) {

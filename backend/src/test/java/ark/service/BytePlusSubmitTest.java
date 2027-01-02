@@ -37,6 +37,7 @@ class BytePlusSubmitTest {
     @Autowired ScriptProjectRepository projects;
     @Autowired ScriptClipRepository clips;
     @Autowired ScriptService scripts;
+    @Autowired org.springframework.jdbc.core.JdbcTemplate jdbc;
 
     @BeforeEach
     void setUp() {
@@ -142,5 +143,39 @@ class BytePlusSubmitTest {
         waitFor(() -> now(c).getStatus() == ScriptClip.Status.SUCCEEDED, 20);
         assertEquals(1, ARK.submits());
         org.junit.jupiter.api.Assertions.assertNull(now(c).getSendingAt());
+    }
+
+    /** Đã có mã việc mà cơ sở dữ liệu không nhận: không gửi lại, mã việc phải còn trong lỗi của clip (và log). */
+    @Test
+    void taskThatCannotBeSavedIsNotSentAgain() throws Exception {
+        gate.close();
+        ScriptClip c = clip();
+        jdbc.execute("alter table script_clip add constraint thu_luu check (task_id is null or task_id not like 'cgt-gia-%') nocheck");
+        try {
+            gate.open();
+            waitFor(() -> now(c).getStatus() == ScriptClip.Status.FAILED || ARK.submits() > 1, 40);
+            Thread.sleep(3000);
+            assertEquals(1, ARK.submits());
+            assertTrue(now(c).maybeSent());
+            assertTrue(now(c).getError().contains("cgt-gia-1"), now(c).getError());
+        } finally {
+            jdbc.execute("alter table script_clip drop constraint thu_luu");
+        }
+    }
+
+    /** Lưu hỏng thoáng qua thì thử lại là được. */
+    @Test
+    void savingTheTaskIsRetried() throws Exception {
+        gate.close();
+        ScriptClip c = clip();
+        jdbc.execute("alter table script_clip add constraint thu_luu check (task_id is null or task_id not like 'cgt-gia-%') nocheck");
+        gate.open();
+        waitFor(() -> ARK.submits() == 1, 20);
+        Thread.sleep(700);
+        jdbc.execute("alter table script_clip drop constraint thu_luu");
+        ARK.done = true;
+        waitFor(() -> now(c).getStatus() == ScriptClip.Status.SUCCEEDED, 30);
+        assertEquals(ScriptClip.Status.SUCCEEDED, now(c).getStatus(), now(c).getError());
+        assertEquals(1, ARK.submits());
     }
 }
