@@ -142,4 +142,21 @@ class RequestGateTest {
         assertFalse(raw("GET", "/assets/../trang").contains("immutable"));
         assertFalse(raw("GET", "/assets/..;/trang").contains("immutable"));
     }
+
+    @Test
+    void onlyThisMachinesHostNamesAreServed() throws Exception {
+        when(license.allowedCached()).thenReturn(true);
+        for (String h : new String[] {"127.0.0.1:" + port, "localhost:" + port, "LOCALHOST", "[::1]:" + port}) {
+            assertTrue(raw("GET", "/api/v1/probe", "Host: " + h).contains("NGHIEP-VU"), h);
+        }
+        for (String h : new String[] {"trang-la.example:" + port, "127.0.0.1.trang-la.example", "localhost.trang-la.example:" + port,
+                "192.168.1.5:" + port, "127.0.0.1@trang-la.example", ""}) {
+            for (String p : new String[] {"/api/v1/probe", "/api/v1/license/status", "/api/v1/app/ping", "/trang"}) {
+                String r = raw("GET", p, "Host: " + h);
+                assertFalse(r.contains("NGHIEP-VU") || r.contains("MO") || r.contains("TRANG"), h + p + " → " + r);
+            }
+        }
+        // giao diện dev: Vite (cổng khác) chuyển tiếp, Host là của backend còn Origin là trang dev
+        assertTrue(raw("POST", "/api/v1/probe", "Origin: http://localhost:5183").contains("NGHIEP-VU"));
+    }
 }
