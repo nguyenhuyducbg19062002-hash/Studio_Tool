@@ -71,7 +71,7 @@ onDeactivated(() => {
           </el-table-column>
         </el-table>
         <div class="mt-4 flex items-center justify-between">
-          <p class="hint">Bấm vào một dòng để xem log chi tiết.</p>
+          <p class="hint">Bấm vào một dòng để xem log chi tiết và lấy lại ảnh chưa tải về.</p>
           <el-pagination v-model:current-page="query.page" :page-size="query.size" :total="jobs.data.value.total" layout="total, prev, pager, next" background @change="jobs.run()" />
         </div>
       </AsyncState>

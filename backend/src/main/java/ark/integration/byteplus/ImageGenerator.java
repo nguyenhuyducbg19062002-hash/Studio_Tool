@@ -75,6 +75,20 @@ public final class ImageGenerator {
         return resp;
     }
 
+    /**
+     * Link các ảnh trong phản hồi; trống = ảnh nằm ngay trong phản hồi (b64). Không có ảnh nào: nói rõ lý do thì là từ chối, không thì
+     * chưa chắc (có thể đã tính tiền).
+     */
+    public static List<String> links(Map<String, Object> resp) throws IOException {
+        List<?> data = Json.list(resp, "data");
+        List<String> urls = data.stream().map(x -> Json.str(x, "url")).filter(java.util.Objects::nonNull).toList();
+        if (urls.isEmpty() && data.stream().noneMatch(x -> Json.str(x, "b64_json") != null)) {
+            ark.integration.SubmitRefused.check("BytePlus", resp);
+            throw ark.service.access.SubmitUncertain.image("BytePlus", Json.write(resp));
+        }
+        return urls;
+    }
+
     /** Lưu mọi ảnh trong phản hồi vào outDir/images. */
     public static List<SavedOutput> save(ArkClient client, Params p, Map<String, Object> resp, Path outDir, Consumer<String> log)
             throws IOException, InterruptedException {

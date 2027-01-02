@@ -23,7 +23,6 @@ import ark.dto.JobDto;
 import ark.dto.PageResponse;
 import ark.entity.JobRecord;
 import ark.exception.GlobalExceptionHandler;
-import ark.exception.PayAgainException;
 import ark.exception.PlainError;
 import ark.repository.GeneratedFileRepository;
 import ark.repository.JobRecordRepository;
@@ -60,46 +59,57 @@ public class JobService implements BackgroundWork {
         if (n > 0) log.info("Marked {} interrupted job(s) as cancelled", n);
     }
 
-    /** Việc tạo ảnh / video tốn tiền: lượt trước cùng loại có thể đã tính tiền mà chưa có kết quả thì phải được đồng ý mới gửi. */
-    public synchronized JobDto create(String type, String title, boolean payAgain, Work work) {
-        List<JobRecord> open = jobRepository.findByTypeAndMaybePaidTrueAndStatusNotOrderByCreatedAtDesc(type, JobRecord.Status.RUNNING);
-        if (!open.isEmpty() && !payAgain) {
-            JobRecord last = open.get(0);
-            throw new PayAgainException(open.size() + " lượt tạo trước có thể đã tính tiền mà chưa có kết quả.\nGần nhất: “" + last.getTitle() + "” lúc "
-                    + java.time.format.DateTimeFormatter.ofPattern("HH:mm:ss dd/MM").withZone(java.time.ZoneId.systemDefault()).format(last.getCreatedAt())
-                    + (last.getTaskId() == null ? "" : ", mã " + last.getTaskId())
-                    + ".\nXem lịch sử bên nhà cung cấp trước (BytePlus: trang Task video). Gửi mới là có thể trả tiền lần nữa.");
-        }
-        open.forEach(r -> r.setMaybePaid(false));
-        jobRepository.saveAll(open);
-        return start(type, title, work);
+    /** Việc tạo ảnh / video tốn tiền: lượt trước cùng loại, cùng nơi có thể đã tính tiền mà chưa có kết quả thì phải được đồng ý mới gửi. */
+    public synchronized JobDto create(String type, String title, PaidAsk ask, Work work) {
+        List<JobRecord> agreed = ask.agreed(type, jobRepository.findByTypeAndMaybePaidTrueAndStatusNotOrderByCreatedAtDesc(type, JobRecord.Status.RUNNING));
+        agreed.forEach(r -> r.setMaybePaid(false));
+        jobRepository.saveAll(agreed);
+        JobRecord record = newRecord(type, title);
+        record.setProvider(ask.via().name());
+        record.setModel(ask.model());
+        record.setPrompt(ask.prompt());
+        jobRepository.save(record);
+        return toDto(launch(record, work, false));
     }
 
     public JobDto start(String type, String title, Work work) {
+        JobRecord record = newRecord(type, title);
+        jobRepository.save(record);
+        return toDto(launch(record, work, false));
+    }
+
+    /** Tải lại ảnh đã tạo xong của một lượt đã dừng; không gửi mới. */
+    synchronized JobDto fetchAgain(String id, java.util.function.Function<JobRecord, Work> work) {
+        JobRecord r = jobRepository.findById(id).orElseThrow(() -> new NoSuchElementException("Không có job " + id));
+        if (running.containsKey(id)) return get(id);
+        if (!r.hasLinks()) throw new IllegalStateException("Lượt này không còn ảnh nào chờ tải về");
+        return toDto(launch(r, work.apply(r), true));
+    }
+
+    private static JobRecord newRecord(String type, String title) {
         JobRecord record = new JobRecord();
         record.setId(UUID.randomUUID().toString().substring(0, 8));
         record.setType(type);
         record.setTitle(title);
         record.setStatus(JobRecord.Status.RUNNING);
         record.setCreatedAt(Instant.now());
-        jobRepository.save(record);
-
-        return toDto(launch(record, work, false));
+        return record;
     }
 
     private JobContext launch(JobRecord record, Work work, boolean again) {
         JobContext ctx = new JobContext(record.getId(), record.getType(), record.getTitle(), record.getCreatedAt(), gate,
-                (task, maybePaid) -> saveSent(record.getId(), task, maybePaid));
-        if (again) ctx.restore(record.getTaskId(), fileIds(record));
+                (task, maybePaid, links) -> saveSent(record.getId(), task, maybePaid, links));
+        if (again) ctx.restore(record.getTaskId(), fileIds(record), record.hasLinks() ? List.of(record.getLinks().split("\n")) : List.of());
         running.put(ctx.getId(), ctx);
         pool.submit(() -> execute(ctx, work));
         return ctx;
     }
 
-    private void saveSent(String id, String task, boolean maybePaid) {
+    private void saveSent(String id, String task, boolean maybePaid, List<String> links) {
         jobRepository.findById(id).ifPresent(r -> {
-            if (task != null) r.setTaskId(task);
+            r.setTaskId(task);
             r.setMaybePaid(maybePaid);
+            r.setLinks(String.join("\n", links));
             jobRepository.save(r);
         });
     }
@@ -150,6 +160,7 @@ public class JobService implements BackgroundWork {
                 r.setError(ctx.getError());
                 r.setTaskId(ctx.getTaskId());
                 r.setMaybePaid(ctx.isMaybePaid());
+                r.setLinks(String.join("\n", ctx.getLinks()));
                 r.setFileIds(ctx.getFileIds().stream().map(String::valueOf).collect(Collectors.joining(",")));
                 r.setLogs(String.join("\n", ctx.logs()));
                 r.setFinishedAt(ctx.getStatus() == JobRecord.Status.RUNNING ? null : Instant.now());
@@ -165,9 +176,14 @@ public class JobService implements BackgroundWork {
     private static String plain(JobContext ctx, Exception e) {
         String raw = GlobalExceptionHandler.describe(e);
         if (e instanceof ark.service.access.SubmitUncertain) return raw;
+        if (!ctx.getLinks().isEmpty() && e instanceof ark.integration.byteplus.LinkExpired) {
+            return "Ảnh đã tạo xong, đã tính tiền, nhưng link tải đã hết hạn. Xem ảnh ở trang của nhà cung cấp; tạo mới là trả thêm tiền.";
+        }
+        if (!ctx.getLinks().isEmpty()) return "Ảnh đã tạo xong, đã tính tiền, nhưng chưa tải được về máy. Bấm “Lấy lại ảnh” để tải, không gửi mới, không tốn thêm.";
         PlainError.Sent sent = ctx.isAwaitingResult() ? PlainError.Sent.YES : ctx.isMaybeSent() ? PlainError.Sent.MAYBE : PlainError.Sent.NO;
         PlainError.Text t = PlainError.of(raw, sent, JobRecord.VIDEO.equals(ctx.getType()) ? "video" : "ảnh", false);
-        return t == null ? raw : t.line();
+        if (t != null) return t.line();
+        return sent == PlainError.Sent.MAYBE ? raw + ". Chưa chắc bên kia đã nhận, có thể đã tính tiền. Xem lịch sử bên đó trước khi tạo lại." : raw;
     }
 
     /** Số lần một job đã gửi được theo dõi lại sau lỗi mạng (khoảng 10 phút). */
@@ -226,7 +242,7 @@ public class JobService implements BackgroundWork {
         List<Long> ids = fileIds(r);
         return JobDto.builder().id(r.getId()).type(r.getType()).title(r.getTitle()).status(r.getStatus())
                 .taskId(r.getTaskId()).error(r.getError()).createdAt(r.getCreatedAt()).finishedAt(r.getFinishedAt())
-                .logs(withLogs && r.getLogs() != null ? List.of(r.getLogs().split("\n")) : null)
+                .canFetch(r.hasLinks()).logs(withLogs && r.getLogs() != null ? List.of(r.getLogs().split("\n")) : null)
                 .files(files(ids)).build();
     }
 

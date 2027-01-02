@@ -96,7 +96,7 @@ public class GlobalExceptionHandler {
 
     @ExceptionHandler(PayAgainException.class)
     public ResponseEntity<ApiError> payAgain(PayAgainException e) {
-        return ResponseEntity.status(HttpStatus.CONFLICT).body(new ApiError(e.getMessage(), PayAgainException.CODE, null, null, null));
+        return ResponseEntity.status(HttpStatus.CONFLICT).body(new ApiError(e.getMessage(), PayAgainException.CODE, null, null, null, e.getTitle(), e.getIds()));
     }
 
     @ExceptionHandler({IllegalArgumentException.class, IllegalStateException.class})

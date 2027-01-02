@@ -20,7 +20,9 @@ import ark.integration.flow.FlowErrors;
 import ark.integration.flow.FlowException;
 import ark.integration.flow.FlowImageRequests;
 import ark.service.FileLibraryService;
+import ark.service.ImageFetcher;
 import ark.service.JobService;
+import ark.service.PaidAsk;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 
@@ -40,6 +42,7 @@ public class FlowGenerationService {
     private final FileLibraryService fileLibrary;
     private final VeoAccountPool pool;
     private final FlowVideoService flow;
+    private final ImageFetcher images;
 
     /** Tạo ảnh Banana: {prompt, model, ratio, count (1–4), refs}. */
     public JobDto image(Map<String, Object> body) {
@@ -49,22 +52,15 @@ public class FlowGenerationService {
         int count = Math.max(1, Math.min(4, num(body.get("count"), 1)));
         List<Path> refs = localRefs(body.get("refs"));
         String name = FlowImageRequests.model(modelId).name();
-        return jobs.create("image", "Tạo ảnh – " + name + " (Google Flow)", Boolean.TRUE.equals(body.get("payAgain")), ctx -> {
-            Path dir = config.outputDir().resolve("images");
-            Files.createDirectories(dir);
+        return jobs.create("image", "Tạo ảnh – " + name + " (Google Flow)", new PaidAsk(PaidAsk.Via.FLOW, "flow-" + modelId, prompt, PaidAsk.seen(body.get("paidSeen"))), ctx -> {
             for (int i = 1; i <= count; i++) {
                 if (ctx.isCancelled()) return;
-                Path target = dir.resolve("flow_" + LocalDateTime.now().format(STAMP) + "_" + i + ".jpg");
                 int n = i;
-                withAccount(VeoAccountPool.Kind.IMAGE, ctx, a -> {
-                    String url = flow.generateImage(a.getId(), prompt, modelId, ratio, refs, m -> ctx.log("Ảnh " + n + "/" + count + " · " + a.getName() + ": " + m),
-                            ctx::finishOnceStarted);
-                    flow.download(url, target, a.getId());
-                    return null;
-                });
-                GeneratedFile f = fileLibrary.record(new SavedOutput(target, null), "flow-" + modelId, prompt, null, ctx.getId());
-                ctx.addFile(f);
-                ctx.log("Đã lưu " + target.getFileName());
+                // tải về ngoài withAccount: tải hỏng không được thành cớ tạo lại bằng tài khoản khác
+                String link = withAccount(VeoAccountPool.Kind.IMAGE, ctx, a -> ImageFetcher.flowLink(a.getId(), flow.generateImage(a.getId(), prompt,
+                        modelId, ratio, refs, m -> ctx.log("Ảnh " + n + "/" + count + " · " + a.getName() + ": " + m), ctx::finishOnceStarted)));
+                ctx.produced(List.of(link));
+                images.fetch(ctx, "flow-" + modelId, prompt);
             }
         });
     }
@@ -79,7 +75,7 @@ public class FlowGenerationService {
             throw new IllegalArgumentException(model.name() + " nhận tối đa " + model.maxImages() + " ảnh tham chiếu (đang chọn " + refs.size() + ")");
         }
         int seconds = VeoModels.seconds(model.id(), num(body.get("duration"), 8), refs.isEmpty());
-        return jobs.create("video", "Tạo video – " + model.name() + " (Google Flow)", Boolean.TRUE.equals(body.get("payAgain")), ctx -> {
+        return jobs.create("video", "Tạo video – " + model.name() + " (Google Flow)", new PaidAsk(PaidAsk.Via.FLOW, "veo-" + model.id(), prompt, PaidAsk.seen(body.get("paidSeen"))), ctx -> {
             Path dir = config.outputDir().resolve("videos");
             Files.createDirectories(dir);
             Path target = dir.resolve("veo_" + LocalDateTime.now().format(STAMP) + ".mp4");
@@ -123,7 +119,8 @@ public class FlowGenerationService {
                 return task.run(a);
             } catch (FlowException e) {
                 FlowErrors.Explanation x = FlowErrors.explain(e);
-                if (!FlowErrors.isAccount(e.kind()) || ctx.isAwaitingResult() && !VeoClipRunner.jobFailed(e.code())) { // đã gửi: không gửi sang tài khoản khác
+                ctx.settled(e);
+                if (!FlowErrors.isAccount(e.kind()) || ctx.isAwaitingResult()) { // đã gửi: không gửi sang tài khoản khác
                     throw new IllegalStateException("Google Flow: " + x.title() + (x.hint().isEmpty() ? "" : " – " + x.hint()) + " (" + e.getMessage() + ")", e);
                 }
                 pool.bench(a.getId(), e.kind(), x.title());

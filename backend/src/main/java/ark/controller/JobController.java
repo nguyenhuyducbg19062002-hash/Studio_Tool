@@ -21,6 +21,7 @@ import lombok.RequiredArgsConstructor;
 @RequiredArgsConstructor
 public class JobController {
     private final JobService jobService;
+    private final ark.service.ImageFetcher images;
 
     @GetMapping
     public PageResponse<JobDto> list(@RequestParam(defaultValue = "1") @Min(1) int page,
@@ -31,6 +32,12 @@ public class JobController {
     @GetMapping("/{id}")
     public JobDto get(@PathVariable String id) {
         return jobService.get(id);
+    }
+
+    /** Tải lại ảnh đã tạo xong mà chưa về máy; không gửi mới. */
+    @PostMapping("/{id}/fetch-images")
+    public JobDto fetchImages(@PathVariable String id) {
+        return images.fetchAgain(id);
     }
 
     /** Stops waiting (video / asset polling). The task keeps running on BytePlus. */

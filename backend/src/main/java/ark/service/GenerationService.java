@@ -30,6 +30,7 @@ public class GenerationService {
     private final JobService jobs;
     private final FileLibraryService fileLibrary;
     private final AssetLibraryService assetLibrary;
+    private final ImageFetcher images;
 
     public JobDto generateImage(ImageGenerationRequest req) throws Exception {
         ImageGenerator.Params p = new ImageGenerator.Params();
@@ -45,15 +46,16 @@ public class GenerationService {
         ArkClient client = ArkClient.from(config);
         Path outDir = config.outputDir();
 
-        return jobs.create("image", "Tạo ảnh – " + p.model.name(), req.isPayAgain(), ctx -> {
-            List<SavedOutput> saved = ctx.finishOnceStarted(() -> ImageGenerator.run(client, p, outDir, ctx::log));
-            List<GeneratedFile> files = new ArrayList<>();
-            for (SavedOutput o : saved) {
-                GeneratedFile f = fileLibrary.record(o, p.model.id(), p.prompt, null, ctx.getId());
-                files.add(f);
-                ctx.addFile(f);
-            }
-            assetLibrary.autoPush(files, ctx);
+        return jobs.create("image", "Tạo ảnh – " + p.model.name(), new PaidAsk(PaidAsk.Via.BYTEPLUS, p.model.id(), p.prompt, req.getPaidSeen()), ctx -> {
+            List<SavedOutput> inline = ctx.finishOnceStarted(() -> {
+                var resp = ImageGenerator.request(client, p, ctx::log);
+                List<String> links = ImageGenerator.links(resp);
+                ctx.produced(links);
+                return links.isEmpty() ? ImageGenerator.save(client, p, resp, outDir, ctx::log) : List.of();
+            });
+            for (SavedOutput o : inline) ctx.addFile(fileLibrary.record(o, p.model.id(), p.prompt, null, ctx.getId()));
+            images.fetch(ctx, p.model.id(), p.prompt);
+            assetLibrary.autoPush(fileLibrary.existing(ctx.getFileIds()), ctx);
         });
     }
 
@@ -81,7 +83,7 @@ public class GenerationService {
         ArkClient client = ArkClient.from(config);
         Path outDir = config.outputDir();
 
-        return jobs.create("video", "Tạo video – " + p.model.name(), req.isPayAgain(), ctx -> {
+        return jobs.create("video", "Tạo video – " + p.model.name(), new PaidAsk(PaidAsk.Via.BYTEPLUS, p.model.id(), p.prompt, req.getPaidSeen()), ctx -> {
             notes.forEach(ctx::log);
             String taskId = ctx.send(() -> VideoGenerator.submit(client, p, ctx::log));
             var task = VideoGenerator.waitFor(client, taskId, ctx::log, ctx::isCancelled);

@@ -32,9 +32,9 @@ async function submit() {
   }
   submitting.value = true
   try {
-    const job = await askBeforePayingAgain((payAgain) => api.post('/veo-flow/videos', { model: form.model, prompt: form.prompt, ratio: form.ratio, duration: form.duration,
+    const job = await askBeforePayingAgain((_, paidSeen) => api.post('/veo-flow/videos', { model: form.model, prompt: form.prompt, ratio: form.ratio, duration: form.duration,
       refImages: form.refImages.map((r) => r.value),
-      payAgain
+      paidSeen
     }))
     emit('job', job.id)
     submitted(job.id)

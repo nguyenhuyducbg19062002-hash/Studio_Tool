@@ -33,8 +33,8 @@ public class ImageGenerationRequest {
 
     private boolean watermark;
 
-    /** Đồng ý gửi dù lượt trước có thể đã tính tiền. */
-    private boolean payAgain;
+    /** Các lượt trước có thể đã tính tiền mà người dùng đã được hỏi và vẫn muốn gửi mới (PaidAsk). */
+    private java.util.List<String> paidSeen;
 
     @Pattern(regexp = "jpeg|png", message = "outputFormat phải là jpeg hoặc png")
     private String outputFormat;

@@ -38,11 +38,19 @@ public class JobContext {
     /** Đã gửi mà không rõ bên kia nhận chưa. */
     private volatile boolean maybeSent;
     private final WorkGate gate;
-    private final java.util.function.BiConsumer<String, Boolean> taskSaver;
+    private final Saver saver;
+    /** Ảnh đã tạo xong, chờ tải về. */
+    private final List<String> links = new CopyOnWriteArrayList<>();
 
-    JobContext(String id, String type, String title, Instant createdAt, WorkGate gate, java.util.function.BiConsumer<String, Boolean> taskSaver) {
+    /** Ghi vào DB ngay lúc gửi, để app bị tắt ngang vẫn biết đã trả tiền gì. */
+    interface Saver {
+        void save(String task, boolean maybePaid, List<String> links);
+    }
+
+
+    JobContext(String id, String type, String title, Instant createdAt, WorkGate gate, Saver saver) {
         this.gate = gate;
-        this.taskSaver = taskSaver;
+        this.saver = saver;
         this.id = id;
         this.type = type;
         this.title = title;
@@ -64,10 +72,11 @@ public class JobContext {
     }
 
     /** Job cũ chạy tiếp: việc đã gửi và các file đã có từ trước. */
-    void restore(String task, List<Long> files) {
+    void restore(String task, List<Long> files, List<String> waiting) {
         taskId = task;
         awaitingResult = true;
         fileIds.addAll(files);
+        links.addAll(waiting);
     }
 
     /** Gửi việc tạo video: lưu mã việc vào DB ngay để app tắt giữa chừng thì lần sau lấy kết quả về. */
@@ -77,7 +86,7 @@ public class JobContext {
             taskId = id;
             awaitingResult = true;
             try {
-                taskSaver.accept(id, true);
+                saver.save(id, true, links);
             } catch (RuntimeException e) { // mã còn trong bộ nhớ và log; lúc job xong lưu lại lần nữa
                 log.error("Job {}: chưa lưu được mã việc {}", this.id, id, e);
             }
@@ -92,7 +101,8 @@ public class JobContext {
 
     /** Lỗi lúc gửi mà không phải lời từ chối rõ ràng: nhớ lại để báo người dùng đừng gửi lại ngay. */
     private <T> T submitOnce(Callable<T> work) throws Exception {
-        taskSaver.accept(taskId, true); // app bị tắt ngang giữa lúc gửi thì lần sau vẫn biết mà hỏi
+        taskId = null; // việc mới: mã của việc trước (đã xong) không được đứng tên cho việc này
+        saver.save(null, true, links); // app bị tắt ngang giữa lúc gửi thì lần sau vẫn biết mà hỏi
         try {
             return work.call();
         } catch (Exception e) {
@@ -101,15 +111,36 @@ public class JobContext {
         }
     }
 
+    /** Ảnh đã tạo xong (đã tính tiền): nhớ link tới khi từng ảnh về máy. */
+    public void produced(List<String> made) {
+        links.addAll(made);
+        awaitingResult = !links.isEmpty();
+        try {
+            saver.save(taskId, awaitingResult, links);
+        } catch (RuntimeException e) { // link còn trong bộ nhớ, lúc job xong lưu lại lần nữa
+            log.error("Job {}: chưa lưu được link ảnh", id, e);
+        }
+    }
+
+    /** Ảnh của link này đã về máy và vào thư viện. */
+    public void fetched(String link, GeneratedFile f) {
+        links.remove(link);
+        addFile(f);
+        saver.save(taskId, awaitingResult, links);
+    }
+
     /** Có thể đã tính tiền mà không có kết quả: không rõ bên kia nhận chưa, hoặc đã gửi mà chưa lấy về. */
     boolean isMaybePaid() {
         return maybeSent || awaitingResult;
     }
 
     /** Nhà cung cấp nói rõ việc đã hỏng: không còn gì để chờ. */
-    void settled(Exception e) {
-        if (e instanceof ark.integration.byteplus.TaskFailedException || e instanceof BoyesirService.BoyesirTaskFailed
-                || e instanceof ark.integration.flow.FlowException f && ark.service.veo.VeoClipRunner.jobFailed(f.code())) awaitingResult = false;
+    public void settled(Exception e) {
+        if (!links.isEmpty()) return; // đã có ảnh, chỉ còn tải về
+        for (Throwable t = e; t != null; t = t.getCause()) {
+            if (t instanceof ark.integration.byteplus.TaskFailedException || t instanceof BoyesirService.BoyesirTaskFailed
+                    || t instanceof ark.integration.flow.FlowException f && ark.service.veo.VeoClipRunner.jobFailed(f.code())) awaitingResult = false;
+        }
     }
 
     /** Vòng chờ phải thoát: người dùng bấm Dừng, hoặc app dừng việc nền. */
@@ -128,7 +159,7 @@ public class JobContext {
     }
 
     public void addFile(GeneratedFile f) {
-        awaitingResult = false;
+        awaitingResult = !links.isEmpty();
         fileIds.add(f.getId());
     }
 

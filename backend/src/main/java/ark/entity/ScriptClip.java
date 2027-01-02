@@ -114,6 +114,21 @@ public class ScriptClip {
     private String excelRefCodes;
     private Integer excelDuration;
 
+    /** Bỏ bản Excel đang chờ: người dùng vừa chọn gửi bản khác. Prompt sửa tay thì vẫn nhớ bản Excel để lấy lại. */
+    public void dropExcel() {
+        if (!isPromptEdited()) excelPrompt = null;
+        excelRefCodes = null;
+        excelDuration = null;
+    }
+
+    /** Clip mới giống hệt các clip đã trả tiền (mã) vừa biến mất khỏi Excel mà không đoán được cặp nào: hỏi trước khi gửi. null = không. */
+    @Column(length = 300)
+    private String twinOf;
+
+    public boolean isTwin() {
+        return twinOf != null && taskId == null && status != Status.SUCCEEDED && status != Status.GENERATING;
+    }
+
     /** Gửi mới: dùng bản Excel mới nhất, trừ phần người dùng đã tự sửa. */
     public void applyExcel() {
         if (excelPrompt != null && !isPromptEdited()) {
@@ -188,6 +203,16 @@ public class ScriptClip {
     /** Đã gửi mà không biết nhà cung cấp nhận chưa, cũng không có mã để hỏi: không được tự gửi lại. */
     public boolean maybeSent() {
         return taskId == null && sendingAt != null && status != Status.GENERATING && status != Status.SUCCEEDED;
+    }
+
+    /** Đã trả tiền hoặc có thể đã trả: có video, còn mã việc, hoặc chưa chắc. */
+    public boolean paid() {
+        return status == Status.SUCCEEDED || taskId != null || sendingAt != null;
+    }
+
+    /** Chạy hàng loạt không được gửi clip này: đã bỏ khỏi Excel và không còn việc nào để lấy về. */
+    public boolean droppedFromExcel() {
+        return isRemovedFromSource() && taskId == null;
     }
 
     /** Đã gửi (còn mã việc) mà chưa có video: bên kia có thể vẫn đang tạo / đã tính tiền. */

@@ -95,7 +95,7 @@ async function submit() {
   submitting.value = true
   try {
     const omni = form.mode === 'OMNI'
-    const job = await askBeforePayingAgain((payAgain) => api.post('/videos/generations', {
+    const job = await askBeforePayingAgain((_, paidSeen) => api.post('/videos/generations', {
       model: form.model,
       mode: form.mode,
       prompt: form.prompt,
@@ -113,7 +113,7 @@ async function submit() {
       cameraFixed: form.cameraFixed,
       returnLastFrame: form.returnLastFrame,
       outputFormat: model.value?.is25 ? form.outputFormat : null,
-      payAgain
+      paidSeen
     }))
     jobId.value = job.id
     submitted(job.id)

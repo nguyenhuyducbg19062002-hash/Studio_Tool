@@ -42,6 +42,18 @@ async function cancel() {
   await api.post(`/jobs/${props.jobId}/cancel`)
 }
 
+const fetching = ref(false)
+/** Ảnh đã tạo xong mà chưa về máy: chỉ tải lại, không gửi mới. */
+async function fetchImages() {
+  fetching.value = true
+  try {
+    job.value = await api.post(`/jobs/${props.jobId}/fetch-images`)
+    poll()
+  } finally {
+    fetching.value = false
+  }
+}
+
 watch(
   () => props.jobId,
   () => {
@@ -75,6 +87,7 @@ onBeforeUnmount(() => clearTimeout(timer))
     <div class="space-y-4 p-5">
       <el-alert v-if="pollError" :title="'Mất kết nối khi theo dõi job – đang thử lại… (' + pollError.message + ')'" type="warning" :closable="false" show-icon />
       <el-alert v-if="job?.error" :title="job.error" type="error" :closable="false" show-icon />
+      <el-button v-if="job?.canFetch && job.status !== 'RUNNING'" type="primary" :loading="fetching" @click="fetchImages">Lấy lại ảnh</el-button>
       <pre
         ref="logBox"
         class="max-h-56 overflow-auto whitespace-pre-wrap rounded-xl bg-zinc-950 p-4 font-mono text-xs leading-relaxed text-zinc-300 shadow-inner"

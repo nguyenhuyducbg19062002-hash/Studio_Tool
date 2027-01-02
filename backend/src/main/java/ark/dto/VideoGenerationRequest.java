@@ -48,8 +48,8 @@ public class VideoGenerationRequest {
     private boolean generateAudio = true;
     private boolean watermark;
 
-    /** Đồng ý gửi dù lượt trước có thể đã tính tiền. */
-    private boolean payAgain;
+    /** Các lượt trước có thể đã tính tiền mà người dùng đã được hỏi và vẫn muốn gửi mới (PaidAsk). */
+    private java.util.List<String> paidSeen;
 
     @Min(-1)
     @Max(2147483647L)

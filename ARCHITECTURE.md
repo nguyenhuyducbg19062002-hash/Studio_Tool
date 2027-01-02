@@ -137,6 +137,8 @@ Thứ tự đợt: nhân vật, đạo cụ → ảnh 3D không gian `LOC-X.spac
 | `backend/src/main/java/ark/service/PayAgain.java` | Chặn gửi mới clip / ảnh có thể đã tính tiền hoặc đã xong, xóa dự án còn clip đã trả tiền khi chưa có `payAgain` (409 `MAYBE_PAID`); mọi đường "tạo lại" đi qua đây |
 | `backend/src/main/java/ark/service/TaskClips.java` | Trang Task video: task nào của clip nào, gắn task cho clip chưa chắc đã gửi, gỡ task gắn nhầm |
 | `backend/src/main/java/ark/exception/PlainError.java` | Đổi lỗi kỹ thuật thành lời: đã gửi chưa, mất tiền không, làm gì tiếp |
+| `backend/src/main/java/ark/service/PaidAsk.java` | Trang tạo lẻ: hỏi về lượt cũ cùng loại, cùng nhà cung cấp có thể đã tính tiền; đồng ý chỉ tính cho đúng lượt đã nêu (`paidSeen`) |
+| `backend/src/main/java/ark/service/ImageFetcher.java` | Trang Tạo ảnh: tải ảnh đã tạo xong về máy, tách khỏi lúc gửi; `POST /jobs/{id}/fetch-images` tải lại không gửi mới |
 | `backend/src/test/java/ark/testing/KeepOffRealData.java` | Tự áp cho mọi lớp test: không cho ghi vào thư mục dữ liệu thật của người dùng |
 | `backend/src/main/java/ark/service/ScriptRunner.java` | Hàng đợi clip, gửi Veo / Seedance, thử lại, tải video |
 | `backend/src/main/java/ark/service/ClipRunnerVeo.java` | Clip chạy Veo + chuyển dự phòng sang Seedance |
@@ -212,7 +214,8 @@ Thứ tự đợt: nhân vật, đạo cụ → ảnh 3D không gian `LOC-X.spac
 | `frontend/src/components/AccountBar.vue` | Tài khoản đang dùng + Đăng xuất (hỏi lại kèm số việc đang chạy, chữ chưa lưu) |
 | `frontend/src/composables/drafts.js` | Nháp chữ đang gõ và chỗ đang làm trong localStorage; không dùng cho khóa, mật khẩu |
 | `frontend/src/composables/useScriptDrafts.js` | Nháp của trang Kịch bản; bản đã lưu đổi từ nơi khác thì không đè, mời người dùng chọn |
-| `frontend/src/composables/payAgain.js` | Gặp `MAYBE_PAID` thì hỏi rồi gọi lại với `payAgain` |
+| `frontend/src/composables/payAgain.js` | Gặp `MAYBE_PAID` thì hỏi rồi gọi lại với `payAgain` / `paidSeen` |
+| `frontend/src/composables/holdRows.js` | Đang gõ trong chi tiết clip thì danh sách đứng yên để không mất ô đang gõ |
 | `frontend/src/components/festive/` | Hiệu ứng Tết của màn đăng nhập (dùng biến `--gate-*/--accent-*` ở `style.css`): `TetPetals` (canvas hoa mai/đào rơi), `TetLanterns` (lồng đèn đung đưa SVG/CSS), `TetConfetti` (pháo giấy một lần); tôn trọng `prefers-reduced-motion`, tạm dừng khi ẩn tab, dọn sạch khi rời màn |
 | `frontend/src/api.js` | Cổng gọi backend (403 `NEED_LICENSE` → phát sự kiện `need-license`, không toast) |
 | `frontend/src/router.js` | Định tuyến các trang |

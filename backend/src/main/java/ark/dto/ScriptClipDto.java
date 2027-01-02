@@ -27,6 +27,10 @@ public record ScriptClipDto(Long id, String code, int seq, String sceneTitle, St
                             boolean refsEdited,
                             /** Prompt sửa tay; excelPrompt = bản Excel khác bản sửa tay (null = giống / chưa nhập lại). */
                             boolean promptEdited, String excelPrompt,
+                            /** Ảnh / thời lượng mới trong Excel chưa áp (null = không khác). */
+                            String excelRefCodes, Integer excelDuration,
+                            /** Giống hệt clip đã trả tiền vừa biến mất khỏi Excel. */
+                            String twinOf,
                             /** Lần nhập lại gần nhất Excel không còn clip này – không chạy nữa. */
                             boolean removedFromSource,
                             /** Nâng 4K (null = chưa đưa đi nâng). */

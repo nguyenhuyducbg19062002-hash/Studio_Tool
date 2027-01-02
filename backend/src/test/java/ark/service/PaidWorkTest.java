@@ -29,6 +29,7 @@ import ark.config.Config;
 import ark.entity.JobRecord;
 import ark.entity.ScriptClip;
 import ark.entity.ScriptProject;
+import ark.integration.byteplus.Models;
 import ark.repository.JobRecordRepository;
 import ark.repository.ScriptClipRepository;
 import ark.repository.ScriptProjectRepository;
@@ -227,11 +228,107 @@ class PaidWorkTest {
         postJson(url, VIDEO.formatted("")).andExpect(status().isConflict());
         assertEquals(1, ark.submits());
         ark.done = true;
-        postJson(url, VIDEO.formatted(",\"payAgain\":true")).andExpect(status().isAccepted());
+        postJson(url, VIDEO.formatted(",\"paidSeen\":[\"" + onlyJob().getId() + "\"]")).andExpect(status().isAccepted());
         onlyJob();
         postJson(url, VIDEO.formatted("")).andExpect(status().isAccepted()); // đã đồng ý một lần thì thôi hỏi
         onlyJob();
         assertEquals(3, ark.submits());
+    }
+
+    /** Lượt BytePlus chưa chắc; đồng ý gửi ở boyesir không được xóa cảnh báo của BytePlus. */
+    @Test
+    void agreeingAtOneProviderKeepsTheWarningOfAnother() throws Exception {
+        gate.open();
+        config.setBoyesirKey("khoa-gia");
+        config.setString("boyesir_base_url", ark.url());
+        ark.submitStatus = 500;
+        String bytePlus = "/api/v1/videos/generations", boyesir = "/api/v1/boyesir/videos";
+        postJson(bytePlus, VIDEO.formatted("")).andExpect(status().isAccepted());
+        onlyJob();
+        String body = "{\"model\":\"nd-seedance-2.0-720p\",\"prompt\":\"chó\",\"duration\":5}";
+        postJson(boyesir, body).andExpect(status().isAccepted()); // máy chủ giả trả câu không đọc được → chưa chắc
+        onlyJob();
+        assertEquals(2, jobs.findAll().stream().filter(j -> Boolean.TRUE.equals(j.getMaybePaid())).count());
+        postJson(bytePlus, VIDEO.formatted("")).andExpect(status().isConflict());
+        assertEquals(1, ark.submits());
+    }
+
+    private static final String IMAGE = "{\"model\":\"" + Models.IMAGE.get(0).id() + "\",\"prompt\":\"mèo\",\"size\":\"2K\"}";
+
+    /** Ảnh đã tạo (đã tính tiền) mà tải về lỗi: nói đúng là đã tính tiền, bấm lại thì hỏi. */
+    @ParameterizedTest
+    @ValueSource(strings = {"500", "http://khong-co-may-nay.invalid/i.jpeg"})
+    void anImageMadeButNotDownloadedIsStillPaid(String why) throws Exception {
+        gate.open();
+        if (why.equals("500")) ark.downloadStatus = 500;
+        else ark.submitBody = "{\"data\":[{\"url\":\"" + why + "\"}]}";
+        postJson("/api/v1/images/generations", IMAGE).andExpect(status().isAccepted());
+        JobRecord j = onlyJob();
+        assertEquals(JobRecord.Status.FAILED, j.getStatus());
+        assertTrue(j.getError().contains("đã tính tiền"), j.getError());
+        ark.downloadStatus = 200;
+        postJson("/api/v1/images/generations", IMAGE).andExpect(status().isConflict());
+        if (why.equals("500")) {
+            mvc.perform(post("/api/v1/jobs/" + j.getId() + "/fetch-images")).andExpect(status().isOk());
+            JobRecord again = onlyJob();
+            assertEquals(JobRecord.Status.SUCCEEDED, again.getStatus());
+            assertTrue(!again.hasLinks() && !Boolean.TRUE.equals(again.getMaybePaid()));
+        }
+        assertEquals(1, ark.images());
+    }
+
+    /** Đường tải chập chờn: tự tải lại, không gửi lần hai. */
+    @Test
+    void aShakyDownloadIsTriedAgain() throws Exception {
+        gate.open();
+        ark.downloadStatus = 503;
+        postJson("/api/v1/images/generations", IMAGE).andExpect(status().isAccepted());
+        waitFor(() -> ark.images() == 1, 20);
+        Thread.sleep(800);
+        ark.downloadStatus = 200;
+        assertEquals(JobRecord.Status.SUCCEEDED, onlyJob().getStatus());
+        assertEquals(1, ark.images());
+    }
+
+    /** Trả lời 200 không đọc được: câu lỗi phải nói có thể đã tính tiền. */
+    @Test
+    void anEmptyAnswerSaysItMayHaveCost() throws Exception {
+        gate.open();
+        ark.submitBody = "{}";
+        postJson("/api/v1/videos/generations", VIDEO.formatted("")).andExpect(status().isAccepted());
+        assertTrue(onlyJob().getError().contains("có thể đã tính tiền"), onlyJob().getError());
+        ark.submitBody = "<html>";
+        jobs.deleteAll();
+        postJson("/api/v1/images/generations", IMAGE).andExpect(status().isAccepted());
+        assertTrue(onlyJob().getError().contains("có thể đã tính tiền"), onlyJob().getError());
+    }
+
+    /** boyesir nhiều video: app tắt ngang lúc gửi video 2 thì bản ghi không còn trỏ về video 1, chỉ còn dấu chưa chắc. */
+    @Test
+    void sendingTheNextVideoForgetsTheFirstTask() throws Exception {
+        gate.open();
+        JobRecord[] during = new JobRecord[1];
+        jobService.start("video", "t", c -> {
+            c.send(() -> "boyesir:1");
+            c.send(() -> {
+                during[0] = jobs.findAll().get(0);
+                return "boyesir:2";
+            });
+        });
+        onlyJob();
+        assertNull(during[0].getTaskId());
+        assertTrue(during[0].getMaybePaid());
+    }
+
+    /** Google báo video hỏng hẳn (lỗi được bọc lại): không còn gì để trả tiền lần hai. */
+    @Test
+    void aWrappedFlowFailureIsFinal() throws Exception {
+        gate.open();
+        jobService.start("video", "t", c -> {
+            c.send(() -> "veo:1:x");
+            throw new IllegalStateException("Google Flow: hỏng", new ark.integration.flow.FlowException("PUBLIC_ERROR_AUDIO_FILTERED", 0, "hỏng"));
+        });
+        assertTrue(!Boolean.TRUE.equals(onlyJob().getMaybePaid()));
     }
 
     /** Task báo hỏng thật thì báo lỗi ngay, không theo dõi lại mãi, và tạo lại không phải hỏi. */

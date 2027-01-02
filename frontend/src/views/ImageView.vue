@@ -59,7 +59,7 @@ async function submit() {
   fieldErrors.value = {}
   submitting.value = true
   try {
-    const job = await askBeforePayingAgain((payAgain) => api.post('/images/generations', {
+    const job = await askBeforePayingAgain((_, paidSeen) => api.post('/images/generations', {
       model: form.model,
       prompt: form.prompt,
       refs: form.refs.map((r) => r.value),
@@ -68,7 +68,7 @@ async function submit() {
       maxImages: form.maxImages,
       outputFormat: model.value?.outputFormat ? form.outputFormat : null,
       watermark: form.watermark,
-      payAgain
+      paidSeen
     }))
     jobId.value = job.id
     submitted(job.id)

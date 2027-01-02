@@ -23,6 +23,10 @@ public final class FakeArkServer implements AutoCloseable {
     public volatile boolean done;
     /** Mã HTTP trả cho lệnh gửi / lệnh hỏi (200 = bình thường). */
     public volatile int submitStatus = 200;
+    /** Thân yêu cầu tạo video cuối cùng (ảnh kèm theo thì rút gọn). */
+    public volatile String lastBody;
+    /** Nội dung trả cho lệnh tạo video / ảnh thay câu bình thường (null = bình thường). */
+    public volatile String submitBody;
     public volatile int pollStatus = 200;
     public volatile int downloadStatus = 200;
     public volatile long submitDelayMs;
@@ -60,8 +64,9 @@ public final class FakeArkServer implements AutoCloseable {
 
     private void handle(HttpExchange x) throws IOException {
         try (x) {
-            x.getRequestBody().readAllBytes();
+            String sent = new String(x.getRequestBody().readAllBytes(), java.nio.charset.StandardCharsets.UTF_8);
             String path = x.getRequestURI().getPath(), method = x.getRequestMethod();
+            if (method.equals("POST") && path.endsWith("/tasks")) lastBody = sent.replaceAll("data:[^\"]+", "anh");
             long seq;
             synchronized (this) { // số thứ tự lượt gửi: hai lượt cùng lúc không trùng mã
                 if (!method.equals("GET") || path.contains("/tasks")) calls.add(method + " " + path);
@@ -69,6 +74,8 @@ public final class FakeArkServer implements AutoCloseable {
             }
             if (path.endsWith("/v.mp4") || path.endsWith("/i.jpeg")) {
                 reply(x, downloadStatus, new byte[4096]);
+            } else if (submitBody != null && method.equals("POST") && (path.endsWith("/tasks") || path.endsWith("/images/generations"))) {
+                json(x, 200, submitBody);
             } else if (path.endsWith("/images/generations")) {
                 pause();
                 json(x, 200, "{\"data\":[{\"url\":\"" + url() + "/i.jpeg\",\"size\":\"1x1\"}]}");

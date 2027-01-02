@@ -46,6 +46,24 @@ public class JobRecord {
     /** Có thể đã tính tiền mà chưa có kết quả (ghi TRƯỚC khi gửi, xóa khi biết kết quả). null = false. */
     private Boolean maybePaid;
 
+    /** Nhà cung cấp (PaidAsk.Via), model và prompt của lượt tạo ảnh / video. null = việc khác. */
+    @Column(length = 20)
+    private String provider;
+    @Column(length = 120)
+    private String model;
+    @Lob
+    @Column(columnDefinition = "CLOB")
+    private String prompt;
+
+    /** Ảnh đã tạo xong (đã tính tiền) mà chưa tải về: mỗi dòng một link. */
+    @Lob
+    @Column(columnDefinition = "CLOB")
+    private String links;
+
+    public boolean hasLinks() {
+        return links != null && !links.isBlank();
+    }
+
     @Column(length = 2000)
     private String error;
 
