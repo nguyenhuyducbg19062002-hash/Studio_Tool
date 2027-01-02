@@ -284,9 +284,30 @@ function MoveFileEx(OldName, NewName: String; Flags: Cardinal): Boolean;
 
 { Chép jar qua file tạm cùng thư mục rồi đổi tên đè lên (REPLACE_EXISTING + WRITE_THROUGH): mất điện / bị huỷ giữa chừng thì
   jar cũ còn nguyên, không bao giờ có jar chép dở. }
+function FlushFileBuffers(Handle: THandle): Boolean;
+  external 'FlushFileBuffers@kernel32.dll stdcall';
+
+{ Ép nội dung xuống đĩa: WRITE_THROUGH chỉ bảo đảm việc đổi tên, mất điện ngay sau đó có thể còn jar rỗng }
+function FlushFile(Name: String): Boolean;
+var
+  F: TFileStream;
+begin
+  Result := False;
+  try
+    F := TFileStream.Create(Name, fmOpenReadWrite or fmShareDenyWrite);
+    try
+      Result := FlushFileBuffers(F.Handle);
+    finally
+      F.Free;
+    end;
+  except
+    Log('FlushFile: ' + GetExceptionMessage);
+  end;
+end;
+
 function ReplaceJar(Src, Dst: String): Boolean;
 begin
-  Result := FileCopy(Src, Dst + '.new', False) and MoveFileEx(Dst + '.new', Dst, 9);
+  Result := FileCopy(Src, Dst + '.new', False) and FlushFile(Dst + '.new') and MoveFileEx(Dst + '.new', Dst, 9);
   if not Result then DeleteFile(Dst + '.new');
 end;
 
