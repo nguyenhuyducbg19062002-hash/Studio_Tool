@@ -477,10 +477,11 @@ public class ScriptService {
     }
 
     public PageResponse<ScriptClipDto> clips(Long id, String status, String q, int page, int size) {
-        return clips(id, status, q, page, size, null);
+        return clips(id, status, q, page, size, null, Set.of());
     }
 
-    public PageResponse<ScriptClipDto> clips(Long id, String status, String q, int page, int size, Limits lim) {
+    /** {@code keep}: clip người dùng đang mở để sửa – luôn có mặt (ngoài {@code size}, không tính vào total) dù không còn khớp bộ lọc. */
+    public PageResponse<ScriptClipDto> clips(Long id, String status, String q, int page, int size, Limits lim, Set<Long> keep) {
         Map<String, ScriptReference> refs = refMap(id);
         ScriptRunner.RefCheck check = runner.refCheck(refs);
         List<ScriptClip> all = clips.findByProjectIdOrderBySeq(id);
@@ -522,7 +523,8 @@ public class ScriptService {
         }).toList();
         int from = Math.min((Math.max(page, 1) - 1) * size, filtered.size());
         int to = Math.min(from + size, filtered.size());
-        List<ScriptClip> pageClips = filtered.subList(from, to);
+        Set<Long> onPage = filtered.subList(from, to).stream().map(ScriptClip::getId).collect(Collectors.toSet());
+        List<ScriptClip> pageClips = all.stream().filter(c -> onPage.contains(c.getId()) || keep.contains(c.getId())).toList();
         // File video của cả trang tải bằng 1 truy vấn (trước đây 2 truy vấn cho MỖI clip – 100 clip/trang = 200 truy vấn mỗi 4 giây)
         Map<Long, ark.entity.GeneratedFile> pageFiles = new java.util.HashMap<>();
         files.findAllById(pageClips.stream().map(ScriptClip::getFileId).filter(java.util.Objects::nonNull).distinct().toList())

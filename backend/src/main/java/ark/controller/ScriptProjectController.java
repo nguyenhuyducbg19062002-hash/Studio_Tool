@@ -220,11 +220,12 @@ public class ScriptProjectController {
                                              @RequestParam(defaultValue = "20") @Min(1) @Max(200) int size,
                                              @RequestParam(required = false) Integer limImages,
                                              @RequestParam(required = false) Integer limSeconds,
-                                             @RequestParam(required = false) Integer limPrompt) {
+                                             @RequestParam(required = false) Integer limPrompt,
+                                             @RequestParam(defaultValue = "") java.util.Set<Long> keep) {
         service.project(id);
         ScriptService.Limits lim = limImages == null && limSeconds == null && limPrompt == null ? null
                 : new ScriptService.Limits(limImages, limSeconds, limPrompt);
-        return service.clips(id, status, q, page, size, lim);
+        return service.clips(id, status, q, page, size, lim, keep);
     }
 
     @GetMapping("/script-projects/{id}/references")

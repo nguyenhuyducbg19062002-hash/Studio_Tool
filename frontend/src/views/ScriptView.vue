@@ -57,12 +57,16 @@ const project = computed(() => (projects.data.value || []).find((p) => p.id === 
 const tab = ref(last.tab || 'clips')
 const filter = ref(last.filter || '')
 const query = reactive({ page: last.page || 1, size: last.size || 20, q: last.q || '' })
+let clipsAsked = ''
 const clips = useAsync(
-  () =>
-    api.get(`/script-projects/${currentId.value}/clips`, {
-      params: { page: query.page, size: query.size, status: filter.value || undefined, q: query.q || undefined, ...limitParams() },
-      silent: true
-    }),
+  () => {
+    const params = { page: query.page, size: query.size, status: filter.value || undefined, q: query.q || undefined, ...limitParams() }
+    const asked = JSON.stringify([currentId.value, params])
+    // tự làm mới: dòng đang mở vẫn ở lại dù không còn khớp bộ lọc, không thì ô đang gõ biến mất
+    const open = asked === clipsAsked ? clips.data.value.items.map((c) => c.id).filter((id) => expanded.value.includes(id)) : []
+    clipsAsked = asked
+    return api.get(`/script-projects/${currentId.value}/clips`, { params: { ...params, keep: open.join(',') || undefined }, silent: true })
+  },
   { initial: { items: [], total: 0 } }
 )
 const refs = useAsync(() => api.get(`/script-projects/${currentId.value}/references`, { silent: true }), { initial: [] })
