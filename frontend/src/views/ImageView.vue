@@ -1,6 +1,7 @@
 <script setup>
 import { ref, reactive, computed, watch, onActivated } from 'vue'
 import api from '../api'
+import { askBeforePayingAgain } from '../composables/payAgain'
 import { useFormDraft } from '../composables/drafts'
 import { useModelsStore } from '../stores/models'
 import { useReferencesStore } from '../stores/references'
@@ -58,7 +59,7 @@ async function submit() {
   fieldErrors.value = {}
   submitting.value = true
   try {
-    const job = await api.post('/images/generations', {
+    const job = await askBeforePayingAgain((payAgain) => api.post('/images/generations', {
       model: form.model,
       prompt: form.prompt,
       refs: form.refs.map((r) => r.value),
@@ -66,10 +67,11 @@ async function submit() {
       sequential: form.sequential,
       maxImages: form.maxImages,
       outputFormat: model.value?.outputFormat ? form.outputFormat : null,
-      watermark: form.watermark
-    })
+      watermark: form.watermark,
+      payAgain
+    }))
     jobId.value = job.id
-    submitted()
+    submitted(job.id)
   } catch (e) {
     fieldErrors.value = e.fields || {}
   } finally {

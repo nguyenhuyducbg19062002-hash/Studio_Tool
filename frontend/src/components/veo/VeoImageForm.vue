@@ -2,6 +2,7 @@
 import { ref, reactive } from 'vue'
 import api from '../../api'
 import RefPicker from '../RefPicker.vue'
+import { askBeforePayingAgain } from '../../composables/payAgain'
 import { useFormDraft } from '../../composables/drafts'
 import { useFlowImageModels } from '../../composables/useFlowImageModels'
 
@@ -22,12 +23,14 @@ async function submit() {
   }
   submitting.value = true
   try {
-    const job = await api.post('/veo-flow/images', { model: form.model, prompt: form.prompt, ratio: form.ratio, count: form.count,
-      refs: form.refs.map((r) => r.value) })
+    const job = await askBeforePayingAgain((payAgain) => api.post('/veo-flow/images', { model: form.model, prompt: form.prompt, ratio: form.ratio, count: form.count,
+      refs: form.refs.map((r) => r.value),
+      payAgain
+    }))
     emit('job', job.id)
-    submitted()
+    submitted(job.id)
   } catch (e) {
-    error.value = e.message
+    error.value = e.message || ''
   } finally {
     submitting.value = false
   }

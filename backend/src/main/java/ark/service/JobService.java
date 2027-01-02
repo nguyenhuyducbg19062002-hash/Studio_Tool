@@ -23,6 +23,7 @@ import ark.dto.JobDto;
 import ark.dto.PageResponse;
 import ark.entity.JobRecord;
 import ark.exception.GlobalExceptionHandler;
+import ark.exception.PayAgainException;
 import ark.exception.PlainError;
 import ark.repository.GeneratedFileRepository;
 import ark.repository.JobRecordRepository;
@@ -59,6 +60,21 @@ public class JobService implements BackgroundWork {
         if (n > 0) log.info("Marked {} interrupted job(s) as cancelled", n);
     }
 
+    /** Việc tạo ảnh / video tốn tiền: lượt trước cùng loại có thể đã tính tiền mà chưa có kết quả thì phải được đồng ý mới gửi. */
+    public synchronized JobDto create(String type, String title, boolean payAgain, Work work) {
+        List<JobRecord> open = jobRepository.findByTypeAndMaybePaidTrueAndStatusNotOrderByCreatedAtDesc(type, JobRecord.Status.RUNNING);
+        if (!open.isEmpty() && !payAgain) {
+            JobRecord last = open.get(0);
+            throw new PayAgainException(open.size() + " lượt tạo trước có thể đã tính tiền mà chưa có kết quả.\nGần nhất: “" + last.getTitle() + "” lúc "
+                    + java.time.format.DateTimeFormatter.ofPattern("HH:mm:ss dd/MM").withZone(java.time.ZoneId.systemDefault()).format(last.getCreatedAt())
+                    + (last.getTaskId() == null ? "" : ", mã " + last.getTaskId())
+                    + ".\nXem lịch sử bên nhà cung cấp trước (BytePlus: trang Task video). Gửi mới là có thể trả tiền lần nữa.");
+        }
+        open.forEach(r -> r.setMaybePaid(false));
+        jobRepository.saveAll(open);
+        return start(type, title, work);
+    }
+
     public JobDto start(String type, String title, Work work) {
         JobRecord record = new JobRecord();
         record.setId(UUID.randomUUID().toString().substring(0, 8));
@@ -73,16 +89,17 @@ public class JobService implements BackgroundWork {
 
     private JobContext launch(JobRecord record, Work work, boolean again) {
         JobContext ctx = new JobContext(record.getId(), record.getType(), record.getTitle(), record.getCreatedAt(), gate,
-                task -> saveTask(record.getId(), task));
+                (task, maybePaid) -> saveSent(record.getId(), task, maybePaid));
         if (again) ctx.restore(record.getTaskId(), fileIds(record));
         running.put(ctx.getId(), ctx);
         pool.submit(() -> execute(ctx, work));
         return ctx;
     }
 
-    private void saveTask(String id, String task) {
+    private void saveSent(String id, String task, boolean maybePaid) {
         jobRepository.findById(id).ifPresent(r -> {
-            r.setTaskId(task);
+            if (task != null) r.setTaskId(task);
+            r.setMaybePaid(maybePaid);
             jobRepository.save(r);
         });
     }
@@ -122,6 +139,7 @@ public class JobService implements BackgroundWork {
         } catch (Exception e) {
             if (keepFollowing(ctx, e)) return; // finally vẫn lưu bản ghi
             log.warn("Job {} lỗi", ctx.getId(), e);
+            ctx.settled(e);
             ctx.setError(plain(ctx, e));
             ctx.setStatus(JobRecord.Status.FAILED);
             ctx.log("LỖI: " + ctx.getError());
@@ -131,6 +149,7 @@ public class JobService implements BackgroundWork {
                 r.setStatus(ctx.getStatus());
                 r.setError(ctx.getError());
                 r.setTaskId(ctx.getTaskId());
+                r.setMaybePaid(ctx.isMaybePaid());
                 r.setFileIds(ctx.getFileIds().stream().map(String::valueOf).collect(Collectors.joining(",")));
                 r.setLogs(String.join("\n", ctx.logs()));
                 r.setFinishedAt(ctx.getStatus() == JobRecord.Status.RUNNING ? null : Instant.now());
@@ -158,7 +177,7 @@ public class JobService implements BackgroundWork {
     /** Video đã gửi mà mất mạng lúc chờ / tải: để RUNNING cho JobResumer lấy tiếp, không báo hỏng (người dùng sẽ gửi lại). */
     private boolean keepFollowing(JobContext ctx, Exception e) {
         boolean network = e instanceof java.io.IOException && !(e instanceof java.nio.file.FileSystemException)
-                && !e.getClass().getName().startsWith("ark.integration.");
+                && !e.getClass().getName().startsWith("ark.");
         if (!network || ctx.cancelledByUser() || !JobRecord.VIDEO.equals(ctx.getType()) || !ctx.isAwaitingResult() || ctx.getTaskId() == null) return false;
         if (follows.merge(ctx.getId(), 1, Integer::sum) > FOLLOW_TRIES) return false;
         ctx.setStatus(JobRecord.Status.RUNNING);

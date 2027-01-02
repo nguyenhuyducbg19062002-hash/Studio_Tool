@@ -48,6 +48,9 @@ public class VideoGenerationRequest {
     private boolean generateAudio = true;
     private boolean watermark;
 
+    /** Đồng ý gửi dù lượt trước có thể đã tính tiền. */
+    private boolean payAgain;
+
     @Min(-1)
     @Max(2147483647L)
     private Long seed;

@@ -187,7 +187,7 @@ public final class VideoGenerator {
         String status = Json.str(task, "status");
         if (!"succeeded".equals(status)) {
             String err = Json.str(task, "error", "message");
-            throw new IOException("Task " + id + " không thành công: " + status
+            throw new TaskFailedException("Task " + id + " không thành công: " + status
                     + (err != null ? " – " + Json.str(task, "error", "code") + ": " + err : ""));
         }
         Path dir = outDir.resolve("videos");

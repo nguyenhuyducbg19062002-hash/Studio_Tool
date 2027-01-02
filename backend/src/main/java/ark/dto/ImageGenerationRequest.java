@@ -33,6 +33,9 @@ public class ImageGenerationRequest {
 
     private boolean watermark;
 
+    /** Đồng ý gửi dù lượt trước có thể đã tính tiền. */
+    private boolean payAgain;
+
     @Pattern(regexp = "jpeg|png", message = "outputFormat phải là jpeg hoặc png")
     private String outputFormat;
 }

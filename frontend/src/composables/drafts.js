@@ -1,4 +1,6 @@
 import { nextTick, watch } from 'vue'
+import { ElMessage } from 'element-plus'
+import api from '../api'
 
 /**
  * Chữ đang gõ chưa lưu, giữ trong localStorage để bị thu quyền / đăng xuất / app tự tắt vẫn còn. Lưu thật thì gọi dropDraft.
@@ -15,11 +17,16 @@ function read(k) {
     return null
   }
 }
+let warned = false
 function write(k, v) {
   try {
     localStorage.setItem(k, JSON.stringify(v))
-  } catch {
-    // hết chỗ / bị chặn: chữ vẫn còn trên màn hình
+    warned = false
+  } catch { // hết chỗ / bị chặn: chữ vẫn còn trên màn hình
+    if (!warned && k.startsWith(DRAFT)) {
+      ElMessage.warning({ message: 'Không giữ được nháp trên máy này (hết chỗ). Bấm Lưu hoặc chép chữ ra chỗ khác trước khi đóng app.', duration: 0, showClose: true, grouping: true })
+    }
+    warned = true
   }
 }
 function drop(k) {
@@ -55,10 +62,11 @@ const keepable = (v) => (Array.isArray(v) ? v.filter((x) => !isRef(x) || !String
 /**
  * Nháp của một form tạo ảnh / video.
  * @param ready Promise: danh mục model đã tải (đổi model đặt lại cỡ, thời lượng nên phải gán lại sau đó)
- * @returns hàm gọi khi đã gửi xong: xóa nháp
+ * @returns hàm gọi khi đã gửi, kèm mã job: job THÀNH CÔNG mới xóa nháp, lỗi thì chữ còn nguyên
  */
 export function useFormDraft(key, form, ready = null) {
-  const saved = readDraft(key)?.v
+  const { v: saved, job } = readDraft(key) || {}
+  if (job) dropWhenDone(key, job)
   if (saved) Object.assign(form, saved)
   let on = !saved
   Promise.resolve(ready).catch(() => {}).then(() => nextTick()).then(async () => {
@@ -74,5 +82,21 @@ export function useFormDraft(key, form, ready = null) {
     if (v.prompt?.trim()) saveDraft(key, v)
     else dropDraft(key)
   }, { deep: true })
-  return () => dropDraft(key)
+  return (jobId) => {
+    const d = readDraft(key)
+    if (!d) return
+    write(DRAFT + key, { ...d, job: jobId })
+    dropWhenDone(key, jobId)
+  }
+}
+
+/** Gõ tiếp sau khi gửi là nháp mới (không còn gắn job) nên không bị xóa theo. */
+async function dropWhenDone(key, job) {
+  for (;;) {
+    const s = await api.get(`/jobs/${job}`, { silent: true }).catch((e) => ({ status: e.status === 404 ? 'GONE' : 'RUNNING' }))
+    if (readDraft(key)?.job !== job) return
+    if (s.status === 'SUCCEEDED') return dropDraft(key)
+    if (s.status !== 'RUNNING') return
+    await new Promise((r) => setTimeout(r, 3000))
+  }
 }

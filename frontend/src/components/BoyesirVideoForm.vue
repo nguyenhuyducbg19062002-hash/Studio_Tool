@@ -3,6 +3,7 @@ import { ref, reactive, computed, watch, onMounted } from 'vue'
 import api from '../api'
 import { useSettingsStore } from '../stores/settings'
 import RefPicker from './RefPicker.vue'
+import { askBeforePayingAgain } from '../composables/payAgain'
 import { useFormDraft } from '../composables/drafts'
 
 /**
@@ -83,19 +84,20 @@ async function submit() {
   submitting.value = true
   try {
     const ref = form.mode === 'REF'
-    const job = await api.post('/boyesir/videos', {
+    const job = await askBeforePayingAgain((payAgain) => api.post('/boyesir/videos', {
       model: form.model, prompt: form.prompt, ratio: form.ratio, resolution: form.resolution || null,
       duration: form.duration, generateAudio: form.generateAudio, count: form.count,
       refImages: ref ? form.refImages.map((r) => r.value) : [],
       refVideos: ref ? form.refVideos.map((r) => r.value) : [],
       refAudios: ref ? form.refAudios.map((r) => r.value) : [],
       firstFrame: !ref ? form.firstFrame[0]?.value || null : null,
-      lastFrame: !ref ? form.lastFrame[0]?.value || null : null
-    })
+      lastFrame: !ref ? form.lastFrame[0]?.value || null : null,
+      payAgain
+    }))
     emit('job', job.id)
-    submitted()
+    submitted(job.id)
   } catch (e) {
-    error.value = e.message
+    error.value = e.message || ''
   } finally {
     submitting.value = false
   }

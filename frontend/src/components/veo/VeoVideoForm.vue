@@ -2,6 +2,7 @@
 import { ref, reactive, computed, watch } from 'vue'
 import api from '../../api'
 import RefPicker from '../RefPicker.vue'
+import { askBeforePayingAgain } from '../../composables/payAgain'
 import { useFormDraft } from '../../composables/drafts'
 
 /** Trang Tạo video – chế độ Veo (Google Flow): Veo 3 Lite / Veo 0 credit / Omni 1.2 bằng tài khoản Google (trang Veo). */
@@ -31,12 +32,14 @@ async function submit() {
   }
   submitting.value = true
   try {
-    const job = await api.post('/veo-flow/videos', { model: form.model, prompt: form.prompt, ratio: form.ratio, duration: form.duration,
-      refImages: form.refImages.map((r) => r.value) })
+    const job = await askBeforePayingAgain((payAgain) => api.post('/veo-flow/videos', { model: form.model, prompt: form.prompt, ratio: form.ratio, duration: form.duration,
+      refImages: form.refImages.map((r) => r.value),
+      payAgain
+    }))
     emit('job', job.id)
-    submitted()
+    submitted(job.id)
   } catch (e) {
-    error.value = e.message
+    error.value = e.message || ''
   } finally {
     submitting.value = false
   }

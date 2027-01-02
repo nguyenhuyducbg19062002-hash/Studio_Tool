@@ -6,7 +6,6 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.Callable;
 import java.util.concurrent.CopyOnWriteArrayList;
-import java.util.function.Consumer;
 
 import ark.entity.GeneratedFile;
 import ark.entity.JobRecord;
@@ -39,9 +38,9 @@ public class JobContext {
     /** Đã gửi mà không rõ bên kia nhận chưa. */
     private volatile boolean maybeSent;
     private final WorkGate gate;
-    private final Consumer<String> taskSaver;
+    private final java.util.function.BiConsumer<String, Boolean> taskSaver;
 
-    JobContext(String id, String type, String title, Instant createdAt, WorkGate gate, Consumer<String> taskSaver) {
+    JobContext(String id, String type, String title, Instant createdAt, WorkGate gate, java.util.function.BiConsumer<String, Boolean> taskSaver) {
         this.gate = gate;
         this.taskSaver = taskSaver;
         this.id = id;
@@ -78,7 +77,7 @@ public class JobContext {
             taskId = id;
             awaitingResult = true;
             try {
-                taskSaver.accept(id);
+                taskSaver.accept(id, true);
             } catch (RuntimeException e) { // mã còn trong bộ nhớ và log; lúc job xong lưu lại lần nữa
                 log.error("Job {}: chưa lưu được mã việc {}", this.id, id, e);
             }
@@ -93,12 +92,24 @@ public class JobContext {
 
     /** Lỗi lúc gửi mà không phải lời từ chối rõ ràng: nhớ lại để báo người dùng đừng gửi lại ngay. */
     private <T> T submitOnce(Callable<T> work) throws Exception {
+        taskSaver.accept(taskId, true); // app bị tắt ngang giữa lúc gửi thì lần sau vẫn biết mà hỏi
         try {
             return work.call();
         } catch (Exception e) {
             maybeSent = ark.service.access.SubmitUncertain.unclear(e);
             throw e;
         }
+    }
+
+    /** Có thể đã tính tiền mà không có kết quả: không rõ bên kia nhận chưa, hoặc đã gửi mà chưa lấy về. */
+    boolean isMaybePaid() {
+        return maybeSent || awaitingResult;
+    }
+
+    /** Nhà cung cấp nói rõ việc đã hỏng: không còn gì để chờ. */
+    void settled(Exception e) {
+        if (e instanceof ark.integration.byteplus.TaskFailedException || e instanceof BoyesirService.BoyesirTaskFailed
+                || e instanceof ark.integration.flow.FlowException f && ark.service.veo.VeoClipRunner.jobFailed(f.code())) awaitingResult = false;
     }
 
     /** Vòng chờ phải thoát: người dùng bấm Dừng, hoặc app dừng việc nền. */

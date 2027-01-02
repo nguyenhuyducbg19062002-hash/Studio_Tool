@@ -53,7 +53,7 @@ class SubmitAnswerTest {
     private static boolean maybe(Exception e) {
         WorkGate gate = new WorkGate();
         gate.open();
-        JobContext ctx = new JobContext("j", "video", "t", Instant.now(), gate, id -> {});
+        JobContext ctx = new JobContext("j", "video", "t", Instant.now(), gate, (id, paid) -> {});
         assertThrows(Exception.class, () -> ctx.send(() -> {
             throw e;
         }));

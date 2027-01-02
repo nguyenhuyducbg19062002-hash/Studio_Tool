@@ -45,7 +45,7 @@ public class GenerationService {
         ArkClient client = ArkClient.from(config);
         Path outDir = config.outputDir();
 
-        return jobs.start("image", "Tạo ảnh – " + p.model.name(), ctx -> {
+        return jobs.create("image", "Tạo ảnh – " + p.model.name(), req.isPayAgain(), ctx -> {
             List<SavedOutput> saved = ctx.finishOnceStarted(() -> ImageGenerator.run(client, p, outDir, ctx::log));
             List<GeneratedFile> files = new ArrayList<>();
             for (SavedOutput o : saved) {
@@ -81,7 +81,7 @@ public class GenerationService {
         ArkClient client = ArkClient.from(config);
         Path outDir = config.outputDir();
 
-        return jobs.start("video", "Tạo video – " + p.model.name(), ctx -> {
+        return jobs.create("video", "Tạo video – " + p.model.name(), req.isPayAgain(), ctx -> {
             notes.forEach(ctx::log);
             String taskId = ctx.send(() -> VideoGenerator.submit(client, p, ctx::log));
             var task = VideoGenerator.waitFor(client, taskId, ctx::log, ctx::isCancelled);

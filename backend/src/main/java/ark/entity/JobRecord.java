@@ -43,6 +43,9 @@ public class JobRecord {
     @Column(length = 80)
     private String taskId;
 
+    /** Có thể đã tính tiền mà chưa có kết quả (ghi TRƯỚC khi gửi, xóa khi biết kết quả). null = false. */
+    private Boolean maybePaid;
+
     @Column(length = 2000)
     private String error;
 

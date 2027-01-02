@@ -442,7 +442,7 @@ public class BoyesirService {
                 list(b.get("refImages")), list(b.get("refVideos")), list(b.get("refAudios")), b.get("firstFrame"), b.get("lastFrame"));
         if (req.images().size() > MAX_IMAGES) throw new IllegalArgumentException("boyesir nhận tối đa " + MAX_IMAGES + " ảnh tham chiếu");
         int count = Math.max(1, Math.min(10, num(b.get("count"), 1)));
-        return jobs.start("video", "Tạo video – " + m.id() + " (boyesir)", ctx -> {
+        return jobs.create("video", "Tạo video – " + m.id() + " (boyesir)", Boolean.TRUE.equals(b.get("payAgain")), ctx -> {
             BoyesirClient c = client();
             Map<String, Object> body = payload(req, ctx::log);
             ctx.log(m.id() + " · " + body.get("duration") + " giây" + (body.get("ratio") != null ? " · " + body.get("ratio") : "")

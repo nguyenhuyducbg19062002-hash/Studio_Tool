@@ -2,6 +2,7 @@
 import { ref, reactive, computed, watch, onActivated } from 'vue'
 import { ElMessage } from 'element-plus'
 import api from '../api'
+import { askBeforePayingAgain } from '../composables/payAgain'
 import { useFormDraft } from '../composables/drafts'
 import { useModelsStore } from '../stores/models'
 import { useReferencesStore } from '../stores/references'
@@ -94,7 +95,7 @@ async function submit() {
   submitting.value = true
   try {
     const omni = form.mode === 'OMNI'
-    const job = await api.post('/videos/generations', {
+    const job = await askBeforePayingAgain((payAgain) => api.post('/videos/generations', {
       model: form.model,
       mode: form.mode,
       prompt: form.prompt,
@@ -111,10 +112,11 @@ async function submit() {
       seed: model.value?.seedAndCamera && form.seed !== '' ? Number(form.seed) : null,
       cameraFixed: form.cameraFixed,
       returnLastFrame: form.returnLastFrame,
-      outputFormat: model.value?.is25 ? form.outputFormat : null
-    })
+      outputFormat: model.value?.is25 ? form.outputFormat : null,
+      payAgain
+    }))
     jobId.value = job.id
-    submitted()
+    submitted(job.id)
   } catch (e) {
     fieldErrors.value = e.fields || {}
   } finally {

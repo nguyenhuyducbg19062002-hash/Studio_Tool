@@ -49,7 +49,7 @@ public class FlowGenerationService {
         int count = Math.max(1, Math.min(4, num(body.get("count"), 1)));
         List<Path> refs = localRefs(body.get("refs"));
         String name = FlowImageRequests.model(modelId).name();
-        return jobs.start("image", "Tạo ảnh – " + name + " (Google Flow)", ctx -> {
+        return jobs.create("image", "Tạo ảnh – " + name + " (Google Flow)", Boolean.TRUE.equals(body.get("payAgain")), ctx -> {
             Path dir = config.outputDir().resolve("images");
             Files.createDirectories(dir);
             for (int i = 1; i <= count; i++) {
@@ -79,7 +79,7 @@ public class FlowGenerationService {
             throw new IllegalArgumentException(model.name() + " nhận tối đa " + model.maxImages() + " ảnh tham chiếu (đang chọn " + refs.size() + ")");
         }
         int seconds = VeoModels.seconds(model.id(), num(body.get("duration"), 8), refs.isEmpty());
-        return jobs.start("video", "Tạo video – " + model.name() + " (Google Flow)", ctx -> {
+        return jobs.create("video", "Tạo video – " + model.name() + " (Google Flow)", Boolean.TRUE.equals(body.get("payAgain")), ctx -> {
             Path dir = config.outputDir().resolve("videos");
             Files.createDirectories(dir);
             Path target = dir.resolve("veo_" + LocalDateTime.now().format(STAMP) + ".mp4");
