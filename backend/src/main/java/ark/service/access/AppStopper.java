@@ -45,7 +45,13 @@ public class AppStopper {
 
     /** Dừng mọi việc nền rồi tắt app và các tiến trình con. */
     public void shutDown(String reason) {
+        LastClose.save(reason);
         run(reason, true);
+    }
+
+    /** Số việc nền đang chạy. */
+    public int activeWork() {
+        return works.orderedStream().mapToInt(BackgroundWork::activeWork).sum();
     }
 
     private void run(String reason, boolean andExit) {

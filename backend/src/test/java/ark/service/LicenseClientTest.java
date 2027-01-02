@@ -77,4 +77,18 @@ class LicenseClientTest {
         assertThrows(IllegalStateException.class, () -> client.login("a", "b"));
         assertEquals(before, Files.readString(store));
     }
+
+    /** Lỗi đăng nhập không in địa chỉ máy chủ hay mã HTTP. */
+    @Test
+    void loginErrorsAreInPlainWords() {
+        server.answer = new FakeLicenseServer.Answer(500, "<html>");
+        for (boolean down : new boolean[] {false, true}) {
+            if (down) server.close();
+            for (org.junit.jupiter.api.function.Executable call : new org.junit.jupiter.api.function.Executable[] {
+                    () -> client.login("a", "b"), () -> client.changePassword("a", "b", "cdefghij")}) {
+                String m = org.junit.jupiter.api.Assertions.assertThrows(IllegalStateException.class, call).getMessage();
+                assertFalse(m.contains("http") || m.contains("HTTP") || m.contains("127.0.0.1") || m.contains("500"), m);
+            }
+        }
+    }
 }

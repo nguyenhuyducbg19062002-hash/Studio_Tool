@@ -170,6 +170,15 @@ public class AccessGuard {
         }
     }
 
+    public int activeWork() {
+        return stopper.activeWork();
+    }
+
+    /** Đã hết giờ, app đang lưu rồi tắt: không nhận đăng nhập nữa. */
+    public synchronized boolean closing() {
+        return closing;
+    }
+
     private String minutes() {
         return graceMs >= 60_000 ? graceMs / 60_000 + " phút" : graceMs / 1000 + " giây";
     }

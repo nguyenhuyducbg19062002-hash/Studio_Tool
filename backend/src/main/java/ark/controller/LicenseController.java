@@ -28,19 +28,44 @@ public class LicenseController {
     @GetMapping("/status")
     public Map<String, Object> status(@RequestParam(defaultValue = "false") boolean force) {
         Map<String, Object> m = license.status(force);
+        if (guard.closing()) return closing(m);
         AccessGuard.Countdown c = guard.countdown();
         if (c != null) m.put("countdown", c); // đang đếm giờ dừng việc nền: bị thu quyền / đăng xuất / mất mạng
         return m;
     }
 
+    private static Map<String, Object> closing(Map<String, Object> m) {
+        String text = "App đang lưu và tắt. Mở lại sau ít giây rồi đăng nhập.";
+        m.put("allowed", false);
+        m.put("closing", true);
+        m.put("message", text);
+        m.put("error", text);
+        return m;
+    }
+
+    /** Lý do app tự tắt lần trước, chỉ trả về một lần. */
+    @GetMapping("/last-close")
+    public Map<String, Object> lastClose() {
+        String s = ark.service.access.LastClose.take();
+        return s == null ? Map.of() : Map.of("reason", s);
+    }
+
+    /** Số việc nền đang chạy, để hỏi lại trước khi đăng xuất. */
+    @GetMapping("/active-work")
+    public Map<String, Object> activeWork() {
+        return Map.of("count", guard.activeWork());
+    }
+
     @PostMapping("/login")
     public Map<String, Object> login(@RequestBody Map<String, String> b) {
+        if (guard.closing()) return closing(new java.util.HashMap<>());
         return license.login(String.valueOf(b.getOrDefault("username", "")).trim(), String.valueOf(b.getOrDefault("password", "")));
     }
 
     /** đổi mật khẩu khi bị buộc đổi (đăng nhập bằng mật khẩu tạm) */
     @PostMapping("/change-password")
     public Map<String, Object> changePassword(@RequestBody Map<String, String> b) {
+        if (guard.closing()) return closing(new java.util.HashMap<>());
         return license.changePassword(String.valueOf(b.getOrDefault("username", "")).trim(),
                 String.valueOf(b.getOrDefault("current", "")), String.valueOf(b.getOrDefault("next", "")));
     }

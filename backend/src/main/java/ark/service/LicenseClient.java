@@ -115,6 +115,8 @@ public class LicenseClient {
 
     // ------------------------------------------------------------------ đăng nhập / kiểm quyền
 
+    private static final String SERVER_TROUBLE = "Máy chủ đăng nhập đang trục trặc. Thử lại sau ít phút.";
+
     /** Đăng nhập bằng tài khoản do admin cấp. Lỗi (sai mật khẩu, máy khác, không có quyền app…) ném IllegalStateException với lời báo của máy chủ. */
     public synchronized Status login(String username, String password) throws Exception {
         ObjectNode b = JSON.createObjectNode().put("username", username).put("password", password).put("app", app)
@@ -123,11 +125,11 @@ public class LicenseClient {
         try {
             r = post("/api/client/login", b);
         } catch (Exception e) {
-            throw new IllegalStateException("Không kết nối được máy chủ đăng nhập (" + server + "). Kiểm tra mạng rồi thử lại.");
+            throw new IllegalStateException("Không kết nối được máy chủ đăng nhập. Kiểm tra mạng rồi thử lại.");
         }
         JsonNode j = parse(r.body());
         if (r.statusCode() != 200 || !j.path("ok").asBoolean())
-            throw new IllegalStateException(j.path("error").asText("Đăng nhập lỗi (HTTP " + r.statusCode() + ")."));
+            throw new IllegalStateException(j.path("error").asText(SERVER_TROUBLE));
         if (j.path("mustChange").asBoolean())   // mật khẩu tạm: chưa cấp khóa, phải đổi mật khẩu trước
             return new Status(State.NEED_CHANGE, j.path("message").asText("Mật khẩu tạm — đổi mật khẩu mới để vào app."), username, "", "", List.of(), 0);
         return saveSession(j, "Đã đăng nhập.");
@@ -141,11 +143,11 @@ public class LicenseClient {
         try {
             r = post("/api/client/change-password", b);
         } catch (Exception e) {
-            throw new IllegalStateException("Không kết nối được máy chủ (" + server + "). Kiểm tra mạng rồi thử lại.");
+            throw new IllegalStateException("Không kết nối được máy chủ đăng nhập. Kiểm tra mạng rồi thử lại.");
         }
         JsonNode j = parse(r.body());
         if (r.statusCode() != 200 || !j.path("ok").asBoolean())
-            throw new IllegalStateException(j.path("error").asText("Đổi mật khẩu lỗi (HTTP " + r.statusCode() + ")."));
+            throw new IllegalStateException(j.path("error").asText(SERVER_TROUBLE));
         return saveSession(j, "Đã đổi mật khẩu.");
     }
 
@@ -269,7 +271,7 @@ public class LicenseClient {
             Files.writeString(tmp, JSON.writeValueAsString(n), StandardCharsets.UTF_8);
             Files.move(tmp, store, java.nio.file.StandardCopyOption.REPLACE_EXISTING, java.nio.file.StandardCopyOption.ATOMIC_MOVE);
         } catch (Exception e) {
-            throw new IllegalStateException("Không ghi được " + store + ": " + e.getMessage());
+            throw new IllegalStateException("Không lưu được phiên đăng nhập vào máy (ổ đĩa đầy hoặc bị chặn ghi).");
         }
     }
 
