@@ -23,6 +23,7 @@ const attachClip = ref(null)
 const attaching = ref(false)
 /** Lệch bao nhiêu giây so với lúc task được tạo: số nhỏ nhất thường là clip đúng. */
 function gap(c) {
+  if (!attachFor.value) return '' // hộp đang đóng dần
   const s = Math.round(attachFor.value.created_at - new Date(c.sendingAt).getTime() / 1000)
   return ` (lệch ${Math.abs(s) < 600 ? Math.abs(s) + ' giây' : Math.round(Math.abs(s) / 60) + ' phút'})`
 }

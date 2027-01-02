@@ -586,6 +586,11 @@ const progress = computed(() => {
 
 let timer = null
 /** Lần tải nặng gần nhất (danh sách cảnh + thông số clip – ít khi đổi). */
+/** Dự án vừa mở / vừa nhập: đưa vào danh sách ngay để màn hình hiện đúng nó, không chờ lượt tải danh sách. */
+function showProject(p) {
+  projects.data.value = [p, ...(projects.data.value || []).filter((x) => x.id !== p.id)]
+  currentId.value = p.id
+}
 let heavyAt = 0
 /**
  * Tải lại dữ liệu. all = true (sau thao tác của người dùng): tải hết. Tự làm mới định kỳ (light): chỉ dự án + trang clip
@@ -760,7 +765,7 @@ async function importExcel(fileOrFiles, intoCurrent) {
     const r = await api.post('/script-projects/import', fd, { timeout: 300000 })
     if (currentId.value === pid) { // đã tự chuyển sang dự án khác trong lúc nhập thì để yên
       importResult.value = r
-      currentId.value = r.project.id
+      showProject(r.project)
     }
     ElMessage.success(`Đã nhập ${r.created + r.updated + r.unchanged} clip (${r.created} mới, ${r.updated} cập nhật)`)
     await refresh()
@@ -854,7 +859,7 @@ async function loadFolderScan() {
 watch(() => project.value?.id + '|' + (project.value?.rootDir || ''), loadFolderScan)
 async function onFolderOpened(r) {
   importResult.value = r.imported
-  currentId.value = r.project.id
+  showProject(r.project)
   folderScan.value = r.scan
   await refresh()
   refs.run()

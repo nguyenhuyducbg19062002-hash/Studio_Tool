@@ -85,7 +85,7 @@ public final class FakeArkServer implements AutoCloseable {
             } else if (method.equals("GET") && path.endsWith("/tasks")) {
                 json(x, 200, "{\"items\":[" + String.join(",", tasks.keySet().stream().sorted().map(id -> "{\"id\":\"" + id
                         + "\",\"model\":\"gia\",\"status\":\"" + state() + "\",\"created_at\":" + System.currentTimeMillis() / 1000
-                        + "}").toList()) + "],\"total\":" + tasks.size() + "}");
+                        + (done ? ",\"content\":{\"video_url\":\"" + url() + "/v.mp4\"}" : "") + "}").toList()) + "],\"total\":" + tasks.size() + "}");
             } else {
                 json(x, 200, "{\"items\":[],\"total\":0}");
             }
