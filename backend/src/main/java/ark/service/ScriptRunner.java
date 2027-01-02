@@ -221,7 +221,7 @@ public class ScriptRunner implements ark.service.access.BackgroundWork {
             if (running >= p.getMaxParallel()) return;
             if (active.containsKey(c.getId()) || c.maybeSent()) continue;
             if (p.isOnlySelected() && !c.isRunSelected()) continue; // chỉ chạy clip / cảnh đã chọn
-            List<String> missing = check.missing(c);
+            List<String> missing = c.getTaskId() != null ? List.of() : check.missing(c); // đã gửi thì chỉ lấy về, không cần ảnh
             if (!missing.isEmpty()) {
                 blocked++;
                 missingCodes.addAll(missing);
@@ -495,11 +495,11 @@ public class ScriptRunner implements ark.service.access.BackgroundWork {
                 api888Part.runApi888(clip, project, say);
                 return;
             }
-            Models.VideoModel model = Models.video(project.getModel());
             ArkClient client = ArkClient.from(config);
 
             String taskId = clip.getTaskId();
             if (taskId == null) {
+                Models.VideoModel model = Models.video(project.getModel());
                 VideoGenerator.Params p = params(clip, project, model, say);
                 say.accept("Đang gửi task lên Seedance (BytePlus " + model.id() + ")…");
                 taskId = send(clipId, "BytePlus · " + model.id(), () -> submitBytePlus(client, p, say));
@@ -532,7 +532,7 @@ public class ScriptRunner implements ark.service.access.BackgroundWork {
             Path target = freeTarget(project, clip, fmt == null ? "mp4" : fmt);
             say.accept("Đang tải video…");
             client.download(url, target);
-            GeneratedFile f = fileLibrary.recordFor(project.getId(), new SavedOutput(target, url), model.id(), clip.getPrompt(), taskId);
+            GeneratedFile f = fileLibrary.recordFor(project.getId(), new SavedOutput(target, url), Json.str(task, "model") != null ? Json.str(task, "model") : project.getModel(), clip.getPrompt(), taskId);
             assetHeals.remove(clipId);
             updateClip(clipId, c -> {
                 c.setStatus(ScriptClip.Status.SUCCEEDED);

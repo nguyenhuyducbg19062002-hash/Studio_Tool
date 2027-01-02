@@ -266,7 +266,8 @@ public class ScriptService {
     @Transactional
     public ScriptProjectDto resumeSelected(Long id) {
         ScriptProject p = project(id);
-        runChecks.checkCanRun(p);
+        if (clips.findByProjectIdAndStatusOrderByRunPriorityDescSeqAsc(id, ScriptClip.Status.PENDING).stream()
+                .anyMatch(c -> c.isRunSelected() && c.getTaskId() == null)) runChecks.checkCanRun(p);
         if (!p.isOnlySelected()) throw new IllegalStateException("Dự án không có lượt chạy clip đã chọn nào đang dở");
         p.setStatus(ScriptProject.Status.RUNNING);
         p.setPausedReason(null);
@@ -315,7 +316,7 @@ public class ScriptService {
             throw new IllegalStateException(clips.findByProjectIdOrderBySeq(id).stream().anyMatch(ScriptClip::maybeSent)
                     ? MAYBE_SENT : "Không có clip lỗi / đã huỷ");
         }
-        return startSelected(id, ids, c -> continueOrReset(c, 0));
+        return startSelected(id, runnable(id, ids), c -> continueOrReset(c, 0));
     }
 
     /**
@@ -338,10 +339,22 @@ public class ScriptService {
             throw new IllegalStateException("Các clip đã chọn đều đã xong hoặc đang tạo – tick “Tạo lại cả clip đã xong” nếu muốn tạo lại");
         }
         int prio = clips.maxPriority(id) + 1;
-        return startSelected(id, ids, c -> {
+        return startSelected(id, runnable(id, ids), c -> {
             if (c.getStatus() == ScriptClip.Status.PENDING) c.setRunPriority(prio);
             else continueOrReset(c, prio);
         });
+    }
+
+    /** Nền tảng đang chọn chưa chạy được: vẫn lấy về các clip đã gửi (ở nơi đã gửi), clip cần gửi mới thì để nguyên. */
+    private List<Long> runnable(Long id, List<Long> ids) {
+        try {
+            runChecks.checkCanRun(project(id));
+            return ids;
+        } catch (RuntimeException e) {
+            List<Long> sent = clips.findAllById(ids).stream().filter(ScriptClip::sentAndUnfinished).map(ScriptClip::getId).toList();
+            if (sent.isEmpty()) throw e;
+            return sent;
+        }
     }
 
     /** Danh sách cảnh (theo cột cảnh trong Excel, giữ thứ tự kịch bản) kèm số clip theo trạng thái – để chọn chạy theo cảnh. */
@@ -372,7 +385,7 @@ public class ScriptService {
      */
     private ScriptProjectDto startSelected(Long id, List<Long> clipIds, java.util.function.Consumer<ScriptClip> prepare) {
         ScriptProject before = project(id);
-        runChecks.checkCanRun(before);
+        boolean needsPlatform = false; // chỉ lấy video đã gửi thì không cần nền tảng đang chọn sẵn sàng
         boolean running = before.getStatus() == ScriptProject.Status.RUNNING;
         boolean runningAll = running && !before.isOnlySelected();
         // Lượt chọn mới (đang tạm dừng giữa một lượt chọn thì thêm vào lượt đó, không bỏ lựa chọn cũ)
@@ -381,8 +394,10 @@ public class ScriptService {
             prepare.accept(c);
             if (!runningAll) c.setRunSelected(true);
             clips.save(c);
+            needsPlatform |= c.getTaskId() == null;
         }
         ScriptProject p = project(id);
+        if (needsPlatform) runChecks.checkCanRun(p);
         if (!runningAll) {
             p.setOnlySelected(true);
             p.setStatus(ScriptProject.Status.RUNNING);
