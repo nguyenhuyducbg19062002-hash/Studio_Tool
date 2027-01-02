@@ -378,6 +378,7 @@ public class ScriptImportService {
                     e.setStatus(ScriptClip.Status.PENDING);
                     e.setAttempt(0);
                     e.setTaskId(null);
+                    e.setSendingAt(null);
                     e.setError(null);
                 }
             }

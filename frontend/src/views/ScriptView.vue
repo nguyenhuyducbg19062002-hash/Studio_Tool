@@ -884,6 +884,7 @@ function setDraftRefs(row, codes) {
   d.prompt = syncReferenceOrder(d.prompt, codes)
 }
 async function saveClip(row, run) {
+  if (run) await confirmPayAgain(row)
   const d = drafts[row.id]
   const refsChanged = d.refCodes && d.refCodes.join(',') !== (row.refCodes || []).join(',')
   await act('clip' + row.id, () => api.put(`/script-clips/${row.id}`, { ...d, refCodes: refsChanged ? d.refCodes : null, run }))
@@ -896,7 +897,22 @@ async function useExcelPrompt(row) {
   if (drafts[row.id]) drafts[row.id].prompt = row.excelPrompt
   ElMessage.success('Đã lấy lại prompt trong Excel')
 }
-const runClip = (row) => act('clip' + row.id, () => api.post(`/script-clips/${row.id}/run`))
+/** Gửi mới một clip mà lần trước có thể đã trả tiền: hỏi cho rõ. */
+async function confirmPayAgain(row) {
+  if (row.status !== 'FAILED' && row.status !== 'CANCELLED') return
+  if (!row.taskId && !row.maybeSent) return
+  await ElMessageBox.confirm(
+    row.taskId
+      ? `Clip ${row.code} đã gửi rồi (mã ${row.taskId}). Bấm “Lấy tiếp” ở clip này để nhận đúng video đó, không tốn thêm. Gửi mới sẽ bỏ mã cũ và có thể tính tiền lần nữa.`
+      : `Không chắc lần gửi trước của clip ${row.code} đã được nhận hay chưa. Hãy xem lịch sử bên nhà cung cấp trước: nếu đã có video thì gửi mới sẽ tính tiền lần nữa.`,
+    'Gửi mới clip ' + row.code, { type: 'warning', confirmButtonText: 'Vẫn gửi mới', cancelButtonText: 'Thôi' })
+}
+async function runClip(row) {
+  await confirmPayAgain(row)
+  await act('clip' + row.id, () => api.post(`/script-clips/${row.id}/run`))
+}
+/** Theo dõi / tải tiếp việc đã gửi, không gửi mới. */
+const followClip = (row) => act('clip' + row.id, () => api.post(`/script-projects/${currentId.value}/run-clips`, { clipIds: [row.id] }))
 async function cancelClip(row) {
   const src = taskSource(row.taskId)
   if (row.status === 'GENERATING' && src && src !== 'BytePlus') {
@@ -1161,7 +1177,7 @@ provide('scriptView', {
   isBytePlus, isVeoProject, jumpToRef, matchVpAssets, maxSeconds, onSelect, openPrompt, pickerFor,
   projMaxImages, projPromptMax, project, promptWriterName, prov, pushCharactersToVp, query, redo,
   redoDone, refFilter, refGroups, refState, refSummary, refs, rejectRef, rowSummary,
-  rowWarnings, runClip, runPicked, runScenes, runSelectedClips, saveClip, sceneSel, scenes,
+  rowWarnings, runClip, followClip, runPicked, runScenes, runSelectedClips, saveClip, sceneSel, scenes,
   search, selectedClips, sentSeconds, setDraftRefs, setRef, settings, showVp, sortedRefs,
   specUnsaved, stopRefs, submitRedo, syncOutfits, taskSource, tick, tiles, toggle,
   uploadFace, uploadRef, useExcelPrompt, useFixedPrompt, variantsOf, veoOverflowNote, vpPending
@@ -1280,7 +1296,7 @@ provide('scriptView', {
               <el-button v-else type="warning" plain :loading="busy === 'pause'" @click="pause">
                 <el-icon><VideoPause /></el-icon>&nbsp;Tạm dừng
               </el-button>
-              <el-button :disabled="!(project.counts.FAILED + project.counts.CANCELLED)" :loading="busy === 'retry'" @click="retryFailed">
+              <el-button :disabled="!(project.counts.FAILED + project.counts.CANCELLED)" :loading="busy === 'retry'" title="Clip đã gửi thì lấy tiếp video, chưa gửi thì gửi lại" @click="retryFailed">
                 <el-icon><RefreshLeft /></el-icon>&nbsp;Chạy lại clip lỗi ({{ project.counts.FAILED + project.counts.CANCELLED }})
               </el-button>
               <el-dropdown trigger="click" @command="downloadZip">

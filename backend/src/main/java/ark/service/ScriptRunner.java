@@ -144,8 +144,7 @@ public class ScriptRunner implements ark.service.access.BackgroundWork {
         for (ScriptClip c : clips.findByStatus(ScriptClip.Status.GENERATING)) {
             if (active.containsKey(c.getId()) || c.getTaskId() != null || c.getSendingAt() == null) continue;
             updateClip(c.getId(), x -> {
-                x.setStatus(ScriptClip.Status.FAILED);
-                x.setSendingAt(null);
+                x.setStatus(ScriptClip.Status.FAILED); // giữ sendingAt: chỉ "Tạo lại" mới gửi mới
                 x.setFinishedAt(Instant.now());
                 x.setError("Không chắc " + (x.getSentVia() == null ? "nhà cung cấp" : x.getSentVia()) + " đã nhận clip (app tắt đúng lúc đang gửi)"
                         + " – xem lịch sử bên đó, chưa có thì bấm Tạo lại");

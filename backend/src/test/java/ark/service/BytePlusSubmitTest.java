@@ -36,6 +36,7 @@ class BytePlusSubmitTest {
     @Autowired Config config;
     @Autowired ScriptProjectRepository projects;
     @Autowired ScriptClipRepository clips;
+    @Autowired ScriptService scripts;
 
     @BeforeEach
     void setUp() {
@@ -45,7 +46,7 @@ class BytePlusSubmitTest {
         config.setOutputDir(java.nio.file.Path.of("target", "test-data", "output").toAbsolutePath().toString());
         config.setString("upscale_enabled", "false");
         ARK.calls.clear();
-        ARK.submitStatus = ARK.pollStatus = 200;
+        ARK.submitStatus = ARK.pollStatus = ARK.downloadStatus = 200;
         ARK.done = false;
     }
 
@@ -95,5 +96,48 @@ class BytePlusSubmitTest {
         waitFor(() -> now(c).getStatus() == ScriptClip.Status.SUCCEEDED, 40);
         assertEquals(ScriptClip.Status.SUCCEEDED, now(c).getStatus(), now(c).getError());
         assertEquals(1, ARK.submits());
+    }
+
+    /** Clip lỗi nhưng đã trả tiền và có mã: "Chạy lại clip lỗi" chỉ tải tiếp, "Tạo lại" mới gửi mới. */
+    @Test
+    void retryingAFailedClipThatWasAlreadySentOnlyFetchesIt() throws Exception {
+        ARK.done = true;
+        ARK.downloadStatus = 500;
+        ScriptClip c = clip();
+        waitFor(() -> now(c).getStatus() == ScriptClip.Status.FAILED, 120);
+        assertEquals(ScriptClip.Status.FAILED, now(c).getStatus());
+        assertEquals("cgt-gia-1", now(c).getTaskId());
+        ARK.downloadStatus = 200;
+        scripts.retryFailed(c.getProjectId());
+        waitFor(() -> now(c).getStatus() == ScriptClip.Status.SUCCEEDED, 20);
+        assertEquals(ScriptClip.Status.SUCCEEDED, now(c).getStatus(), now(c).getError());
+        assertEquals(1, ARK.submits());
+
+        scripts.runClip(c.getId());
+        waitFor(() -> ARK.submits() == 2, 20);
+        assertEquals(2, ARK.submits(), "Tạo lại = gửi mới");
+    }
+
+    /** Chọn clip lỗi để chạy cũng chỉ theo dõi tiếp; clip không chắc đã gửi thì bỏ qua, chỉ "Tạo lại" mới gửi mới. */
+    @Test
+    void clipsThatMayHaveBeenSentAreNeverRetriedInBulk() throws Exception {
+        gate.close();
+        ScriptClip c = clip();
+        c.setStatus(ScriptClip.Status.FAILED);
+        c.setSendingAt(java.time.Instant.now());
+        c.setError("Không chắc");
+        clips.save(c);
+        gate.open();
+        org.junit.jupiter.api.Assertions.assertThrows(IllegalStateException.class, () -> scripts.retryFailed(c.getProjectId()));
+        ark.dto.ScriptRunClipsRequest q = new ark.dto.ScriptRunClipsRequest();
+        q.setClipIds(java.util.List.of(c.getId()));
+        org.junit.jupiter.api.Assertions.assertThrows(IllegalStateException.class, () -> scripts.runClips(c.getProjectId(), q));
+        Thread.sleep(3000);
+        assertEquals(0, ARK.submits());
+        ARK.done = true;
+        scripts.runClip(c.getId());
+        waitFor(() -> now(c).getStatus() == ScriptClip.Status.SUCCEEDED, 20);
+        assertEquals(1, ARK.submits());
+        org.junit.jupiter.api.Assertions.assertNull(now(c).getSendingAt());
     }
 }

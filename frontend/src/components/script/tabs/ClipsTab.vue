@@ -15,11 +15,14 @@ const {
   CLIP_STATUS, PROVIDER_LABEL, VEO_SPECS, analyzeBlock, busy, cancelClip, clearSelection, clipTable,
   clips, codesHint, currentVia, draftFit, draftSpec, drafts, expanded, filter,
   hasBytePlusKey, isBlockError, maxSeconds, onSelect, projMaxImages, projPromptMax, project, prov,
-  query, redo, redoDone, refs, rowSummary, rowWarnings, runClip, runPicked,
+  query, redo, redoDone, refs, rowSummary, rowWarnings, runClip, followClip, runPicked,
   runScenes, runSelectedClips, saveClip, sceneSel, scenes, search, selectedClips, sentSeconds,
   setDraftRefs, settings, specUnsaved, submitRedo, taskSource, tick, tiles, toggle,
   useExcelPrompt, useFixedPrompt, veoOverflowNote
 } = inject('scriptView')
+
+/** Clip lỗi / đã dừng nhưng đã gửi và còn mã việc. */
+const canFollow = (row) => (row.status === 'FAILED' || row.status === 'CANCELLED') && !!row.taskId
 </script>
 
 <template>
@@ -27,7 +30,7 @@ const {
     <div class="mb-4 grid gap-3 rounded-xl bg-slate-50 p-4 lg:grid-cols-[220px_1fr_auto] dark:bg-zinc-900/50">
       <el-input v-model="redo.codes" placeholder="Làm lại: 005, 012-015, 019A" clearable />
       <el-input v-model="redo.note" placeholder="Ghi chú sửa (tuỳ chọn, tiếng Anh) – được ghép vào cuối prompt, vd: keep CHAR_YVO's backpack on her left shoulder" clearable />
-      <el-button type="primary" :disabled="!redo.codes.trim()" :loading="busy === 'redo'" @click="submitRedo">
+      <el-button type="primary" :disabled="!redo.codes.trim()" :loading="busy === 'redo'" title="Gửi mới các clip này (tính tiền lại)" @click="submitRedo">
         <el-icon><RefreshRight /></el-icon>&nbsp;Làm lại các clip này
       </el-button>
     </div>
@@ -257,7 +260,7 @@ const {
             <ClipEngineTag :clip="row" :project="project" :veo-max-images="VEO_SPECS[project.veoModel]?.maxImages || VEO_SPECS.veo_3_lite.maxImages" />
           </template>
         </el-table-column>
-        <el-table-column label="Thao tác" width="185" align="left" header-align="left">
+        <el-table-column label="Thao tác" width="235" align="left" header-align="left">
           <template #default="{ row }">
             <!-- các nút luôn chung một dòng -->
             <div class="flex flex-nowrap items-center justify-start gap-1 whitespace-nowrap [&_.el-button]:!ml-0 [&_.el-button]:!px-1" @click.stop>
@@ -266,7 +269,8 @@ const {
                 :title="row.status === 'GENERATING' && taskSource(row.taskId) !== 'BytePlus' ? 'Nguồn này không có lệnh huỷ – chỉ ngừng theo dõi' : ''" @click="cancelClip(row)">
                 {{ row.status === 'GENERATING' && taskSource(row.taskId) && taskSource(row.taskId) !== 'BytePlus' ? 'Ngừng theo dõi' : 'Dừng' }}
               </el-button>
-              <el-button v-if="row.status !== 'GENERATING'" size="small" text type="primary" :loading="busy === 'clip' + row.id" title="Chỉ chạy clip này" @click="runClip(row)">{{ row.status === 'PENDING' ? 'Chạy ngay' : 'Tạo lại' }}</el-button>
+              <el-button v-if="canFollow(row)" size="small" text type="success" :loading="busy === 'clip' + row.id" title="Clip đã gửi rồi: hỏi / tải tiếp đúng video đó, không gửi mới" @click="followClip(row)">Lấy tiếp</el-button>
+              <el-button v-if="row.status !== 'GENERATING'" size="small" text type="primary" :loading="busy === 'clip' + row.id" :title="row.status === 'PENDING' ? 'Chỉ chạy clip này' : 'Gửi mới clip này (có thể tính tiền)'" @click="runClip(row)">{{ row.status === 'PENDING' ? 'Chạy ngay' : 'Tạo lại' }}</el-button>
               <el-button size="small" text @click="toggle(row)">Chi tiết</el-button>
             </div>
           </template>

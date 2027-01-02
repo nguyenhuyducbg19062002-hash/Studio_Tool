@@ -24,6 +24,7 @@ public final class FakeArkServer implements AutoCloseable {
     /** Mã HTTP trả cho lệnh gửi / lệnh hỏi (200 = bình thường). */
     public volatile int submitStatus = 200;
     public volatile int pollStatus = 200;
+    public volatile int downloadStatus = 200;
     public volatile long submitDelayMs;
 
     public FakeArkServer(int port) throws IOException {
@@ -63,7 +64,7 @@ public final class FakeArkServer implements AutoCloseable {
                 seq = submits();
             }
             if (path.endsWith("/v.mp4") || path.endsWith("/i.jpeg")) {
-                reply(x, 200, new byte[4096]);
+                reply(x, downloadStatus, new byte[4096]);
             } else if (path.endsWith("/images/generations")) {
                 pause();
                 json(x, 200, "{\"data\":[{\"url\":\"" + url() + "/i.jpeg\",\"size\":\"1x1\"}]}");

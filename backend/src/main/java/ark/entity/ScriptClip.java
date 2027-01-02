@@ -130,7 +130,7 @@ public class ScriptClip {
     @Column(length = 160)
     private String sentVia;
 
-    /** Đang gửi dở mà chưa có mã việc; còn giá trị lúc mở app = app chết giữa chừng, không chắc nhà cung cấp đã nhận. */
+    /** Lúc bắt đầu gửi, xóa khi biết kết quả; còn giá trị mà không có mã việc = không chắc nhà cung cấp đã nhận ({@link #maybeSent}). */
     private java.time.Instant sendingAt;
 
     @Column(length = 2000)
@@ -164,6 +164,11 @@ public class ScriptClip {
 
     private Instant startedAt;
     private Instant finishedAt;
+
+    /** Đã gửi mà không biết nhà cung cấp nhận chưa, cũng không có mã để hỏi: không được tự gửi lại. */
+    public boolean maybeSent() {
+        return taskId == null && sendingAt != null && status != Status.GENERATING;
+    }
 
     public List<String> refList() {
         return refCodes == null || refCodes.isBlank() ? List.of() : Arrays.asList(refCodes.split(","));

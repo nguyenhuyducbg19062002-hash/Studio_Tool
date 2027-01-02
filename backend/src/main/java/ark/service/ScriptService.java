@@ -166,11 +166,11 @@ public class ScriptService {
             if (turnedOff || !req.getVeoFallback()) {
                 // tắt chuyển Seedance: clip đã chuyển mà chưa chạy xong thì quay lại chạy Veo
                 for (ScriptClip c : clips.findByProjectIdOrderBySeq(id)) {
-                    if ("SEEDANCE".equals(c.getEngine()) && c.getStatus() != ScriptClip.Status.SUCCEEDED
+                    if ("SEEDANCE".equals(c.getEngine()) && c.getTaskId() == null && !c.maybeSent() // đã gửi thì để nhận cho xong
+                            && c.getStatus() != ScriptClip.Status.SUCCEEDED
                             && c.getStatus() != ScriptClip.Status.GENERATING) {
                         c.setEngine(null);
                         c.setFallbackReason(null);
-                        c.setTaskId(null);
                         c.setAttempt(0);
                         c.setError(null);
                         clips.save(c);
@@ -302,19 +302,25 @@ public class ScriptService {
         return toDto(projects.save(p));
     }
 
-    /** Chạy lại chỉ các clip lỗi / đã huỷ (không kéo theo clip chờ khác). */
+    /**
+     * Chạy lại chỉ các clip lỗi / đã huỷ (không kéo theo clip chờ khác). Clip đã gửi (còn mã việc) thì theo dõi / tải tiếp;
+     * clip không chắc đã gửi thì bỏ qua – chỉ nút "Tạo lại" mới gửi mới.
+     */
     @Transactional
     public ScriptProjectDto retryFailed(Long id) {
         List<Long> ids = clips.findByProjectIdOrderBySeq(id).stream()
                 .filter(c -> c.getStatus() == ScriptClip.Status.FAILED || c.getStatus() == ScriptClip.Status.CANCELLED)
-                .map(ScriptClip::getId).toList();
-        if (ids.isEmpty()) throw new IllegalStateException("Không có clip lỗi / đã huỷ");
-        return startSelected(id, ids, c -> resetForRun(c, 0));
+                .filter(c -> !c.maybeSent()).map(ScriptClip::getId).toList();
+        if (ids.isEmpty()) {
+            throw new IllegalStateException(clips.findByProjectIdOrderBySeq(id).stream().anyMatch(ScriptClip::maybeSent)
+                    ? MAYBE_SENT : "Không có clip lỗi / đã huỷ");
+        }
+        return startSelected(id, ids, c -> continueOrReset(c, 0));
     }
 
     /**
      * Chạy chỉ các clip được chọn (theo id và / hoặc theo cảnh). Clip đang tạo bỏ qua; clip đã xong chỉ tạo lại khi redoDone;
-     * clip đang chờ giữ nguyên (kể cả task đang theo dõi), clip lỗi / đã huỷ được đặt lại.
+     * clip đang chờ giữ nguyên (kể cả task đang theo dõi), clip lỗi / đã huỷ theo dõi tiếp việc đã gửi, chưa gửi thì đặt lại.
      */
     @Transactional
     public ScriptProjectDto runClips(Long id, ark.dto.ScriptRunClipsRequest req) {
@@ -324,16 +330,17 @@ public class ScriptService {
         if (wantIds.isEmpty() && wantScenes.isEmpty()) throw new IllegalArgumentException("Chưa chọn clip hoặc cảnh nào");
         List<ScriptClip> hit = clips.findByProjectIdOrderBySeq(id).stream()
                 .filter(c -> wantIds.contains(c.getId()) || wantScenes.contains(ScriptCodes.sceneOf(c))).toList();
-        List<Long> ids = hit.stream().filter(c -> c.getStatus() != ScriptClip.Status.GENERATING)
+        List<Long> ids = hit.stream().filter(c -> c.getStatus() != ScriptClip.Status.GENERATING && !c.maybeSent())
                 .filter(c -> req.isRedoDone() || c.getStatus() != ScriptClip.Status.SUCCEEDED)
                 .map(ScriptClip::getId).toList();
         if (ids.isEmpty()) {
+            if (hit.stream().anyMatch(ScriptClip::maybeSent)) throw new IllegalStateException(MAYBE_SENT);
             throw new IllegalStateException("Các clip đã chọn đều đã xong hoặc đang tạo – tick “Tạo lại cả clip đã xong” nếu muốn tạo lại");
         }
         int prio = clips.maxPriority(id) + 1;
         return startSelected(id, ids, c -> {
             if (c.getStatus() == ScriptClip.Status.PENDING) c.setRunPriority(prio);
-            else resetForRun(c, prio);
+            else continueOrReset(c, prio);
         });
     }
 
@@ -535,7 +542,7 @@ public class ScriptService {
         ScriptClip c = clip(clipId);
         if (c.getStatus() == ScriptClip.Status.GENERATING) throw new IllegalStateException("Clip đang tạo");
         int prio = clips.maxPriority(c.getProjectId()) + 1;
-        // Chỉ chạy clip này (clip đang chờ giữ task đang theo dõi, clip khác thì tạo lại)
+        // Chỉ chạy clip này (clip đang chờ giữ task đang theo dõi, clip khác = nút "Tạo lại": bỏ mã cũ, gửi mới)
         startSelected(c.getProjectId(), List.of(clipId), x -> {
             if (x.getStatus() == ScriptClip.Status.PENDING) x.setRunPriority(prio);
             else resetForRun(x, prio);
@@ -553,10 +560,27 @@ public class ScriptService {
         return toDto(clip(clipId), runner.refCheck(refMap(c.getProjectId())));
     }
 
+    private static final String MAYBE_SENT = "Không chắc nhà cung cấp đã nhận clip – xem lịch sử bên đó; chưa có thì bấm “Tạo lại” ở từng clip để gửi mới";
+
+    /** Chạy lại clip lỗi / đã huỷ: đã trả tiền và còn mã việc thì chỉ theo dõi / tải tiếp, không gửi lần hai. */
+    private static void continueOrReset(ScriptClip c, int priority) {
+        if (c.getTaskId() == null || c.getStatus() == ScriptClip.Status.SUCCEEDED) {
+            resetForRun(c, priority);
+            return;
+        }
+        c.setStatus(ScriptClip.Status.PENDING);
+        c.setAttempt(0);
+        c.setError(null);
+        c.setFinishedAt(null);
+        c.setRunPriority(priority);
+    }
+
+    /** Gửi mới hoàn toàn (làm lại / sửa rồi chạy): bỏ mã việc cũ. */
     private static void resetForRun(ScriptClip c, int priority) {
         c.setStatus(ScriptClip.Status.PENDING);
         c.setAttempt(0);
         c.setTaskId(null);
+        c.setSendingAt(null);
         c.setError(null);
         c.setFinishedAt(null);
         c.setRunPriority(priority);
@@ -965,7 +989,7 @@ public class ScriptService {
                 .timecode(c.getTimecode()).duration(c.getDuration()).refCodes(c.refList())
                 .missingRefs(check.missing(c)).prompt(c.getPrompt()).promptVi(c.getPromptVi())
                 .dialogue(c.getDialogue()).note(c.getNote()).warnings(c.warningList()).status(c.getStatus())
-                .attempt(c.getAttempt()).taskId(c.getTaskId()).error(err).errorTitle(f == null ? null : f.title()).errorHint(f == null ? null : f.hint())
+                .attempt(c.getAttempt()).taskId(c.getTaskId()).maybeSent(c.maybeSent()).error(err).errorTitle(f == null ? null : f.title()).errorHint(f == null ? null : f.hint())
                 .errorCode(f == null ? null : f.code()).file(dtoParts.fileDto(c.getFileId(), pageFiles))
                 .startedAt(c.getStartedAt()).finishedAt(c.getFinishedAt())
                 .blockAnalysis(ScriptDtoParts.parseAnalysis(c.getBlockAnalysis())).analyzing(blockAnalyzer.isAnalyzing(c.getId()))
