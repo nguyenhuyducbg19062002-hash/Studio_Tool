@@ -134,8 +134,8 @@ Thứ tự đợt: nhân vật, đạo cụ → ảnh 3D không gian `LOC-X.spac
 | `backend/src/main/java/ark/service/ScriptCodes.java` | Chọn clip theo mã / STT / khoảng, tên cảnh, so tên file với mã ảnh |
 | `backend/src/main/java/ark/service/ScriptDtoParts.java` | Phần phụ đổi clip sang dữ liệu giao diện (nguồn đã gửi, phân tích kiểm duyệt) |
 | `backend/src/main/java/ark/service/ClipSender.java` | Gửi clip và lưu mã việc; không rõ bên kia nhận chưa thì đánh dấu "chưa chắc đã gửi", không tự gửi lại |
-| `backend/src/main/java/ark/service/PayAgain.java` | Chặn gửi mới clip / ảnh có thể đã tính tiền khi chưa có `payAgain` (409 `MAYBE_PAID`); mọi đường "tạo lại" đi qua đây |
-| `backend/src/main/java/ark/service/TaskClips.java` | Trang Task video: task nào của clip nào, gắn lại task cho clip chưa chắc đã gửi |
+| `backend/src/main/java/ark/service/PayAgain.java` | Chặn gửi mới clip / ảnh có thể đã tính tiền hoặc đã xong, xóa dự án còn clip đã trả tiền khi chưa có `payAgain` (409 `MAYBE_PAID`); mọi đường "tạo lại" đi qua đây |
+| `backend/src/main/java/ark/service/TaskClips.java` | Trang Task video: task nào của clip nào, gắn task cho clip chưa chắc đã gửi, gỡ task gắn nhầm |
 | `backend/src/main/java/ark/exception/PlainError.java` | Đổi lỗi kỹ thuật thành lời: đã gửi chưa, mất tiền không, làm gì tiếp |
 | `backend/src/test/java/ark/testing/KeepOffRealData.java` | Tự áp cho mọi lớp test: không cho ghi vào thư mục dữ liệu thật của người dùng |
 | `backend/src/main/java/ark/service/ScriptRunner.java` | Hàng đợi clip, gửi Veo / Seedance, thử lại, tải video |
@@ -191,6 +191,9 @@ Thứ tự đợt: nhân vật, đạo cụ → ảnh 3D không gian `LOC-X.spac
 | `backend/src/main/java/ark/integration/flow/FlowVideoRequests.java` | Payload RPC tạo video / tải ảnh, đọc trạng thái |
 | `backend/src/main/java/ark/integration/flow/FlowImages.java` | Chuẩn hóa ảnh trước khi tải lên Flow |
 | `backend/src/main/java/ark/integration/flow/FlowErrors.java` | Phân loại lỗi Flow, giải thích tiếng Việt |
+| `backend/src/main/java/ark/integration/ProviderError.java` | Lỗi do nhà cung cấp trả lời: 4xx (trừ 408) là từ chối rõ = chưa gửi, còn lại là chưa chắc |
+| `backend/src/main/java/ark/integration/SubmitRefused.java` | Trả lời 2xx mà JSON nêu rõ lý do từ chối: báo lỗi, không thử lại |
+| `backend/src/main/java/ark/integration/byteplus/TaskFailedException.java` | BytePlus báo việc đã hỏng (khác lỗi đường truyền) |
 | `backend/src/main/java/ark/integration/byteplus/VideoGenerator.java` | Seedance BytePlus: tạo task → poll → tải |
 | `backend/src/main/java/ark/integration/botsd/BotsdClient.java` | Client BOTSD |
 | `backend/src/main/java/ark/integration/api888/Api888Client.java` | Client 888API |
