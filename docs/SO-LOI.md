@@ -21,3 +21,4 @@ Mỗi lỗi một dòng: ngày · triệu chứng · nguyên nhân · cách sử
 - 02/01/2027 · Gỡ app xóa cả thư mục cài, mất dự án người dùng đặt trong đó · [UninstallDelete] khai {app}, sổ gỡ cũ được ghi nối · chỉ xóa phần của app, UninstallLogMode=overwrite; đã thử bộ cài giả cũ → mới → gỡ. Bản đang cài chưa cập nhật mà gỡ thì vẫn xóa · thử tay
 - 02/01/2027 · Lưu mã việc lỗi thì clip bị gửi lại · lỗi lưu đi chung đường "lỗi tạm thời" · thử lưu 5 lần, vẫn lỗi thì ghi mã vào log + lỗi clip và dừng, không gửi lại · `BytePlusSubmitTest`
 - 02/01/2027 · Mất mạng vài giây làm cả hàng clip lỗi · chưa nối được cũng bị trừ lần thử · chắc chắn chưa gửi thì hàng chờ đứng đợi, có mạng tự chạy tiếp · `BytePlusSubmitTest`
+- 02/01/2027 · Test từng ghi cài đặt thật và tải 2 GB công cụ 4K · thư mục người dùng lấy từ máy đang chạy · extension `KeepOffRealData` tự áp cho mọi lớp test · `KeepOffRealDataTest`
