@@ -32,7 +32,7 @@ public final class ProjectArkDir {
     public static Map<String, Object> read(String rootDir) {
         try {
             Path f = dir(rootDir).resolve(FILE);
-            if (!Files.isRegularFile(f)) return new LinkedHashMap<>();
+            if (!Files.isRegularFile(f) || !ProjectFolderService.inside(Path.of(rootDir), f)) return new LinkedHashMap<>();
             Object v = Json.parse(Files.readString(f, StandardCharsets.UTF_8));
             return v instanceof Map ? new LinkedHashMap<>((Map<String, Object>) v) : new LinkedHashMap<>();
         } catch (Exception e) {
@@ -46,6 +46,11 @@ public final class ProjectArkDir {
         if (!p.isFolderProject()) return;
         try {
             Path d = dir(p.getRootDir());
+            Path root = Path.of(p.getRootDir());
+            if (!ProjectFolderService.inside(root, d) || !ProjectFolderService.inside(root, d.resolve(FILE))) {
+                log.warn("{} trong {} là lối nối ra ngoài dự án – không ghi", DIR, root);
+                return;
+            }
             Files.createDirectories(d);
             try {
                 Files.setAttribute(d, "dos:hidden", true);

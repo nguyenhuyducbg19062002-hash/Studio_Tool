@@ -112,6 +112,20 @@ class SavedProjectSettingsTest {
         org.junit.jupiter.api.Assumptions.assumeTrue(p.waitFor() == 0);
     }
 
+    /** .ark là lối nối ra ngoài: không đọc cài đặt ở đó, không ghi đè file ở đó. */
+    @Test
+    void linkedArkFolderIsIgnored() throws Exception {
+        Path root = folder("");
+        Path outside = Files.createTempDirectory("ngoai");
+        Files.writeString(outside.resolve("project.json"), "{\"settings\":{\"ratio\":\"1:1\"}}");
+        Files.delete(root.resolve(".ark/project.json"));
+        Files.delete(root.resolve(".ark"));
+        junction(root.resolve(ProjectArkDir.DIR), outside);
+        assertTrue(ProjectArkDir.read(root.toString()).isEmpty());
+        folders.open(root.toString(), null);
+        assertEquals("{\"settings\":{\"ratio\":\"1:1\"}}", Files.readString(outside.resolve("project.json")));
+    }
+
     /** Thư mục con là lối nối ra ngoài dự án: không ghi / dọn ảnh ở đó. Cả dự án nằm sau một lối nối (ổ khác) thì vẫn dùng bình thường. */
     @Test
     void linkedSubFolderMustStayInsideTheProject() throws Exception {
