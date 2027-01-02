@@ -125,6 +125,8 @@ class ScriptSelectedRunTest {
         assertFalse(get("001").isRunSelected());
 
         req.setRedoDone(true);
+        org.junit.jupiter.api.Assertions.assertThrows(ark.exception.PayAgainException.class, () -> service.runClips(projectId, req));
+        req.setPayAgain(true);
         service.runClips(projectId, req);
         assertTrue(get("004").isRunSelected());
         assertEquals(ScriptClip.Status.PENDING, get("004").getStatus());

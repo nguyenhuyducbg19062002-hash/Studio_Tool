@@ -336,6 +336,7 @@ public class ScriptImportService {
             references.save(e);
         }
 
+        carryRenamed(project.getId(), parsed, warnings);
         // Upsert clip theo mã
         int created = 0, updated = 0, unchanged = 0, seq = 0;
         Set<String> seen = new java.util.HashSet<>();
@@ -363,8 +364,9 @@ public class ScriptImportService {
             }
             seen.add(c.code());
             // Đã trả tiền mà chưa có video: giữ mã việc, dấu "chưa chắc" và bản đã gửi; bản Excel mới chờ người dùng chọn tạo lại
-            if (e != null && (e.maybeSent() || e.sentAndUnfinished())) {
-                boolean other = !Objects.equals(e.getPrompt(), prompt) || !Objects.equals(e.getRefCodes(), refCodes) || e.getDuration() != c.duration();
+            boolean other = e != null && (!Objects.equals(e.getPrompt(), prompt) || !Objects.equals(e.getRefCodes(), refCodes) || e.getDuration() != c.duration());
+            boolean done = e != null && e.getStatus() == ScriptClip.Status.SUCCEEDED;
+            if (e != null && (e.maybeSent() || e.sentAndUnfinished() || done && other)) {
                 if (!e.isPromptEdited()) e.setExcelPrompt(Objects.equals(e.getPrompt(), c.prompt()) ? null : c.prompt());
                 e.setExcelRefCodes(Objects.equals(e.getRefCodes(), refCodes) ? null : refCodes);
                 e.setExcelDuration(e.getDuration() == c.duration() ? null : c.duration());
@@ -372,7 +374,7 @@ public class ScriptImportService {
                 e.setRemovedFromSource(null);
                 clips.save(e);
                 if (other) {
-                    warnings.add(c.code() + ": clip này đã gửi (có thể đã tính tiền) nên giữ nguyên bản đã gửi. Muốn dùng bản mới trong Excel thì bấm “Tạo lại”.");
+                    warnings.add(c.code() + (done ? ": clip này đã có video" : ": clip này đã gửi (có thể đã tính tiền)") + " nên giữ nguyên bản đã gửi. Muốn dùng bản mới trong Excel thì bấm “Tạo lại”.");
                 }
                 unchanged++;
                 continue;
@@ -389,6 +391,7 @@ public class ScriptImportService {
                 unchanged++;
             } else {
                 updated++;
+                e.setTwinOf(null);
                 if (e.getStatus() != ScriptClip.Status.GENERATING) {
                     e.setStatus(ScriptClip.Status.PENDING);
                     e.setAttempt(0);
@@ -422,13 +425,15 @@ public class ScriptImportService {
         // Clip không còn trong Excel: không chạy nữa (giữ video đã có), xếp cuối danh sách để STT không trùng
         if (!parsed.isEmpty()) {
             int removed = 0;
+            List<ScriptClip> paidGone = new ArrayList<>();
             for (ScriptClip e : clips.findByProjectIdOrderBySeq(project.getId())) {
                 if (seen.contains(e.getCode()) || e.getStatus() == ScriptClip.Status.GENERATING) continue;
                 e.setSeq(++seq);
                 if (!e.isRemovedFromSource()) {
                     e.setRemovedFromSource(true);
-                    boolean paid = e.maybeSent() || e.sentAndUnfinished();
-                    if (!paid && (e.getStatus() == ScriptClip.Status.PENDING || e.getStatus() == ScriptClip.Status.FAILED)) {
+                    e.setRunPriority(0);
+                    if (e.paid()) paidGone.add(e);
+                    else if (e.getStatus() == ScriptClip.Status.PENDING || e.getStatus() == ScriptClip.Status.FAILED) {
                         e.setStatus(ScriptClip.Status.CANCELLED);
                         e.setError("Đã bỏ khỏi Excel – không chạy nữa (nhập lại file có clip này để chạy)");
                     }
@@ -436,7 +441,8 @@ public class ScriptImportService {
                 }
                 clips.save(e);
             }
-            if (removed > 0) warnings.add(removed + " clip không còn trong Excel – đánh dấu đã bỏ khỏi Excel, không chạy nữa (video đã có vẫn giữ)");
+            if (removed > 0) warnings.add(removed + " clip không còn trong Excel – đánh dấu đã bỏ khỏi Excel, không chạy nữa (video đã có vẫn giữ)"
+                    + (paidGone.isEmpty() ? "" : ". Trong đó đã trả tiền (video / mã việc vẫn giữ ở cuối danh sách): " + PayAgain.codes(paidGone)));
         }
 
         // Thoại tạo ngoài (voice-overlay.xlsx): ghi vào ghi chú clip theo số segment
@@ -455,6 +461,48 @@ public class ScriptImportService {
 
         int matched = scriptService.autoMatchReferences(project.getId());
         return new ScriptImportResult(scriptService.toDto(project), created, updated, unchanged, refMap.size(), matched, warnings);
+    }
+
+    /**
+     * Đổi mã clip trong Excel: clip đã trả tiền biến mất mà có đúng một clip mới giống hệt (và ngược lại) thì chính là nó, đổi mã để giữ video /
+     * mã việc. Nhiều clip giống nhau thì không đoán: đánh dấu clip mới để hỏi trước khi gửi.
+     */
+    private void carryRenamed(Long projectId, List<ParsedClip> parsed, List<String> warnings) {
+        Map<String, ScriptClip> old = new LinkedHashMap<>();
+        clips.findByProjectIdOrderBySeq(projectId).forEach(c -> old.put(c.getCode(), c));
+        Set<String> now = parsed.stream().map(ParsedClip::code).collect(java.util.stream.Collectors.toSet());
+        List<ScriptClip> gone = old.values().stream().filter(c -> !now.contains(c.getCode()) && c.paid()).toList();
+        if (gone.isEmpty()) return;
+        List<ParsedClip> fresh = parsed.stream().filter(c -> !old.containsKey(c.code())).toList();
+        for (ParsedClip n : fresh) {
+            List<ScriptClip> same = gone.stream().filter(c -> sameWork(c, n)).toList();
+            if (same.isEmpty()) continue;
+            if (same.size() == 1 && fresh.stream().filter(x -> sameWork(same.get(0), x)).count() == 1) {
+                ScriptClip c = same.get(0);
+                warnings.add(n.code() + ": là clip " + c.getCode() + " đổi mã – giữ video / mã việc đã trả tiền");
+                c.setCode(n.code());
+                c.setRemovedFromSource(null);
+                clips.saveAndFlush(c);
+            } else {
+                ScriptClip c = new ScriptClip();
+                c.setProjectId(projectId);
+                c.setCode(n.code());
+                c.setPrompt(n.prompt());
+                c.setRefCodes(String.join(",", n.refs()));
+                c.setDuration(n.duration());
+                c.setTwinOf(cut(PayAgain.codes(same), 300));
+                clips.saveAndFlush(c);
+                warnings.add(n.code() + ": giống hệt clip đã trả tiền " + PayAgain.codes(same) + " – app sẽ hỏi trước khi gửi");
+            }
+        }
+    }
+
+    /** Cùng prompt, ảnh, thời lượng với bản đã gửi hoặc với bản Excel gần nhất của clip. Ảnh sửa tay trong app thì không so ảnh. */
+    private static boolean sameWork(ScriptClip c, ParsedClip n) {
+        String refs = String.join(",", n.refs());
+        return (n.prompt().equals(c.getPrompt()) || n.prompt().equals(c.getExcelPrompt()))
+                && (c.isRefsEdited() || refs.equals(Objects.toString(c.getRefCodes(), "")) || refs.equals(c.getExcelRefCodes()))
+                && (n.duration() == c.getDuration() || Objects.equals(c.getExcelDuration(), n.duration()));
     }
 
     private static String imagePrompt(ParsedRef r, boolean variant, Map<String, String> names) {

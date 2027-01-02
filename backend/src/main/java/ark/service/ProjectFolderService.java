@@ -311,6 +311,7 @@ public class ProjectFolderService {
                     c.setTaskId(null);
                     c.setFinishedAt(null);
                     c.setError("Video trong thư mục dự án đã bị xoá – chờ tạo lại");
+                    c.applyExcel(); // không còn video cũ để giữ: theo bản Excel mới nhất, màn hình cũng hiện bản này
                     clips.save(c);
                     reopened++;
                 }

@@ -241,7 +241,8 @@ public class ScriptService {
         if (p.getStatus() == ScriptProject.Status.RUNNING || clips.countByProjectIdAndStatus(id, ScriptClip.Status.GENERATING) > 0) {
             throw new IllegalStateException("Dự án đang chạy – tạm dừng và chờ các clip đang tạo xong rồi mới xoá");
         }
-        PayAgain.checkDelete(clips.findByProjectIdOrderBySeq(id), references.findByProjectIdOrderByKindAscCodeAsc(id), paidLost);
+        String lost = paidLost ? null : paidLostByDeleting(id);
+        if (lost != null) throw new ark.exception.PayAgainException(lost);
         clips.deleteByProjectId(id);
         references.deleteByProjectId(id);
         for (GeneratedFile f : fileLibrary.filesOf(id)) {
@@ -257,6 +258,11 @@ public class ScriptService {
             }
         }
         projects.delete(p);
+    }
+
+    /** Xóa dự án thì mất việc đã trả tiền nào; null = không mất gì. */
+    public String paidLostByDeleting(Long id) {
+        return PayAgain.lostByDeleting(clips.findByProjectIdOrderBySeq(id), references.findByProjectIdOrderByKindAscCodeAsc(id));
     }
 
     /** Tiếp tục lượt “chỉ chạy clip đã chọn” đang tạm dừng (không kéo theo cả kịch bản). */
@@ -275,7 +281,20 @@ public class ScriptService {
     /** Chạy cả kịch bản (nút “Chạy video”): mọi clip đang chờ, bỏ chế độ chỉ chạy clip đã chọn. */
     @Transactional
     public ScriptProjectDto start(Long id) {
+        return start(id, false);
+    }
+
+    /** @param payAgain đồng ý gửi cả clip giống hệt clip đã trả tiền */
+    @Transactional
+    public ScriptProjectDto start(Long id, boolean payAgain) {
         runChecks.checkCanRun(project(id));
+        List<ScriptClip> waiting = clips.findByProjectIdAndStatusOrderByRunPriorityDescSeqAsc(id, ScriptClip.Status.PENDING);
+        PayAgain.checkTwins(waiting, payAgain);
+        waiting.stream().filter(ScriptClip::isTwin).forEach(c -> {
+            c.setTwinOf(null);
+            clips.save(c);
+        });
+        clips.flush();
         clips.clearRunSelected(id);
         ScriptProject p = project(id);
         p.setOnlySelected(false);
@@ -308,10 +327,10 @@ public class ScriptService {
     public ScriptProjectDto retryFailed(Long id) {
         List<Long> ids = clips.findByProjectIdOrderBySeq(id).stream()
                 .filter(c -> c.getStatus() == ScriptClip.Status.FAILED || c.getStatus() == ScriptClip.Status.CANCELLED)
-                .filter(c -> !c.maybeSent()).map(ScriptClip::getId).toList();
+                .filter(c -> !c.maybeSent() && !c.droppedFromExcel() && !c.isTwin()).map(ScriptClip::getId).toList();
         if (ids.isEmpty()) {
             throw new IllegalStateException(clips.findByProjectIdOrderBySeq(id).stream().anyMatch(ScriptClip::maybeSent)
-                    ? MAYBE_SENT : "Không có clip lỗi / đã huỷ");
+                    ? MAYBE_SENT : "Không có clip lỗi / đã huỷ nào chạy lại được (clip đã bỏ khỏi Excel thì bấm “Tạo lại” ở chính clip đó)");
         }
         return startSelected(id, runnable(id, ids), c -> continueOrReset(c, 0));
     }
@@ -327,7 +346,7 @@ public class ScriptService {
         Set<String> wantScenes = req.getScenes() == null ? Set.of() : Set.copyOf(req.getScenes());
         if (wantIds.isEmpty() && wantScenes.isEmpty()) throw new IllegalArgumentException("Chưa chọn clip hoặc cảnh nào");
         List<ScriptClip> hit = clips.findByProjectIdOrderBySeq(id).stream()
-                .filter(c -> wantIds.contains(c.getId()) || wantScenes.contains(ScriptCodes.sceneOf(c))).toList();
+                .filter(c -> wantIds.contains(c.getId()) || wantScenes.contains(ScriptCodes.sceneOf(c)) && !c.droppedFromExcel()).toList();
         List<Long> ids = hit.stream().filter(c -> c.getStatus() != ScriptClip.Status.GENERATING && !c.maybeSent())
                 .filter(c -> req.isRedoDone() || c.getStatus() != ScriptClip.Status.SUCCEEDED)
                 .map(ScriptClip::getId).toList();
@@ -335,8 +354,11 @@ public class ScriptService {
             if (hit.stream().anyMatch(ScriptClip::maybeSent)) throw new IllegalStateException(MAYBE_SENT);
             throw new IllegalStateException("Các clip đã chọn đều đã xong hoặc đang tạo – tick “Tạo lại cả clip đã xong” nếu muốn tạo lại");
         }
+        List<Long> go = runnable(id, ids);
+        PayAgain.check(hit.stream().filter(c -> go.contains(c.getId()) && (c.getStatus() == ScriptClip.Status.SUCCEEDED || c.isTwin())).toList(), req.isPayAgain(), true);
         int prio = clips.maxPriority(id) + 1;
-        return startSelected(id, runnable(id, ids), c -> {
+        return startSelected(id, go, c -> {
+            if (c.getStatus() == ScriptClip.Status.SUCCEEDED) c.applyExcel();
             if (c.getStatus() == ScriptClip.Status.PENDING) c.setRunPriority(prio);
             else continueOrReset(c, prio);
         });
@@ -359,6 +381,7 @@ public class ScriptService {
         project(id);
         Map<String, Map<String, Object>> out = new LinkedHashMap<>();
         for (ScriptClip c : clips.findByProjectIdOrderBySeq(id)) {
+            if (c.droppedFromExcel()) continue;
             Map<String, Object> s = out.computeIfAbsent(ScriptCodes.sceneOf(c), k -> {
                 Map<String, Object> m = new LinkedHashMap<>();
                 m.put("scene", k);
@@ -389,6 +412,7 @@ public class ScriptService {
         if (!running && !before.isOnlySelected()) clips.clearRunSelected(id); // – chạy trước khi sửa clip (lệnh này xoá bộ nhớ đệm JPA)
         for (ScriptClip c : clips.findAllById(clipIds)) {
             prepare.accept(c);
+            c.setTwinOf(null); // chạy hàng loạt đã loại, chạy đích danh đã hỏi
             if (!runningAll) c.setRunSelected(true);
             clips.save(c);
             needsPlatform |= c.getTaskId() == null;
@@ -419,7 +443,7 @@ public class ScriptService {
                 int a = Integer.parseInt(m.group(1)), b = Integer.parseInt(m.group(2));
                 List<ScriptClip> hit = all.stream().filter(c -> {
                     Integer n = ScriptCodes.numberOf(c.getCode());
-                    return n != null && n >= Math.min(a, b) && n <= Math.max(a, b);
+                    return !c.droppedFromExcel() && n != null && n >= Math.min(a, b) && n <= Math.max(a, b);
                 }).toList();
                 if (hit.isEmpty()) unknown.add(t);
                 picked.addAll(hit);
@@ -434,7 +458,7 @@ public class ScriptService {
         if (picked.isEmpty()) throw new IllegalArgumentException("Chưa nhập mã clip");
         List<String> busy = picked.stream().filter(c -> c.getStatus() == ScriptClip.Status.GENERATING).map(ScriptClip::getCode).toList();
         if (!busy.isEmpty()) throw new IllegalStateException("Clip đang tạo, dừng trước khi làm lại: " + String.join(", ", busy));
-        PayAgain.check(picked, req.isPayAgain());
+        PayAgain.check(picked, req.isPayAgain(), true);
         int prio = clips.maxPriority(id) + 1;
         String note = req.getNote() == null ? "" : req.getNote().trim();
         // Chỉ chạy các clip làm lại, không kéo theo cả kịch bản
@@ -542,11 +566,12 @@ public class ScriptService {
     public ScriptClipDto updateClip(Long clipId, ScriptClipUpdateRequest req) {
         ScriptClip c = clip(clipId);
         if (c.getStatus() == ScriptClip.Status.GENERATING) throw new IllegalStateException("Clip đang tạo – dừng trước khi sửa");
-        if (req.isRun()) PayAgain.check(List.of(c), req.isPayAgain());
+        if (req.isRun()) PayAgain.check(List.of(c), req.isPayAgain(), false);
         String prompt = req.getPrompt().trim();
         if (!prompt.equals(c.getPrompt())) {
             c.setPrompt(prompt);
             c.setPromptEdited(true);
+            c.setTwinOf(null);
         }
         if (Boolean.TRUE.equals(req.getUseExcelPrompt()) && c.getExcelPrompt() != null) { // lấy lại prompt Excel, bỏ đánh dấu sửa tay
             c.setPrompt(c.getExcelPrompt());
@@ -558,6 +583,7 @@ public class ScriptService {
             c.setExcelDuration(null);
         }
         if (req.getRefCodes() != null) ClipRefEdit.apply(c, req.getRefCodes(), references);
+        if (req.isRun()) c.dropExcel(); // gửi đúng thứ đang hiện trong khung sửa
         clips.saveAndFlush(c);
         if (req.isRun()) { // chỉ chạy clip này
             int prio = clips.maxPriority(c.getProjectId()) + 1;
@@ -570,12 +596,17 @@ public class ScriptService {
     public ScriptClipDto runClip(Long clipId, boolean payAgain) {
         ScriptClip c = clip(clipId);
         if (c.getStatus() == ScriptClip.Status.GENERATING) return toDto(c, runner.refCheck(refMap(c.getProjectId()))); // bấm liền nhiều lần: đã đang tạo rồi
-        if (c.getStatus() != ScriptClip.Status.PENDING) PayAgain.check(List.of(c), payAgain);
+        if (c.getStatus() == ScriptClip.Status.PENDING) PayAgain.checkTwins(List.of(c), payAgain);
+        else PayAgain.check(List.of(c), payAgain, true);
         int prio = clips.maxPriority(c.getProjectId()) + 1;
         // Chỉ chạy clip này (clip đang chờ giữ task đang theo dõi, clip khác = nút "Tạo lại": bỏ mã cũ, gửi mới)
         startSelected(c.getProjectId(), List.of(clipId), x -> {
-            if (x.getStatus() == ScriptClip.Status.PENDING) x.setRunPriority(prio);
-            else resetForRun(x, prio);
+            if (x.getStatus() == ScriptClip.Status.PENDING) {
+                x.setRunPriority(prio);
+                return;
+            }
+            x.applyExcel();
+            resetForRun(x, prio);
         });
         return toDto(clip(clipId), runner.refCheck(refMap(c.getProjectId())));
     }
@@ -636,7 +667,6 @@ public class ScriptService {
 
     /** Gửi mới hoàn toàn (làm lại / sửa rồi chạy): bỏ mã việc cũ. */
     private static void resetForRun(ScriptClip c, int priority) {
-        c.applyExcel();
         c.setStatus(ScriptClip.Status.PENDING);
         c.setAttempt(0);
         c.setTaskId(null);
@@ -1067,7 +1097,7 @@ public class ScriptService {
                 .runSelected(c.isRunSelected())
                 .engine(runner.engineOf(c)).fallbackReason(c.getFallbackReason())
                 .sentVia(dtoParts.sentVia(c, pageFiles)).refsEdited(c.isRefsEdited())
-                .promptEdited(c.isPromptEdited()).excelPrompt(c.getExcelPrompt()).removedFromSource(c.isRemovedFromSource())
+                .promptEdited(c.isPromptEdited()).excelPrompt(c.getExcelPrompt()).excelRefCodes(c.getExcelRefCodes()).excelDuration(c.getExcelDuration()).twinOf(c.getTwinOf()).removedFromSource(c.isRemovedFromSource())
                 .upscale(ark.dto.ClipUpscaleDto.of(ups.get(c.getId()), c, upscale.logOf(c.getId()))).build();
     }
 

@@ -159,6 +159,12 @@ public class ScriptProjectController {
         return p.isFolderProject() ? ark.service.ProjectFolderService.subFolders(p) : List.of();
     }
 
+    /** Xóa dự án thì mất gì đã trả tiền: {lost: câu cảnh báo hoặc rỗng}. */
+    @GetMapping("/script-projects/{id}/delete-check")
+    public java.util.Map<String, String> deleteCheck(@PathVariable Long id) {
+        return java.util.Map.of("lost", java.util.Objects.toString(service.paidLostByDeleting(id), ""));
+    }
+
     @DeleteMapping("/script-projects/{id}")
     public ResponseEntity<Void> delete(@PathVariable Long id,
                                        @org.springframework.web.bind.annotation.RequestParam(defaultValue = "false") boolean deleteImages,
@@ -168,8 +174,8 @@ public class ScriptProjectController {
     }
 
     @PostMapping("/script-projects/{id}/start")
-    public ScriptProjectDto start(@PathVariable Long id) {
-        return service.start(id);
+    public ScriptProjectDto start(@PathVariable Long id, @RequestParam(defaultValue = "false") boolean payAgain) {
+        return service.start(id, payAgain);
     }
 
     @PostMapping("/script-projects/{id}/pause")

@@ -206,6 +206,20 @@ public class ScriptRunner implements ark.service.access.BackgroundWork {
         }
     }
 
+    /** Nghỉ trước khi thử lại nơi không nối được dù máy có mạng: 1, 2, 3… phút, để 3 lần thử không hết trong vài giây. */
+    @org.springframework.beans.factory.annotation.Value("${app.host-retry-ms:60000}")
+    private long hostRetryMs;
+    private final Map<Long, Instant> restUntil = new ConcurrentHashMap<>();
+
+    Instant restUntil(Long clipId) {
+        int tried = clips.findById(clipId).map(ScriptClip::getAttempt).orElse(0);
+        return Instant.now().plusMillis(hostRetryMs * (tried + 1));
+    }
+
+    void rest(Long clipId) {
+        restUntil.put(clipId, restUntil(clipId));
+    }
+
     private void dispatch(ScriptProject p) {
         if (p.getCooldownUntil() != null && p.getCooldownUntil().isAfter(Instant.now())) return;
         long running = active.values().stream().filter(p.getId()::equals).count();
@@ -217,8 +231,20 @@ public class ScriptRunner implements ark.service.access.BackgroundWork {
         int blocked = 0;
         Set<String> missingCodes = new java.util.TreeSet<>();
         RefCheck check = new RefCheck(refs, p.sendsRawImages());
+        boolean resting = false;
         for (ScriptClip c : queue) {
             if (running >= p.getMaxParallel()) return;
+            // chốt cuối: đã bỏ khỏi Excel (không ai chọn đích danh) hoặc giống hệt clip đã trả tiền mà chưa hỏi thì không gửi
+            if (c.droppedFromExcel() && c.getRunPriority() == 0 || c.isTwin()) {
+                clips.cancelPending(c.getId(), c.isTwin() ? "Giống hệt clip đã trả tiền " + c.getTwinOf() + " – bấm “Tạo lại” nếu vẫn muốn gửi"
+                        : "Đã bỏ khỏi Excel – không chạy nữa (nhập lại file có clip này để chạy)", Instant.now());
+                continue;
+            }
+            Instant rest = restUntil.get(c.getId());
+            if (rest != null && rest.isAfter(Instant.now()) && c.getTaskId() != null) {
+                resting = true;
+                continue;
+            }
             if (active.containsKey(c.getId()) || c.maybeSent()) continue;
             if (p.isOnlySelected() && !c.isRunSelected()) continue; // chỉ chạy clip / cảnh đã chọn
             List<String> missing = c.getTaskId() != null ? List.of() : check.missing(c); // đã gửi thì chỉ lấy về, không cần ảnh
@@ -237,7 +263,7 @@ public class ScriptRunner implements ark.service.access.BackgroundWork {
             Long id = c.getId();
             pool.submit(() -> run(id));
         }
-        if (running > 0) return;
+        if (running > 0 || resting) return;
         // Không còn gì để chạy
         ScriptProject fresh = projects.findById(p.getId()).orElse(null);
         if (fresh == null || fresh.getStatus() != ScriptProject.Status.RUNNING) return;

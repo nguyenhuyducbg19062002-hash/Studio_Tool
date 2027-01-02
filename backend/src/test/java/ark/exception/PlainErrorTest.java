@@ -32,6 +32,16 @@ class PlainErrorTest {
         assertTrue(PlainError.of("Connection reset", Sent.NO, "clip", true).hint().contains("tự thử lại"));
     }
 
+    /** Nhà cung cấp báo chính việc đó hỏng: không khuyên kiểm tra mạng, nói lý do của họ. */
+    @ParameterizedTest
+    @ValueSource(strings = {"Task không thành công: failed – InternalError: hong gia", "Hết 3 lần thử: " + PlainError.JOB_FAILED + "InternalError: hong gia"})
+    void aJobTheProviderFailedIsNotANetworkProblem(String raw) {
+        for (Sent s : Sent.values()) {
+            String all = PlainError.of(raw, s, "video", false).line();
+            assertTrue(all.contains("Bên cung cấp") && all.contains("hong gia") && !all.contains("Kiểm tra mạng") && !all.contains("InternalError"), all);
+        }
+    }
+
     @Test
     void ordinaryVietnameseMessagesAreLeftAlone() {
         for (String s : new String[] {null, "", "Chưa nhập API key", "Chờ ảnh: CHAR-A", "BOTSD: gửi quá nhanh (429) – chờ 30s rồi gửi lại"}) {

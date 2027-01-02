@@ -110,7 +110,7 @@ final class ClipErrorPolicy {
                 sr.finish(clipId, ScriptClip.Status.FAILED, "Bị từ chối: " + msg + hint(code), true);
                 sr.blockAnalyzer.analyzeLater(clipId, tf.code, msg);
             } else {
-                transient_(clipId, project, msg, true);
+                transient_(clipId, project, ark.exception.PlainError.JOB_FAILED + msg, true);
             }
             return;
         }
@@ -406,7 +406,9 @@ final class ClipErrorPolicy {
      */
     private void hostUnreachable(Long clipId, ScriptProject project, String msg) {
         if (sr.clips.findById(clipId).map(c -> c.getTaskId() == null).orElse(false)) {
-            sr.updateProject(project.getId(), p -> p.setCooldownUntil(Instant.now().plusSeconds(NETWORK_WAIT_SECONDS)));
+            sr.updateProject(project.getId(), p -> p.setCooldownUntil(sr.restUntil(clipId)));
+        } else {
+            sr.rest(clipId);
         }
         transient_(clipId, project, msg, false);
     }

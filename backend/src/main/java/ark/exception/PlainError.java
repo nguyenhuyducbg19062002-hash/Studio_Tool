@@ -27,6 +27,11 @@ public final class PlainError {
     private static final Pattern INTERNAL = Pattern.compile("\\b(?:java|javax|jakarta|org|com|ark|sun)\\.[\\w.]+(?:Exception|Error)\\b|could not execute|"
             + "SQL statement|\\b\\w+(?:Exception|Error): ");
 
+    /** Ghi trước lời nhà cung cấp khi họ báo chính việc đó hỏng (không phải lỗi đường truyền). */
+    public static final String JOB_FAILED = "Bên cung cấp báo tạo hỏng: ";
+    private static final Pattern FAILED_JOB = Pattern.compile(JOB_FAILED + "|không thành công: (?:failed|expired|cancelled)|boyesir báo lỗi: ");
+    private static final Pattern JOB_TEXT = Pattern.compile("^.*?(?:" + FAILED_JOB.pattern() + ")(?: – )?(?:\\w+: )?", Pattern.DOTALL);
+
     private PlainError() {}
 
     /**
@@ -36,6 +41,11 @@ public final class PlainError {
      */
     public static Text of(String raw, Sent sent, String what, boolean retry) {
         if (raw == null || raw.isBlank()) return null;
+        if (FAILED_JOB.matcher(raw).find()) {
+            String why = clean(JOB_TEXT.matcher(raw).replaceFirst(""));
+            return new Text("Bên cung cấp tạo hỏng " + what + " này", (retry ? "App tự tạo lại, không cần bấm gì."
+                    : "Lỗi ở phía họ, không phải do mạng hay máy bạn. Bấm “Tạo lại”; vẫn hỏng thì sửa prompt hoặc đổi model.") + (why.isBlank() ? "" : " Lý do họ báo: " + why));
+        }
         String title = title(raw);
         if (title == null) return null;
         String reason = HTTP.matcher(raw).find() && !SERVER.matcher(raw).find() && !DOWNLOAD.matcher(raw).find() ? " Lý do họ báo: " + clean(raw) : "";

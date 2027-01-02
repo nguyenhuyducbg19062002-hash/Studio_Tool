@@ -23,6 +23,15 @@ const {
 
 /** Clip lỗi / đã dừng nhưng đã gửi và còn mã việc. */
 const canFollow = (row) => (row.status === 'FAILED' || row.status === 'CANCELLED') && !!row.taskId
+/** Bản Excel mới đang chờ khác bản đã gửi ở chỗ nào. */
+function excelChange(row) {
+  const list = (v) => (Array.isArray(v) ? v : (v || '').split(',')).filter(Boolean).join(', ') || 'không có'
+  return [
+    row.excelPrompt && !row.promptEdited && 'prompt',
+    row.excelDuration && `thời lượng ${row.duration}s → ${row.excelDuration}s`,
+    row.excelRefCodes != null && !row.refsEdited && `ảnh ${list(row.refCodes)} → ${list(row.excelRefCodes)}`
+  ].filter(Boolean).join(', ')
+}
 </script>
 
 <template>
@@ -117,8 +126,15 @@ const canFollow = (row) => (row.status === 'FAILED' || row.status === 'CANCELLED
                 <p v-if="row.refsEdited || row.promptEdited" class="-mt-1 text-xs text-slate-400">
                   {{ [row.promptEdited && 'Prompt', row.refsEdited && 'Ảnh tham chiếu'].filter(Boolean).join(' và ') }} đã sửa tay – nhập lại Excel không ghi đè.
                 </p>
+                <div v-if="row.twinOf && !row.file && !row.taskId" class="rounded-lg bg-amber-50 p-2 text-xs text-amber-800 ring-1 ring-inset ring-amber-200 dark:bg-amber-500/10 dark:text-amber-200 dark:ring-amber-500/30">
+                  Giống hệt clip đã trả tiền {{ row.twinOf }} vừa biến mất khỏi Excel, có thể chỉ là đổi mã. App sẽ hỏi trước khi gửi clip này.
+                </div>
+                <div v-if="excelChange(row)" class="rounded-lg bg-amber-50 p-2 text-xs text-amber-800 ring-1 ring-inset ring-amber-200 dark:bg-amber-500/10 dark:text-amber-200 dark:ring-amber-500/30">
+                  Excel đã đổi {{ excelChange(row) }}, nhưng clip này {{ row.status === 'SUCCEEDED' ? 'đã có video' : 'đã gửi' }} nên app giữ bản đã gửi.
+                  Bấm “Tạo lại” ở danh sách thì dùng bản Excel mới; “Lưu &amp; tạo lại” thì gửi đúng bản đang hiện ở đây.
+                </div>
                 <div v-if="row.excelPrompt" class="flex flex-wrap items-center gap-2 rounded-lg bg-amber-50 p-2 text-xs text-amber-800 ring-1 ring-inset ring-amber-200 dark:bg-amber-500/10 dark:text-amber-200 dark:ring-amber-500/30">
-                  <span>{{ row.promptEdited ? 'Excel lần nhập gần nhất có prompt khác bản sửa tay.' : 'Excel đã đổi prompt, nhưng clip này đã gửi nên app giữ bản đã gửi. Bấm “Tạo lại” thì dùng bản Excel mới.' }}</span>
+                  <span v-if="row.promptEdited">Excel lần nhập gần nhất có prompt khác bản sửa tay.</span>
                   <details class="w-full"><summary class="cursor-pointer select-none">Xem prompt trong Excel</summary>
                     <pre class="mt-1 max-h-60 overflow-auto whitespace-pre-wrap font-mono">{{ row.excelPrompt }}</pre></details>
                   <el-button v-if="row.promptEdited" size="small" :loading="busy === 'clip' + row.id" :disabled="row.status === 'GENERATING'" @click="useExcelPrompt(row)">Dùng prompt trong Excel</el-button>

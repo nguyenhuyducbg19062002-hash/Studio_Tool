@@ -13,4 +13,6 @@ public class ScriptRunClipsRequest {
     private List<Long> clipIds;
     private List<String> scenes;
     private boolean redoDone;
+    /** Đồng ý trả tiền thêm (clip đã xong, clip giống hệt clip đã trả tiền). */
+    private boolean payAgain;
 }
