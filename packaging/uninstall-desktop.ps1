@@ -45,7 +45,14 @@ if (Test-Path $regKey) { Remove-Item $regKey -Recurse -Force }
 Set-Location $env:TEMP
 if (Test-Path $target) {
     try {
-        Remove-Item $target -Recurse -Force
+        # chỉ xoá phần của app: trong thư mục này có thể có thư mục dự án của người dùng
+        foreach ($i in 'runtime', 'app\studio-tool-backend.jar', 'ark.ico', 'HUONG DAN.txt', 'cleanup-old-installs.ps1', 'install-desktop.ps1', 'uninstall-desktop.ps1') {
+            $p = Join-Path $target $i
+            if (Test-Path -LiteralPath $p) { Remove-Item -LiteralPath $p -Recurse -Force }
+        }
+        foreach ($d in (Join-Path $target 'app'), $target) {
+            if ((Test-Path -LiteralPath $d) -and -not @(Get-ChildItem -LiteralPath $d -Force).Count) { Remove-Item -LiteralPath $d -Force }
+        }
     } catch {
         Say "Đã xoá lối tắt nhưng chưa xoá hết thư mục:`n$target`n`n$($_.Exception.Message)`n`nXoá tay thư mục này nếu cần." 'Warning'
         exit 1

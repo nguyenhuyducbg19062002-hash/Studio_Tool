@@ -59,6 +59,8 @@ Compression=lzma2/ultra64
 SolidCompression=yes
 WizardStyle=modern
 CloseApplications=no
+; Sổ gỡ của bản cũ có lệnh xoá cả thư mục cài: ghi sổ mới, không ghi nối vào sổ đó
+UninstallLogMode=overwrite
 #ifdef TestBuild
 ; bản thử nghiệm (build-desktop.ps1 không dùng): không ghi mục gỡ cài đặt, không tạo icon
 Uninstallable=no
@@ -113,12 +115,17 @@ Name: "{autoprograms}\Hướng dẫn sử dụng {#AppName}"; Filename: "{app}\H
 #ifndef TestBuild
 [UninstallDelete]
 ; Lối tắt có thể do install-desktop.ps1 tạo (build-desktop.bat / bản zip) – Inno không ghi nhận nên phải xoá rõ ràng,
-; kể cả khi lúc cài bỏ tick "Tạo biểu tượng trên Desktop". Xoá cả file còn sót trong thư mục cài (dữ liệu ở .studio-tool không bị đụng).
+; kể cả khi lúc cài bỏ tick "Tạo biểu tượng trên Desktop".
+; Trong {app} chỉ xoá đúng phần của app: người dùng có thể đặt thư mục dự án ở đó. Java / jar không nằm đủ trong sổ gỡ (bỏ qua
+; khi cập nhật, hoặc do [Code] chép) nên phải khai ở đây.
 Type: files; Name: "{autodesktop}\{#AppName}.lnk"
 Type: files; Name: "{userdesktop}\{#AppName}.lnk"
 Type: files; Name: "{autoprograms}\{#AppName}.lnk"
 Type: files; Name: "{userprograms}\{#AppName}.lnk"
-Type: filesandordirs; Name: "{app}"
+Type: filesandordirs; Name: "{app}\runtime"
+Type: files; Name: "{app}\app\studio-tool-backend.jar*"
+Type: dirifempty; Name: "{app}\app"
+Type: dirifempty; Name: "{app}"
 #endif
 
 [Run]
