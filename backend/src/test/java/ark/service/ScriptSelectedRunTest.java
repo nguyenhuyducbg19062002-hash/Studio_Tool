@@ -105,7 +105,7 @@ class ScriptSelectedRunTest {
 
     @Test
     void runOneClipRunsOnlyThatClip() {
-        service.runClip(get("002").getId());
+        service.runClip(get("002").getId(), true);
         assertEquals(ScriptProject.Status.RUNNING, project().getStatus());
         assertTrue(project().isOnlySelected(), "dự án phải ở chế độ chỉ chạy clip đã chọn");
         assertTrue(get("002").isRunSelected());
@@ -132,9 +132,9 @@ class ScriptSelectedRunTest {
 
     @Test
     void pauseKeepsSelectionAndAddsMore() {
-        service.runClip(get("002").getId());
+        service.runClip(get("002").getId(), true);
         service.pause(projectId);
-        service.runClip(get("001").getId());
+        service.runClip(get("001").getId(), true);
         assertTrue(get("001").isRunSelected());
         assertTrue(get("002").isRunSelected(), "tạm dừng rồi chọn thêm không làm mất clip đã chọn trước");
         assertEquals(2, service.get(projectId).selectedPending());
@@ -147,7 +147,7 @@ class ScriptSelectedRunTest {
 
     @Test
     void runAllClearsSelection() {
-        service.runClip(get("002").getId());
+        service.runClip(get("002").getId(), true);
         service.start(projectId);
         assertFalse(project().isOnlySelected());
         assertFalse(get("002").isRunSelected());
@@ -156,7 +156,7 @@ class ScriptSelectedRunTest {
     @Test
     void runOneClipWhileRunningAllDoesNotSwitchMode() {
         service.start(projectId);
-        service.runClip(get("003").getId());
+        service.runClip(get("003").getId(), true);
         assertFalse(project().isOnlySelected(), "đang chạy cả kịch bản thì vẫn chạy cả kịch bản");
         assertEquals(ScriptClip.Status.PENDING, get("003").getStatus());
     }

@@ -422,6 +422,7 @@ public class ScriptService {
         if (picked.isEmpty()) throw new IllegalArgumentException("Chưa nhập mã clip");
         List<String> busy = picked.stream().filter(c -> c.getStatus() == ScriptClip.Status.GENERATING).map(ScriptClip::getCode).toList();
         if (!busy.isEmpty()) throw new IllegalStateException("Clip đang tạo, dừng trước khi làm lại: " + String.join(", ", busy));
+        PayAgain.check(picked, req.isPayAgain());
         int prio = clips.maxPriority(id) + 1;
         String note = req.getNote() == null ? "" : req.getNote().trim();
         // Chỉ chạy các clip làm lại, không kéo theo cả kịch bản
@@ -477,10 +478,19 @@ public class ScriptService {
             if (status != null && !status.isBlank()) {
                 switch (status.toUpperCase(Locale.ROOT)) {
                     case "BLOCKED" -> {
-                        if (c.getStatus() != ScriptClip.Status.PENDING || check.missing(c).isEmpty()) return false;
+                        if (c.getStatus() != ScriptClip.Status.PENDING || c.getTaskId() != null || check.missing(c).isEmpty()) return false;
                     }
-                    case "READY" -> { // Sẵn sàng: chờ chạy và đủ ảnh
-                        if (c.getStatus() != ScriptClip.Status.PENDING || !check.missing(c).isEmpty()) return false;
+                    case "SENT" -> { // đã gửi, chờ lấy về
+                        if (c.getStatus() != ScriptClip.Status.PENDING || c.getTaskId() == null) return false;
+                    }
+                    case "MAYBE" -> {
+                        if (!c.maybeSent()) return false;
+                    }
+                    case "FAILED" -> {
+                        if (c.getStatus() != ScriptClip.Status.FAILED || c.maybeSent()) return false;
+                    }
+                    case "READY" -> { // Sẵn sàng: chờ gửi và đủ ảnh
+                        if (c.getStatus() != ScriptClip.Status.PENDING || c.getTaskId() != null || !check.missing(c).isEmpty()) return false;
                     }
                     case "WARNING" -> { // lỗi dữ liệu, hoặc vượt giới hạn của model đang chọn (màn hình gửi kèm)
                         if (c.warningList().isEmpty() && !(lim != null && lim.exceeds(c))) return false;
@@ -517,6 +527,7 @@ public class ScriptService {
     public ScriptClipDto updateClip(Long clipId, ScriptClipUpdateRequest req) {
         ScriptClip c = clip(clipId);
         if (c.getStatus() == ScriptClip.Status.GENERATING) throw new IllegalStateException("Clip đang tạo – dừng trước khi sửa");
+        if (req.isRun()) PayAgain.check(List.of(c), req.isPayAgain());
         String prompt = req.getPrompt().trim();
         if (!prompt.equals(c.getPrompt())) {
             c.setPrompt(prompt);
@@ -538,9 +549,10 @@ public class ScriptService {
     }
 
     @Transactional
-    public ScriptClipDto runClip(Long clipId) {
+    public ScriptClipDto runClip(Long clipId, boolean payAgain) {
         ScriptClip c = clip(clipId);
         if (c.getStatus() == ScriptClip.Status.GENERATING) throw new IllegalStateException("Clip đang tạo");
+        if (c.getStatus() != ScriptClip.Status.PENDING) PayAgain.check(List.of(c), payAgain);
         int prio = clips.maxPriority(c.getProjectId()) + 1;
         // Chỉ chạy clip này (clip đang chờ giữ task đang theo dõi, clip khác = nút "Tạo lại": bỏ mã cũ, gửi mới)
         startSelected(c.getProjectId(), List.of(clipId), x -> {
@@ -560,7 +572,18 @@ public class ScriptService {
         return toDto(clip(clipId), runner.refCheck(refMap(c.getProjectId())));
     }
 
-    private static final String MAYBE_SENT = "Không chắc nhà cung cấp đã nhận clip – xem lịch sử bên đó; chưa có thì bấm “Tạo lại” ở từng clip để gửi mới";
+    /** Tìm thấy task của clip chưa chắc đã gửi: chỉ theo dõi và tải về. */
+    @Transactional
+    public void attachTask(Long clipId, String taskId) {
+        startSelected(clip(clipId).getProjectId(), List.of(clipId), c -> {
+            c.setTaskId(taskId);
+            c.setSendingAt(null);
+            continueOrReset(c, 0);
+        });
+    }
+
+    private static final String MAYBE_SENT = "Các clip này chưa chắc đã gửi, có thể đã tính tiền nên app không tự gửi lại. Xem lịch sử bên nhà cung cấp "
+            + "(BytePlus: trang Task video); chưa có thì bấm “Tạo lại” ở từng clip.";
 
     /** Chạy lại clip lỗi / đã huỷ: đã trả tiền và còn mã việc thì chỉ theo dõi / tải tiếp, không gửi lần hai. */
     private static void continueOrReset(ScriptClip c, int priority) {
@@ -653,7 +676,7 @@ public class ScriptService {
                                 ? imageRunner.lastLog(r.getId()) : r.getImageError(),
                         check.blocked(r) ? r.getBlockedReason() : null,
                         r.getPendingFileId() == null ? null : dtos.get(r.getPendingFileId()),
-                        r.getFaceFileId() == null ? null : dtos.get(r.getFaceFileId())))
+                        r.getFaceFileId() == null ? null : dtos.get(r.getFaceFileId()), r.maybeSent()))
                 .toList();
     }
 
@@ -662,7 +685,7 @@ public class ScriptService {
      * overwrite = false thì bỏ qua mã đã có ảnh.
      */
     @Transactional
-    public List<ScriptReferenceDto> generateReferences(Long id, List<String> codes, boolean overwrite) {
+    public List<ScriptReferenceDto> generateReferences(Long id, List<String> codes, boolean overwrite, boolean payAgain) {
         ScriptProject proj = project(id);
         if (proj.isVeo()) { // dự án Veo: ảnh tạo bằng Banana trên Google Flow
             if (veoPool.candidates(proj.getVeoAccounts(), ark.service.veo.VeoModels.model(ark.service.veo.VeoModels.DEFAULT_MODEL)).isEmpty()) {
@@ -682,7 +705,9 @@ public class ScriptService {
         Set<String> used = clips.findByProjectIdOrderBySeq(id).stream().flatMap(c -> c.refList().stream()).collect(Collectors.toSet());
         Set<String> wanted = codes == null || codes.isEmpty() ? null : Set.copyOf(codes);
         int n = 0;
+        if (wanted != null) PayAgain.checkImages(references.findByProjectIdOrderByKindAscCodeAsc(id).stream().filter(r -> wanted.contains(r.getCode())).toList(), payAgain);
         for (ScriptReference r : references.findByProjectIdOrderByKindAscCodeAsc(id)) {
+            if (wanted == null && r.maybeSent()) continue;
             if (wanted != null ? !wanted.contains(r.getCode()) : !used.contains(r.getCode())) continue;
             if (r.getImageStatus() == ScriptReference.ImageStatus.GENERATING || r.getImageStatus() == ScriptReference.ImageStatus.PENDING) continue;
             boolean reviewing = r.getImageStatus() == ScriptReference.ImageStatus.REVIEW;
@@ -691,6 +716,7 @@ public class ScriptService {
             if (reviewing) imageRunner.discardPending(r); // tạo lại → bỏ ảnh đang chờ duyệt
             r.setImageStatus(ScriptReference.ImageStatus.PENDING);
             r.setImageAttempt(0);
+            r.setSendingAt(null);
             r.setImageError(null);
             imageRunner.resetBusy(r.getId()); // bấm Tạo lại = bắt đầu lại từ đầu, không mang số lần "Google chặn tạm" cũ
             references.save(r);
@@ -773,12 +799,12 @@ public class ScriptService {
     }
 
     @Transactional
-    public ScriptReferenceDto updateReferencePrompt(Long id, String code, String prompt, boolean generate) {
+    public ScriptReferenceDto updateReferencePrompt(Long id, String code, String prompt, boolean generate, boolean payAgain) {
         ScriptReference r = reference(id, code);
         r.setImagePrompt(prompt.trim());
         r.setPromptEdited(true);
         references.save(r);
-        if (generate) generateReferences(id, List.of(code), true);
+        if (generate) generateReferences(id, List.of(code), true, payAgain);
         return references(id).stream().filter(x -> x.code().equals(code)).findFirst().orElseThrow();
     }
 
@@ -933,10 +959,14 @@ public class ScriptService {
         Map<String, Long> counts = new LinkedHashMap<>();
         counts.put("TOTAL", (long) all.size());
         for (ScriptClip.Status s : ScriptClip.Status.values()) counts.put(s.name(), 0L);
+        counts.put("MAYBE", 0L); // chưa chắc đã gửi: không nằm trong FAILED
+        counts.put("SENT", 0L); // đã gửi, chờ lấy về: nằm trong PENDING
         int blocked = 0, warn = 0;
         for (ScriptClip c : all) {
-            counts.merge(c.getStatus().name(), 1L, Long::sum);
-            if (c.getStatus() == ScriptClip.Status.PENDING && !check.missing(c).isEmpty()) blocked++;
+            counts.merge(c.maybeSent() ? "MAYBE" : c.getStatus().name(), 1L, Long::sum);
+            boolean sent = c.getStatus() == ScriptClip.Status.PENDING && c.getTaskId() != null;
+            if (sent) counts.merge("SENT", 1L, Long::sum);
+            if (c.getStatus() == ScriptClip.Status.PENDING && !sent && !check.missing(c).isEmpty()) blocked++;
             if (!c.warningList().isEmpty()) warn++;
         }
         Set<String> usedCodes = all.stream().flatMap(c -> c.refList().stream()).collect(Collectors.toSet());
@@ -984,7 +1014,9 @@ public class ScriptService {
         String err = c.getError();
         if (c.getStatus() == ScriptClip.Status.GENERATING && runner.lastLog(c.getId()) != null) err = runner.lastLog(c.getId());
         // lỗi kỹ thuật → lời dễ hiểu (đang chạy thì err là dòng tiến độ, không dịch)
-        ark.integration.flow.FlowErrors.Friendly f = c.getStatus() == ScriptClip.Status.GENERATING ? null : ark.integration.flow.FlowErrors.friendly(err);
+        ark.integration.flow.FlowErrors.Friendly f = c.getStatus() == ScriptClip.Status.GENERATING ? null
+                : c.maybeSent() ? new ark.integration.flow.FlowErrors.Friendly("Chưa chắc đã gửi", err, "MAYBE_SENT")
+                : ark.integration.flow.FlowErrors.friendly(err);
         return ScriptClipDto.builder().id(c.getId()).code(c.getCode()).seq(c.getSeq()).sceneTitle(c.getSceneTitle())
                 .timecode(c.getTimecode()).duration(c.getDuration()).refCodes(c.refList())
                 .missingRefs(check.missing(c)).prompt(c.getPrompt()).promptVi(c.getPromptVi())

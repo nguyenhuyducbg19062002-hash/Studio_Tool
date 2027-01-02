@@ -12,4 +12,7 @@ public class ScriptReferencePromptRequest {
     private String prompt;
 
     private boolean generate;
+
+    /** Người dùng đã xác nhận gửi mới dù có thể trả tiền lần nữa. */
+    private boolean payAgain;
 }

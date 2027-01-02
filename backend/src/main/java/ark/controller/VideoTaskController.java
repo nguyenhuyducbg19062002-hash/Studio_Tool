@@ -26,12 +26,25 @@ import lombok.RequiredArgsConstructor;
 @RequiredArgsConstructor
 public class VideoTaskController {
     private final VideoTaskService videoTaskService;
+    private final ark.service.TaskClips taskClips;
 
     @GetMapping
     public PageResponse<Map<String, Object>> list(@RequestParam(defaultValue = "1") @Min(1) @Max(500) int page,
                                                   @RequestParam(defaultValue = "20") @Min(1) @Max(100) int size,
                                                   @RequestParam(required = false) String status) throws Exception {
         return videoTaskService.list(page, size, status);
+    }
+
+    /** Clip BytePlus "chưa chắc đã gửi" – để gắn task tìm thấy vào. */
+    @GetMapping("/unclaimed-clips")
+    public java.util.List<Map<String, Object>> unclaimed() {
+        return taskClips.unclaimed();
+    }
+
+    /** Gắn task vào clip chưa chắc đã gửi: app theo dõi và tải video về, không gửi mới. */
+    @PostMapping("/{id}/clip")
+    public void attach(@PathVariable String id, @org.springframework.web.bind.annotation.RequestBody Map<String, Long> body) throws Exception {
+        taskClips.attach(id, java.util.Objects.requireNonNull(body.get("clipId")));
     }
 
     @GetMapping("/{id}")

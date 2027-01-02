@@ -94,6 +94,11 @@ public class GlobalExceptionHandler {
         log.debug("Client closed connection: {}", e.getMessage());
     }
 
+    @ExceptionHandler(PayAgainException.class)
+    public ResponseEntity<ApiError> payAgain(PayAgainException e) {
+        return ResponseEntity.status(HttpStatus.CONFLICT).body(new ApiError(e.getMessage(), PayAgainException.CODE, null, null, null));
+    }
+
     @ExceptionHandler({IllegalArgumentException.class, IllegalStateException.class})
     public ResponseEntity<ApiError> badRequest(RuntimeException e) {
         return ResponseEntity.badRequest().body(ApiError.of(String.valueOf(e.getMessage())));

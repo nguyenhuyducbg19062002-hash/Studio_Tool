@@ -275,9 +275,11 @@ public class ScriptRunner implements ark.service.access.BackgroundWork {
             return;
         } else {
             long ok = clips.countByProjectIdAndStatus(p.getId(), ScriptClip.Status.SUCCEEDED);
-            long failed = clips.countByProjectIdAndStatus(p.getId(), ScriptClip.Status.FAILED);
+            long maybe = clips.findByProjectIdAndStatusOrderByRunPriorityDescSeqAsc(p.getId(), ScriptClip.Status.FAILED).stream().filter(ScriptClip::maybeSent).count();
+            long failed = clips.countByProjectIdAndStatus(p.getId(), ScriptClip.Status.FAILED) - maybe;
             fresh.setStatus(ScriptProject.Status.DONE);
-            fresh.setPausedReason("Đã chạy xong: " + ok + " thành công" + (failed > 0 ? ", " + failed + " lỗi" : ""));
+            fresh.setPausedReason("Đã chạy xong: " + ok + " thành công" + (failed > 0 ? ", " + failed + " lỗi" : "")
+                    + (maybe > 0 ? ", " + maybe + " chưa chắc đã gửi" : ""));
         }
         projects.save(fresh);
     }

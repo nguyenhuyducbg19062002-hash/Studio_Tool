@@ -8,4 +8,6 @@ public record ScriptReferenceDto(Long id, String code, ScriptReference.Kind kind
                                  String identityCode, ScriptReference.ImageStatus imageStatus, String imageError,
                                  String blockedReason, GeneratedFileDto pendingFile,
                                  /** Ảnh mặt tham chiếu của ảnh chính (null = chưa chọn). */
-                                 GeneratedFileDto faceFile) {}
+                                 GeneratedFileDto faceFile,
+                                 /** Không rõ lần tạo trước bên kia đã tạo ảnh chưa: tạo lại phải xác nhận. */
+                                 boolean maybeSent) {}

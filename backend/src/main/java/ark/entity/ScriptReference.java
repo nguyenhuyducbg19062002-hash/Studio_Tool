@@ -158,4 +158,9 @@ public class ScriptReference {
         if (code.startsWith("PROP_") || code.startsWith("PROP-")) return Kind.PROP;
         return Kind.OTHER;
     }
+
+    /** Lần tạo trước không rõ nhà cung cấp đã tạo (và tính tiền) chưa. */
+    public boolean maybeSent() {
+        return sendingAt != null && imageStatus == ImageStatus.FAILED;
+    }
 }

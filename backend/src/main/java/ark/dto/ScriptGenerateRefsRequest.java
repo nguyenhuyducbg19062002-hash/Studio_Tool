@@ -9,4 +9,7 @@ import lombok.Data;
 public class ScriptGenerateRefsRequest {
     private List<String> codes;
     private boolean overwrite;
+
+    /** Người dùng đã xác nhận gửi mới dù có thể trả tiền lần nữa. */
+    private boolean payAgain;
 }

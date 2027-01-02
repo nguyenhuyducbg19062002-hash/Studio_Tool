@@ -19,6 +19,8 @@ public interface GeneratedFileRepository extends JpaRepository<GeneratedFile, Lo
 
     List<GeneratedFile> findByAssetId(String assetId);
 
+    List<GeneratedFile> findByTaskIdIn(java.util.Collection<String> taskIds);
+
     List<GeneratedFile> findByIdIn(List<Long> ids);
 
     List<GeneratedFile> findByKindOrderByCreatedAtDesc(MediaKind kind);

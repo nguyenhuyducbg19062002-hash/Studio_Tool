@@ -170,6 +170,11 @@ public class ScriptClip {
         return taskId == null && sendingAt != null && status != Status.GENERATING;
     }
 
+    /** Đã gửi (còn mã việc) mà chưa có video: bên kia có thể vẫn đang tạo / đã tính tiền. */
+    public boolean sentAndUnfinished() {
+        return taskId != null && status != Status.SUCCEEDED;
+    }
+
     public List<String> refList() {
         return refCodes == null || refCodes.isBlank() ? List.of() : Arrays.asList(refCodes.split(","));
     }

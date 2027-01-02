@@ -21,11 +21,13 @@ public class VideoTaskService {
     private final Config config;
     private final JobService jobs;
     private final FileLibraryService fileLibrary;
+    private final TaskClips taskClips;
 
     @SuppressWarnings("unchecked")
     public PageResponse<Map<String, Object>> list(int page, int size, String status) throws Exception {
         Map<String, Object> r = ArkClient.from(config).listVideoTasks(page, size, status, null);
         List<Map<String, Object>> items = (List<Map<String, Object>>) (List<?>) Json.list(r, "items");
+        taskClips.describe(items);
         Long total = Json.lng(r, "total");
         return new PageResponse<>(items, total == null ? items.size() : total, page, size);
     }

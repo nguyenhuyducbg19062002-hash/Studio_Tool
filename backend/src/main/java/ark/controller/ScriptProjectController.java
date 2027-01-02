@@ -299,7 +299,8 @@ public class ScriptProjectController {
     /** Tạo ảnh tham chiếu bằng Seedream từ prompt ảnh của từng mã (chạy nền, song song). */
     @PostMapping("/script-projects/{id}/references/generate")
     public List<ScriptReferenceDto> generateReferences(@PathVariable Long id, @RequestBody(required = false) ScriptGenerateRefsRequest req) {
-        return service.generateReferences(id, req == null ? null : req.getCodes(), req != null && req.isOverwrite());
+        return service.generateReferences(id, req == null ? null : req.getCodes(), req != null && req.isOverwrite(),
+                req != null && req.isPayAgain());
     }
 
     /** Duyệt ảnh AI chờ duyệt: đổi tên thành MÃ.đuôi trong output/assets/&lt;dự án&gt;/ (tự tạo thư mục), gán cho mã. */
@@ -336,7 +337,7 @@ public class ScriptProjectController {
     @PutMapping("/script-projects/{id}/references/{code}/prompt")
     public ScriptReferenceDto updateReferencePrompt(@PathVariable Long id, @PathVariable String code,
                                                     @Valid @RequestBody ScriptReferencePromptRequest req) {
-        return service.updateReferencePrompt(id, code, req.getPrompt(), req.isGenerate());
+        return service.updateReferencePrompt(id, code, req.getPrompt(), req.isGenerate(), req.isPayAgain());
     }
 
     @PutMapping("/script-clips/{clipId}")
@@ -345,8 +346,8 @@ public class ScriptProjectController {
     }
 
     @PostMapping("/script-clips/{clipId}/run")
-    public ScriptClipDto runClip(@PathVariable Long clipId) {
-        return service.runClip(clipId);
+    public ScriptClipDto runClip(@PathVariable Long clipId, @RequestParam(defaultValue = "false") boolean payAgain) {
+        return service.runClip(clipId, payAgain);
     }
 
     /** Clip bị kiểm duyệt chặn: AI chỉ ra bằng tiếng Việt vi phạm gì, đoạn nào, kèm prompt đã sửa. */

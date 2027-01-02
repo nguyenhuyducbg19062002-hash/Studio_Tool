@@ -93,11 +93,18 @@ final class ClipSender {
         });
     }
 
-    /** App chết đúng lúc đang gửi, chưa kịp có mã việc: để người dùng quyết. */
+    /** App chết đúng lúc đang gửi, chưa kịp có mã việc (bản cũ để lại ở hàng chờ): để người dùng quyết. */
     void failUnsure() {
+        for (ScriptClip c : sr.clips.findByStatusAndTaskIdNullAndSendingAtNotNull(ScriptClip.Status.PENDING)) {
+            if (!sr.isActive(c.getId())) markUnsure(c.getId(), lost(c));
+        }
         for (ScriptClip c : sr.clips.findByStatus(ScriptClip.Status.GENERATING)) {
             if (sr.isActive(c.getId()) || c.getTaskId() != null || c.getSendingAt() == null) continue;
-            markUnsure(c.getId(), SubmitUncertain.of(c.getSentVia() == null ? "nhà cung cấp" : name(c.getSentVia()), "lịch sử bên đó", "").getMessage());
+            markUnsure(c.getId(), lost(c));
         }
+    }
+
+    private static String lost(ScriptClip c) {
+        return SubmitUncertain.of(c.getSentVia() == null ? "nhà cung cấp" : name(c.getSentVia()), "lịch sử bên đó", "").getMessage();
     }
 }

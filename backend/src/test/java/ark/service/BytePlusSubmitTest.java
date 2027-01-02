@@ -117,7 +117,7 @@ class BytePlusSubmitTest {
         assertEquals(ScriptClip.Status.SUCCEEDED, now(c).getStatus(), now(c).getError());
         assertEquals(1, ARK.submits());
 
-        scripts.runClip(c.getId());
+        scripts.runClip(c.getId(), true);
         waitFor(() -> ARK.submits() == 2, 20);
         assertEquals(2, ARK.submits(), "Tạo lại = gửi mới");
     }
@@ -139,7 +139,7 @@ class BytePlusSubmitTest {
         Thread.sleep(3000);
         assertEquals(0, ARK.submits());
         ARK.done = true;
-        scripts.runClip(c.getId());
+        scripts.runClip(c.getId(), true);
         waitFor(() -> now(c).getStatus() == ScriptClip.Status.SUCCEEDED, 20);
         assertEquals(1, ARK.submits());
         org.junit.jupiter.api.Assertions.assertNull(now(c).getSendingAt());

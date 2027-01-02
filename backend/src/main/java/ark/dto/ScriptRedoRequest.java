@@ -13,4 +13,7 @@ public class ScriptRedoRequest {
 
     @Size(max = 2000, message = "Ghi chú tối đa 2000 ký tự")
     private String note;
+
+    /** Người dùng đã xác nhận gửi mới dù có thể trả tiền lần nữa. */
+    private boolean payAgain;
 }

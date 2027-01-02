@@ -29,6 +29,10 @@ public interface ScriptClipRepository extends JpaRepository<ScriptClip, Long> {
 
     List<ScriptClip> findByStatus(ScriptClip.Status status);
 
+    List<ScriptClip> findByTaskIdIn(java.util.Collection<String> taskIds);
+
+    List<ScriptClip> findByStatusAndTaskIdNullAndSendingAtNotNull(ScriptClip.Status status);
+
     /** Hàng đợi: ưu tiên clip được làm lại, sau đó theo thứ tự kịch bản. */
     List<ScriptClip> findByProjectIdAndStatusOrderByRunPriorityDescSeqAsc(Long projectId, ScriptClip.Status status);
 
