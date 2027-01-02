@@ -41,8 +41,11 @@ class LicenseServiceTest {
     }
 
     @Test
-    void confirmedOnlineAccessSurvivesAWrongClock() {
-        server.leaseMs = -60_000; // như máy chạy nhanh giờ hơn máy chủ: giấy phép vừa cấp đã trông như hết hạn
+    void confirmedOnlineAccessSurvivesAWrongClock() throws Exception {
+        LicenseClient fast = org.mockito.Mockito.mock(LicenseClient.class); // máy chạy nhanh giờ: giấy phép vừa cấp đã trông như hết hạn
+        org.mockito.Mockito.when(fast.login("a", "b")).thenReturn(new LicenseClient.Status(LicenseClient.State.OK, "", "a", "a", "user",
+                java.util.List.of(), System.currentTimeMillis() - 60_000));
+        license = new LicenseService(fast);
         license.login("a", "b");
         assertTrue(license.allowedCached());
     }

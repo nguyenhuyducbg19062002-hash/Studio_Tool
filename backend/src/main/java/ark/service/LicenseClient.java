@@ -17,6 +17,8 @@ import java.security.PublicKey;
 import java.security.Signature;
 import java.security.spec.X509EncodedKeySpec;
 import java.time.Duration;
+import java.time.ZonedDateTime;
+import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.Base64;
 import java.util.HexFormat;
@@ -29,8 +31,9 @@ import java.util.concurrent.TimeUnit;
  *
  * - Đăng nhập 1 lần: máy chủ gắn tài khoản với mã phần cứng của máy, trả khóa đăng nhập + giấy phép ký số (Ed25519).
  *   Lưu ở %APPDATA%\AppManager\<app>.json (ngoài thư mục app: cập nhật / cài lại không mất).
- * - Mỗi lần mở app và định kỳ: hỏi máy chủ; còn quyền thì nhận giấy phép mới. Máy chủ từ chối (khóa, bỏ quyền, gỡ máy)
- *   thì xóa khóa đăng nhập, app hiện màn đăng nhập.
+ * - Mỗi lần mở app và định kỳ: hỏi máy chủ; còn quyền thì nhận giấy phép mới. Máy chủ từ chối rõ (401/403 kèm "code" của
+ *   App Manager: khóa, bỏ quyền, gỡ máy) thì xóa khóa đăng nhập, app hiện màn đăng nhập. Trang lỗi, trang của nhà mạng,
+ *   giấy phép sai chữ ký / đã hết hạn thì coi như chưa hỏi được máy chủ: giữ phiên và giấy phép đã lưu.
  * - Mất mạng: dùng giấy phép đã lưu nếu chữ ký đúng (khóa công khai gắn sẵn), đúng máy, đúng app, còn hạn (3 ngày từ lần kiểm cuối).
  *   Đồng hồ máy bị vặn lùi quá 1 giờ so với lần kiểm cuối thì bắt kết nối lại.
  */
@@ -69,6 +72,8 @@ public class LicenseClient {
     }
 
     public static Path defaultStore(String app) {
+        String own = System.getProperty("app-manager.dir"); // test: không bao giờ đụng phiên đăng nhập thật của máy
+        if (own != null) return Path.of(own).resolve(app + ".json");
         String base = System.getenv("APPDATA");
         Path dir = base == null || base.isBlank() ? Path.of(System.getProperty("user.home"), ".app-manager") : Path.of(base, "AppManager");
         return dir.resolve(app + ".json");
@@ -132,7 +137,7 @@ public class LicenseClient {
             throw new IllegalStateException(j.path("error").asText(SERVER_TROUBLE));
         if (j.path("mustChange").asBoolean())   // mật khẩu tạm: chưa cấp khóa, phải đổi mật khẩu trước
             return new Status(State.NEED_CHANGE, j.path("message").asText("Mật khẩu tạm — đổi mật khẩu mới để vào app."), username, "", "", List.of(), 0);
-        return saveSession(j, "Đã đăng nhập.");
+        return saveSession(r, j, "Đã đăng nhập.");
     }
 
     /** Đổi mật khẩu khi đang bị buộc đổi (đăng nhập bằng mật khẩu tạm): đặt mật khẩu mới rồi vào app luôn. */
@@ -148,13 +153,15 @@ public class LicenseClient {
         JsonNode j = parse(r.body());
         if (r.statusCode() != 200 || !j.path("ok").asBoolean())
             throw new IllegalStateException(j.path("error").asText(SERVER_TROUBLE));
-        return saveSession(j, "Đã đổi mật khẩu.");
+        return saveSession(r, j, "Đã đổi mật khẩu.");
     }
 
-    /** Lưu phiên mới; giấy phép không đúng chữ ký thì báo lỗi và giữ nguyên phiên đang có. */
-    private Status saveSession(JsonNode j, String msg) {
+    /** Lưu phiên mới; giấy phép không dùng được thì báo lỗi và giữ nguyên phiên đang có. */
+    private Status saveSession(HttpResponse<String> r, JsonNode j, String msg) {
+        if (j.path("token").asText().isBlank() || !freshLease(r, j)) {
+            throw new IllegalStateException("Giấy phép máy chủ gửi không hợp lệ. Thử lại sau hoặc báo admin.");
+        }
         Status s = fromLease(State.OK, j.path("lease"), msg);
-        if (!s.allowed()) throw new IllegalStateException(s.message());
         ObjectNode saved = JSON.createObjectNode();
         saved.put("token", j.path("token").asText());
         saved.set("lease", j.path("lease"));
@@ -162,6 +169,9 @@ public class LicenseClient {
         write(saved);
         return s;
     }
+
+    /** Các code App Manager dùng khi thu quyền; code khác (giới hạn lượt gọi, cổng chặn của mạng) coi như chưa hỏi được máy chủ. */
+    private static final java.util.Set<String> REVOKED = java.util.Set.of("BAD_TOKEN", "OTHER_MACHINE", "DISABLED", "NO_APP", "UNBOUND");
 
     String server() { return server; }
 
@@ -181,10 +191,10 @@ public class LicenseClient {
                     .put("machineId", machineId()).put("appVersion", version));
         } catch (Exception ignored) {
         }
-        // Chỉ tin câu trả lời thật của máy chủ quản lý: 200 phải kèm giấy phép đúng chữ ký, 401/403 phải là JSON có mã lỗi.
+        // Chỉ tin câu trả lời thật của máy chủ quản lý: 200 phải kèm giấy phép đúng chữ ký và còn hạn, 401/403 phải kèm mã thu quyền.
         // Trang HTML (Wi-Fi bắt đăng nhập, proxy, Cloudflare báo lỗi…) coi như không kết nối được.
         JsonNode j = r == null ? JSON.createObjectNode() : parse(r.body());
-        if (r != null && r.statusCode() == 200 && verifiedLease(j.path("lease")) != null) {
+        if (r != null && r.statusCode() == 200 && freshLease(r, j)) {
             ObjectNode next = (ObjectNode) saved.deepCopy();
             next.set("lease", j.path("lease"));
             next.put("checkedAt", System.currentTimeMillis());
@@ -194,7 +204,7 @@ public class LicenseClient {
             }
             return fromLease(State.OK, j.path("lease"), "");
         }
-        if (r != null && (r.statusCode() == 401 || r.statusCode() == 403) && !j.path("code").asText().isBlank()) {
+        if (r != null && (r.statusCode() == 401 || r.statusCode() == 403) && REVOKED.contains(j.path("code").asText())) {
             clear();
             return need(j.path("error").asText("Phiên đăng nhập không còn hiệu lực. Đăng nhập lại."));
         }
@@ -212,11 +222,27 @@ public class LicenseClient {
 
     public synchronized void logout() {
         JsonNode saved = read();
+        clear(); // xóa trước: máy chủ treo hoặc app tắt giữa chừng thì phiên trên máy cũng đã hết
         if (saved != null) try {
             post("/api/client/logout", JSON.createObjectNode().put("token", saved.path("token").asText()));
         } catch (Exception ignored) {
         }
-        clear();
+    }
+
+    /** Giấy phép đã hết hạn chưa, theo giờ máy chủ (header Date) để đồng hồ máy chạy sai không khóa nhầm; thiếu Date thì theo giờ máy. */
+    static boolean expired(long exp, String serverDate, long localNow) {
+        long now = localNow;
+        try {
+            now = ZonedDateTime.parse(serverDate, DateTimeFormatter.RFC_1123_DATE_TIME).toInstant().toEpochMilli();
+        } catch (Exception ignored) {
+        }
+        return exp <= now;
+    }
+
+    /** Giấy phép trong câu trả lời: chữ ký đúng, đúng máy, đúng app và còn hạn; không thì coi như chưa nhận được câu trả lời. */
+    private boolean freshLease(HttpResponse<String> r, JsonNode j) {
+        JsonNode l = verifiedLease(j.path("lease"));
+        return l != null && !expired(l.path("exp").asLong(), r.headers().firstValue("Date").orElse(null), System.currentTimeMillis());
     }
 
     /** payload của giấy phép nếu chữ ký đúng, đúng máy, đúng app; không thì null */
@@ -254,7 +280,7 @@ public class LicenseClient {
     private static JsonNode parse(String s) {
         try {
             JsonNode n = JSON.readTree(s);
-            return n == null ? JSON.createObjectNode() : n;
+            return n != null && n.isObject() ? n : JSON.createObjectNode();
         } catch (Exception e) {
             return JSON.createObjectNode();
         }

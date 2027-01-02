@@ -27,6 +27,7 @@ public final class FakeLicenseServer implements AutoCloseable {
     public volatile Answer answer;
     public volatile long leaseMs = 3 * DAY;
     public volatile boolean badSignature;
+    public volatile Runnable onLogout = () -> {};
     public final AtomicInteger checks = new AtomicInteger();
 
     public FakeLicenseServer(int port) throws Exception {
@@ -64,6 +65,7 @@ public final class FakeLicenseServer implements AutoCloseable {
             String path = x.getRequestURI().getPath();
             if (path.endsWith("/check")) checks.incrementAndGet();
             Answer a = answer;
+            if (path.endsWith("/logout")) onLogout.run();
             if (path.endsWith("/logout")) a = new Answer(200, "{\"ok\":true}");
             if (a == null) a = new Answer(200, "{\"ok\":true,\"token\":\"khoa-gia\",\"lease\":" + lease(in.path("machineId").asText(), in.path("app").asText()) + "}");
             byte[] b = a.body().getBytes(StandardCharsets.UTF_8);

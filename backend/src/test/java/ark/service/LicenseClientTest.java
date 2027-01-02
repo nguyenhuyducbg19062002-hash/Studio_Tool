@@ -39,6 +39,7 @@ class LicenseClientTest {
         for (FakeLicenseServer.Answer a : new FakeLicenseServer.Answer[] {
                 new FakeLicenseServer.Answer(200, html), new FakeLicenseServer.Answer(200, "{\"ok\":true}"),
                 new FakeLicenseServer.Answer(401, html), new FakeLicenseServer.Answer(403, html), new FakeLicenseServer.Answer(403, "{}"),
+                new FakeLicenseServer.Answer(403, "{\"code\":\"RATE_LIMITED\",\"error\":\"x\"}"), new FakeLicenseServer.Answer(200, "[1]"),
                 new FakeLicenseServer.Answer(500, html), new FakeLicenseServer.Answer(503, "")}) {
             server.answer = a;
             assertEquals(LicenseClient.State.OFFLINE_OK, client.check().state(), a.toString());
@@ -47,6 +48,10 @@ class LicenseClientTest {
         server.badSignature = true;
         assertEquals(LicenseClient.State.OFFLINE_OK, client.check().state(), "giấy phép sai chữ ký");
         server.badSignature = false;
+        server.leaseMs = -1000;
+        assertEquals(LicenseClient.State.OFFLINE_OK, client.check().state(), "giấy phép đã hết hạn");
+        assertThrows(IllegalStateException.class, () -> client.login("a", "b"));
+        server.leaseMs = FakeLicenseServer.DAY;
         assertEquals(LicenseClient.State.OK, client.check().state(), "phiên vẫn còn sau mọi câu trả lời hỏng");
     }
 
@@ -57,6 +62,24 @@ class LicenseClientTest {
         assertEquals(LicenseClient.State.NEED_LOGIN, s.state());
         assertEquals("Tài khoản đã bị khóa. Liên hệ admin.", s.message());
         assertFalse(Files.exists(store));
+    }
+
+    /** Đồng hồ máy chạy sai không làm giấy phép vừa nhận bị coi là hết hạn: so theo giờ máy chủ. */
+    @Test
+    void leaseExpiryFollowsTheServerClock() {
+        long exp = java.time.Instant.parse("2027-01-05T00:00:00Z").toEpochMilli(), wrong = exp + FakeLicenseServer.DAY;
+        assertFalse(LicenseClient.expired(exp, "Sat, 2 Jan 2027 00:00:00 GMT", wrong));
+        assertTrue(LicenseClient.expired(exp, "Wed, 6 Jan 2027 00:00:00 GMT", 0));
+        assertTrue(LicenseClient.expired(exp, null, wrong));
+    }
+
+    /** Máy chủ treo lúc đăng xuất thì phiên trên máy cũng phải hết rồi. */
+    @Test
+    void loggingOutClearsThisMachineFirst() {
+        boolean[] there = {true};
+        server.onLogout = () -> there[0] = Files.exists(store);
+        client.logout();
+        assertFalse(there[0]);
     }
 
     @Test
