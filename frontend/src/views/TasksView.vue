@@ -16,6 +16,33 @@ const tasks = useAsync(
   { initial: { items: [], total: 0 } }
 )
 
+/** Clip "chưa chắc đã gửi": tìm task của nó ở đây rồi gắn lại để lấy video, không phải tạo mới. */
+const unclaimed = useAsync(() => api.get('/video-tasks/unclaimed-clips', { silent: true }), { initial: [] })
+const attachFor = ref(null)
+const attachClip = ref(null)
+const attaching = ref(false)
+function openAttach(row, clipId = null) {
+  attachFor.value = row
+  attachClip.value = clipId
+}
+async function attach() {
+  attaching.value = true
+  try {
+    await api.post(`/video-tasks/${attachFor.value.id}/clip`, { clipId: attachClip.value })
+    const c = unclaimed.data.value.find((x) => x.id === attachClip.value)
+    ElMessage.success(`Đã gắn vào clip ${c?.code || ''}. App đang lấy video về, không gửi mới.`)
+    attachFor.value = null
+    reload()
+  } finally {
+    attaching.value = false
+  }
+}
+const canAttach = (row) => !row.clip && !row.prompt && unclaimed.data.value.length > 0 && row.status !== 'failed'
+function reload() {
+  tasks.run()
+  unclaimed.run()
+}
+
 function filter() {
   query.page = 1
   tasks.run()
@@ -86,7 +113,7 @@ async function copy(text) {
   ElMessage.success('Đã copy')
 }
 
-onActivated(() => tasks.run())
+onActivated(reload)
 </script>
 
 <template>
@@ -100,8 +127,13 @@ onActivated(() => tasks.run())
       <el-button type="danger" plain :disabled="!selected.length" :loading="deleting" @click="removeSelected">
         Xoá {{ selected.length || '' }} task đã chọn
       </el-button>
-      <el-button :loading="tasks.loading.value" @click="tasks.run()"><el-icon><Refresh /></el-icon></el-button>
+      <el-button :loading="tasks.loading.value" @click="reload"><el-icon><Refresh /></el-icon></el-button>
     </PageHeader>
+
+    <div v-if="unclaimed.data.value.length" role="alert" class="mb-4 rounded-xl bg-amber-50 p-3 text-sm text-amber-950 ring-1 ring-inset ring-amber-400 dark:bg-amber-500/10 dark:text-amber-100 dark:ring-amber-500/40">
+      <div class="font-semibold">{{ unclaimed.data.value.length }} clip chưa chắc đã gửi: {{ unclaimed.data.value.slice(0, 8).map((c) => c.code).join(', ') }}{{ unclaimed.data.value.length > 8 ? '…' : '' }}</div>
+      <div class="mt-1">Task nào tạo đúng lúc gửi clip thì bấm “Gắn vào clip” để lấy video, không tốn thêm. Không thấy task nào đúng thì clip chưa được gửi, về trang Kịch bản bấm “Tạo lại”.</div>
+    </div>
 
     <section class="card p-4">
       <AsyncState
@@ -114,19 +146,33 @@ onActivated(() => tasks.run())
       >
         <el-table v-loading="tasks.loading.value" :data="tasks.data.value.items" row-key="id" @selection-change="(rows) => (selected = rows)">
           <el-table-column type="selection" width="44" :selectable="(row) => row.status !== 'running'" />
-          <el-table-column label="Task" min-width="260">
+          <el-table-column label="Task" min-width="150">
             <template #default="{ row }">
-              <div class="font-mono text-xs">{{ row.id }}</div>
+              <div class="break-all font-mono text-xs">{{ row.id }}</div>
               <div class="text-xs text-slate-400">{{ row.model }}</div>
             </template>
           </el-table-column>
-          <el-table-column label="Trạng thái" width="140">
+          <el-table-column label="Của clip / nội dung" min-width="215">
+            <template #default="{ row }">
+              <template v-if="row.clip">
+                <div class="text-sm"><b class="font-mono">{{ row.clip.code }}</b> · {{ row.clip.project }}</div>
+                <div class="line-clamp-2 text-xs text-slate-500 dark:text-zinc-400" :title="row.clip.prompt">{{ row.clip.prompt }}</div>
+              </template>
+              <div v-else-if="row.prompt" class="line-clamp-2 text-xs text-slate-500 dark:text-zinc-400" :title="row.prompt">{{ row.prompt }}</div>
+              <div v-else class="space-y-1 text-xs">
+                <div v-if="row.maybeClips?.length" class="font-medium text-amber-700 dark:text-amber-300">Có thể là clip {{ row.maybeClips.map((c) => c.code).join(', ') }} (gửi cùng lúc)</div>
+                <div v-else class="text-slate-400">App không có thông tin task này</div>
+                <el-button v-if="canAttach(row)" size="small" type="warning" plain @click="openAttach(row, row.maybeClips?.length === 1 ? row.maybeClips[0].id : null)">Gắn vào clip…</el-button>
+              </div>
+            </template>
+          </el-table-column>
+          <el-table-column label="Trạng thái" width="130">
             <template #default="{ row }"><StatusBadge :status="row.status" /></template>
           </el-table-column>
-          <el-table-column label="Tạo lúc" width="150">
+          <el-table-column label="Tạo lúc" width="125">
             <template #default="{ row }"><span class="text-sm text-slate-500">{{ formatTime(row.created_at) }}</span></template>
           </el-table-column>
-          <el-table-column label="Thông số" width="180">
+          <el-table-column label="Thông số" width="130">
             <template #default="{ row }">
               <span class="text-sm">{{ spec(row) }}</span>
             </template>
@@ -141,7 +187,7 @@ onActivated(() => tasks.run())
               </el-tooltip>
             </template>
           </el-table-column>
-          <el-table-column label="" width="220" fixed="right" align="right">
+          <el-table-column label="" width="205" fixed="right" align="right">
             <template #default="{ row }">
               <el-button size="small" type="primary" plain :disabled="row.status !== 'succeeded'" @click="download(row)">Tải về</el-button>
               <el-button size="small" link @click="copy(row.id)">Copy ID</el-button>
@@ -162,6 +208,23 @@ onActivated(() => tasks.run())
         </div>
       </AsyncState>
     </section>
+
+    <el-dialog :model-value="!!attachFor" title="Gắn task vào clip" width="640px" @update:model-value="(v) => !v && (attachFor = null)">
+      <p class="hint mb-3">Task tạo lúc {{ formatTime(attachFor?.created_at) }} · {{ attachFor ? spec(attachFor) : '' }}. Chọn đúng clip đã gửi lúc đó:</p>
+      <el-radio-group v-model="attachClip" class="!flex !flex-col !items-stretch gap-2">
+        <label v-for="c in unclaimed.data.value" :key="c.id" class="flex cursor-pointer items-start gap-2 rounded-lg p-2 ring-1 ring-inset ring-slate-200 dark:ring-zinc-700">
+          <el-radio :value="c.id" class="!mr-0 !h-5"><span class="sr-only">{{ c.code }}</span></el-radio>
+          <span class="min-w-0 text-sm">
+            <b class="font-mono">{{ c.code }}</b> · {{ c.project }} · {{ c.duration }}s · gửi lúc {{ formatTime(c.sendingAt) }}
+            <span class="line-clamp-2 text-xs text-slate-500">{{ c.prompt }}</span>
+          </span>
+        </label>
+      </el-radio-group>
+      <template #footer>
+        <el-button @click="attachFor = null">Thôi</el-button>
+        <el-button type="primary" :disabled="!attachClip" :loading="attaching" @click="attach">Gắn và lấy video</el-button>
+      </template>
+    </el-dialog>
 
     <div v-if="jobId" class="mt-6"><JobPanel :job-id="jobId" /></div>
   </div>

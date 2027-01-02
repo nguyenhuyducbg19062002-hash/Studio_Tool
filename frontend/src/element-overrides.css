@@ -62,3 +62,26 @@ html.dark .el-table {
 .el-button + .el-button {
   margin-left: 0;
 }
+
+/* Cột ghim bên phải: nền bảng ở các chủ đề trong suốt nên chữ cột khác lộ ra phía sau, phải lót nền đặc. */
+.el-table {
+  --pin-bg: #fff;
+  --pin-head: #f8fafc;
+}
+html.dark .el-table {
+  --pin-bg: #27272a;
+  --pin-head: #3f3f46;
+}
+.christmas .el-table {
+  --pin-head: #ecfdf5;
+}
+.tet .el-table {
+  --pin-bg: #fffdf9;
+  --pin-head: #fdeaec;
+}
+.el-table td.el-table-fixed-column--right {
+  background-image: linear-gradient(var(--pin-bg), var(--pin-bg));
+}
+.el-table th.el-table-fixed-column--right {
+  background-image: linear-gradient(var(--pin-head), var(--pin-head));
+}

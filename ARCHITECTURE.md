@@ -133,6 +133,11 @@ Thứ tự đợt: nhân vật, đạo cụ → ảnh 3D không gian `LOC-X.spac
 | `backend/src/main/java/ark/service/ScriptRunChecks.java` | Kiểm tra key / tài khoản / model trước khi chạy dự án |
 | `backend/src/main/java/ark/service/ScriptCodes.java` | Chọn clip theo mã / STT / khoảng, tên cảnh, so tên file với mã ảnh |
 | `backend/src/main/java/ark/service/ScriptDtoParts.java` | Phần phụ đổi clip sang dữ liệu giao diện (nguồn đã gửi, phân tích kiểm duyệt) |
+| `backend/src/main/java/ark/service/ClipSender.java` | Gửi clip và lưu mã việc; không rõ bên kia nhận chưa thì đánh dấu "chưa chắc đã gửi", không tự gửi lại |
+| `backend/src/main/java/ark/service/PayAgain.java` | Chặn gửi mới clip / ảnh có thể đã tính tiền khi chưa có `payAgain` (409 `MAYBE_PAID`); mọi đường "tạo lại" đi qua đây |
+| `backend/src/main/java/ark/service/TaskClips.java` | Trang Task video: task nào của clip nào, gắn lại task cho clip chưa chắc đã gửi |
+| `backend/src/main/java/ark/exception/PlainError.java` | Đổi lỗi kỹ thuật thành lời: đã gửi chưa, mất tiền không, làm gì tiếp |
+| `backend/src/test/java/ark/testing/KeepOffRealData.java` | Tự áp cho mọi lớp test: không cho ghi vào thư mục dữ liệu thật của người dùng |
 | `backend/src/main/java/ark/service/ScriptRunner.java` | Hàng đợi clip, gửi Veo / Seedance, thử lại, tải video |
 | `backend/src/main/java/ark/service/ClipRunnerVeo.java` | Clip chạy Veo + chuyển dự phòng sang Seedance |
 | `backend/src/main/java/ark/service/ClipRunnerBotsd.java` | Clip chạy BOTSD |
@@ -201,6 +206,10 @@ Thứ tự đợt: nhân vật, đạo cụ → ảnh 3D không gian `LOC-X.spac
 | `frontend/vite.config.js` | Dev server :5183, proxy `/api` |
 | `frontend/src/Root.vue` | Bọc cổng đăng nhập App Manager quanh App: hiện `LoginGate` khi chưa có quyền, App khi có; áp chủ đề (Tết/sáng/tối) ngay trong setup trước khi màn đăng nhập hiện; nghe `need-license` + hỏi `/license/status` mỗi 5 giây (không ép gọi máy chủ), hiện `AccessCountdown` khi mất mạng. Bị thu quyền GIỮA PHIÊN → chỉ lật về `LoginGate` (cờ `sessionEnded`, KHÔNG thoát app, việc nền ở backend chạy nốt), không dùng khi mở app lần đầu |
 | `frontend/src/components/LoginGate.vue` | Màn đăng nhập Tết 2027: ba trạng thái (kiểm tra / đăng nhập / đổi mật khẩu tạm), link "Quên mật khẩu?" tới `server`, "Thử lại"; gọi `/license/*` với `{ silent: true }`; pháo giấy khi đăng nhập thành công rồi mở app; prop `sessionEnded` → "Phiên đã kết thúc", luôn kèm lý do máy chủ báo (`reason`) và đếm ngược (`AccessCountdown.vue`) |
+| `frontend/src/components/AccountBar.vue` | Tài khoản đang dùng + Đăng xuất (hỏi lại kèm số việc đang chạy, chữ chưa lưu) |
+| `frontend/src/composables/drafts.js` | Nháp chữ đang gõ và chỗ đang làm trong localStorage; không dùng cho khóa, mật khẩu |
+| `frontend/src/composables/useScriptDrafts.js` | Nháp của trang Kịch bản; bản đã lưu đổi từ nơi khác thì không đè, mời người dùng chọn |
+| `frontend/src/composables/payAgain.js` | Gặp `MAYBE_PAID` thì hỏi rồi gọi lại với `payAgain` |
 | `frontend/src/components/festive/` | Hiệu ứng Tết của màn đăng nhập (dùng biến `--gate-*/--accent-*` ở `style.css`): `TetPetals` (canvas hoa mai/đào rơi), `TetLanterns` (lồng đèn đung đưa SVG/CSS), `TetConfetti` (pháo giấy một lần); tôn trọng `prefers-reduced-motion`, tạm dừng khi ẩn tab, dọn sạch khi rời màn |
 | `frontend/src/api.js` | Cổng gọi backend (403 `NEED_LICENSE` → phát sự kiện `need-license`, không toast) |
 | `frontend/src/router.js` | Định tuyến các trang |

@@ -388,12 +388,14 @@ final class ClipErrorPolicy {
         });
     }
     /** Chắc chắn chưa tới máy chủ: cả hàng đứng chờ rồi tự chạy tiếp, không trừ lần thử. */
+    static final String NO_NETWORK = "Đang mất mạng";
+
     private void waitForNetwork(Long clipId, ScriptProject project) {
         sr.updateProject(project.getId(), p -> p.setCooldownUntil(Instant.now().plusSeconds(NETWORK_WAIT_SECONDS)));
         sr.updateClip(clipId, c -> {
             c.setStatus(ScriptClip.Status.PENDING);
-            c.setError(c.getTaskId() == null ? "Đang mất mạng – clip chưa gửi, chưa tốn tiền. Có mạng là app tự gửi, không cần bấm gì."
-                    : "Đang mất mạng – clip đã gửi, có mạng là app tự lấy video về, không gửi lại.");
+            c.setError(c.getTaskId() == null ? NO_NETWORK + " – clip chưa gửi, chưa tốn tiền. Có mạng là app tự gửi, không cần bấm gì."
+                    : NO_NETWORK + " – clip đã gửi, có mạng là app tự lấy video về, không gửi lại.");
         });
     }
     static final long NETWORK_WAIT_SECONDS = 10;

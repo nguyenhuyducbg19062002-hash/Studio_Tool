@@ -129,7 +129,7 @@ const {
               <span class="absolute inset-x-0 bottom-0 bg-black/55 text-center text-[10px] text-white">ảnh cũ</span>
             </div>
             <span class="absolute left-2 top-2 rounded-full bg-white/90 px-2 py-0.5 text-[11px] font-medium text-slate-600 dark:bg-zinc-900/90 dark:text-zinc-300">{{ KIND[r.kind] }} · {{ r.usedBy }} clip</span>
-            <span v-if="IMAGE_STATUS[r.imageStatus] && r.imageStatus !== 'SUCCEEDED'" class="absolute bottom-2 left-2"><StatusBadge :status="IMAGE_STATUS[r.imageStatus].status" :label="IMAGE_STATUS[r.imageStatus].label" /></span>
+            <span v-if="IMAGE_STATUS[r.imageStatus] && r.imageStatus !== 'SUCCEEDED'" class="absolute bottom-2 left-2"><StatusBadge :status="r.maybeSent ? 'warning' : IMAGE_STATUS[r.imageStatus].status" :label="r.maybeSent ? 'Chưa chắc đã tạo' : IMAGE_STATUS[r.imageStatus].label" /></span>
             <span v-if="showVp && r.file?.assetId" class="absolute right-2 top-2"><StatusBadge :status="r.file.assetStatus" :label="'VP ' + (r.file.assetStatus || '')" /></span>
           </div>
           <div class="space-y-1 p-3">
@@ -152,7 +152,7 @@ const {
               <a class="cursor-pointer underline" @click="clearFace(r)">Bỏ mặt</a>
             </div>
             <div v-else-if="variantsOf(r.code).length" class="text-[11px] text-slate-500">👤 Ảnh chính của {{ variantsOf(r.code).length }} trang phục: {{ variantsOf(r.code).join(', ') }}</div>
-            <div v-if="r.imageError" class="line-clamp-2 text-[11px]" :class="r.imageStatus === 'FAILED' ? 'text-rose-600' : 'text-slate-500'" :title="r.imageError">{{ r.imageError }}</div>
+            <div v-if="r.imageError" class="text-[11px]" :class="r.imageStatus === 'FAILED' ? 'text-rose-600' : 'line-clamp-2 text-slate-500'" :title="r.imageError">{{ r.imageError }}</div>
             <div v-if="r.imageStatus === 'REVIEW'" class="flex flex-wrap gap-1 rounded-lg bg-indigo-50 p-2 dark:bg-indigo-500/10">
               <el-button size="small" type="success" :loading="busy === 'approve' + r.code" @click="approveRef(r)"><el-icon><Select /></el-icon>&nbsp;Duyệt</el-button>
               <el-button size="small" type="primary" plain :disabled="!canMakeImages" :title="canMakeImages ? '' : NEED_IMG_KEY" :loading="busy === 'gen' + r.code" @click="generateRefs([r.code], true)"><el-icon><RefreshRight /></el-icon>&nbsp;Tạo lại</el-button>

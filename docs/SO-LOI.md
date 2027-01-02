@@ -25,3 +25,8 @@ Mỗi lỗi một dòng: ngày · triệu chứng · nguyên nhân · cách sử
 - 02/01/2027 · Video đã gửi bị ghi là hủy / lỗi khi cổng mở lại nhanh hoặc mất mạng; việc vừa xong bị lấy lại lần nữa · hỏi lại cổng thay vì nhớ, dùng danh sách cũ · nhớ lý do dừng, đọc lại bản ghi trước khi lấy tiếp · `JobStopTest`
 - 02/01/2027 · Clip đang nâng 4K bị ghi lỗi khi app dừng rồi mở lại; tải công cụ không dừng · dùng chung một cờ cho hủy và app dừng · hai cờ riêng, tải dừng theo WorkGate · `UpscaleStopTest`, `UpscaleInstallerTest`
 - 02/01/2027 · Thư mục con là lối nối có thể trỏ ra ngoài dự án · chỉ kiểm tên · so đường dẫn thật với gốc dự án · `SavedProjectSettingsTest`
+- 02/01/2027 · Bấm chạy lại có thể trả tiền lần hai cho clip / ảnh chưa chắc đã gửi; nhãn lẫn với "Chờ chạy" · chỉ giao diện hỏi, backend cho qua · backend bắt xác nhận, nhãn và ô đếm riêng, gắn được task về clip · `PayAgainTest`
+- 02/01/2027 · Dự án có clip lỗi vẫn hiện "Đã xong" màu xanh; mất mạng báo nhầm là giới hạn tốc độ · chỉ nhìn trạng thái dự án · xét cả số clip chưa được, báo riêng lúc chờ mạng · chạy app thật
+- 02/01/2027 · Câu lỗi lộ tên lớp, mã HTTP, không nói mất tiền chưa · đưa thẳng lỗi gốc lên giao diện · `PlainError`, chi tiết ở log · `PlainErrorTest`, `LicenseClientTest`
+- 02/01/2027 · Mất chữ đang gõ khi bị thu quyền, đăng xuất, app tự tắt · chữ chỉ nằm trong trang · nháp trên máy, mở lại đúng chỗ · chạy app thật
+- 02/01/2027 · Đăng nhập được khi app đã bắt đầu tắt · không hỏi lại trạng thái tắt · từ chối kèm lời nhắn · `ClosingAppTest`

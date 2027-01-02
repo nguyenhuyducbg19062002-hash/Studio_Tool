@@ -962,9 +962,11 @@ public class ScriptService {
         counts.put("MAYBE", 0L); // chưa chắc đã gửi: không nằm trong FAILED
         counts.put("SENT", 0L); // đã gửi, chờ lấy về: nằm trong PENDING
         int blocked = 0, warn = 0;
+        boolean noNetwork = false;
         for (ScriptClip c : all) {
             counts.merge(c.maybeSent() ? "MAYBE" : c.getStatus().name(), 1L, Long::sum);
             boolean sent = c.getStatus() == ScriptClip.Status.PENDING && c.getTaskId() != null;
+            noNetwork |= c.getStatus() == ScriptClip.Status.PENDING && c.getError() != null && c.getError().startsWith(ClipErrorPolicy.NO_NETWORK);
             if (sent) counts.merge("SENT", 1L, Long::sum);
             if (c.getStatus() == ScriptClip.Status.PENDING && !sent && !check.missing(c).isEmpty()) blocked++;
             if (!c.warningList().isEmpty()) warn++;
@@ -984,7 +986,8 @@ public class ScriptService {
                 .imagesFailed((int) refs.values().stream().filter(r -> r.getImageStatus() == ScriptReference.ImageStatus.FAILED).count())
                 .imagesReview((int) refs.values().stream().filter(r -> r.getImageStatus() == ScriptReference.ImageStatus.REVIEW).count())
                 .autoApproveImages(p.isAutoApproveImages()).refSaveMode(p.getRefSaveMode()).refSaveDir(p.getRefSaveDir())
-                .pausedReason(ark.exception.PlainError.clean(p.getPausedReason())).cooldownUntil(p.getCooldownUntil()).createdAt(p.getCreatedAt())
+                .pausedReason(ark.exception.PlainError.clean(p.getPausedReason())).cooldownUntil(p.getCooldownUntil())
+                .waitingNetwork(noNetwork && p.getStatus() == ScriptProject.Status.RUNNING).createdAt(p.getCreatedAt())
                 .counts(counts).refsTotal(refs.size()).refsMissing(missing).blockedClips(blocked).warningClips(warn)
                 .onlySelected(p.isOnlySelected())
                 .provider(p.getProvider()).botsdModel(p.getBotsdModel()).botsdResolution(p.getBotsdResolution())

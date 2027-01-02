@@ -12,7 +12,9 @@ public record ScriptProjectDto(Long id, String name, String sourceFile, String f
                                String ratio, boolean generateAudio, int maxParallel, int imageParallel, int maxAttempts,
                                String imageModel, String imageSize, String promptModel, int imagesPending, int imagesFailed,
                                int imagesReview, boolean autoApproveImages, String refSaveMode, String refSaveDir,
-                               ScriptProject.Status status, String pausedReason, Instant cooldownUntil, Instant createdAt,
+                               ScriptProject.Status status, String pausedReason, Instant cooldownUntil,
+                               /** Đang chờ có mạng lại: clip chưa gửi, app tự chạy tiếp. */
+                               boolean waitingNetwork, Instant createdAt,
                                Map<String, Long> counts, int refsTotal, int refsMissing, int blockedClips, int warningClips,
                                /** Đang chạy chỉ các clip đã chọn (không phải cả kịch bản). */
                                boolean onlySelected, int selectedPending,
