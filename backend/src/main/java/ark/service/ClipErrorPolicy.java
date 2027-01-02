@@ -58,7 +58,8 @@ final class ClipErrorPolicy {
         }
         // Muse / captcha nối tới Chrome trên máy: không nối được là Chrome hỏng, không phải mất mạng
         if (ark.service.access.SubmitUncertain.notSent(e) && project != null && !project.isMuse()) {
-            waitForNetwork(clipId, project);
+            if (!sr.network.online()) waitForNetwork(clipId, project);
+            else hostUnreachable(clipId, project, msg);
             return;
         }
         if (e instanceof ScriptRunner.RefBlocked) {
@@ -399,6 +400,16 @@ final class ClipErrorPolicy {
         });
     }
     static final long NETWORK_WAIT_SECONDS = 10;
+    /**
+     * Máy có mạng mà riêng nơi này không tới được. Đã có mã: chỉ clip này thử lại (link tải của nó hỏng), hàng chạy tiếp.
+     * Chưa gửi: nhà cung cấp đang hỏng nên nghỉ một nhịp, không thì hết lần thử trong vài giây.
+     */
+    private void hostUnreachable(Long clipId, ScriptProject project, String msg) {
+        if (sr.clips.findById(clipId).map(c -> c.getTaskId() == null).orElse(false)) {
+            sr.updateProject(project.getId(), p -> p.setCooldownUntil(Instant.now().plusSeconds(NETWORK_WAIT_SECONDS)));
+        }
+        transient_(clipId, project, msg, false);
+    }
     void transient_(Long clipId, ScriptProject project, String msg, boolean taskDead) {
         int max = project == null ? 3 : project.getMaxAttempts();
         sr.updateClip(clipId, c -> {

@@ -34,6 +34,7 @@ class BytePlusSubmitTest {
     @Autowired org.springframework.context.ApplicationContext ctx;
     @Autowired ark.service.access.WorkGate gate;
     @Autowired Config config;
+    @org.springframework.boot.test.mock.mockito.MockBean ark.service.access.NetworkProbe probe;
     @Autowired ScriptProjectRepository projects;
     @Autowired ScriptClipRepository clips;
     @Autowired ScriptService scripts;
@@ -187,6 +188,7 @@ class BytePlusSubmitTest {
             port = free.getLocalPort();
         }
         config.setBaseUrl("http://127.0.0.1:" + port);
+        org.mockito.Mockito.when(probe.online()).thenReturn(false);
         gate.close();
         ScriptProject p = ScriptFixtures.runningProject(ctx, 4);
         gate.open();

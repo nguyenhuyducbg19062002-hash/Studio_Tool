@@ -26,6 +26,10 @@ public final class FakeArkServer implements AutoCloseable {
     public volatile int pollStatus = 200;
     public volatile int downloadStatus = 200;
     public volatile long submitDelayMs;
+    /** Trạng thái ghi đè cho mọi task (null = theo {@link #done}). */
+    public volatile String taskStatus;
+    /** Link video của từng task, khi không muốn link mặc định. */
+    public final Map<String, String> videoUrls = new ConcurrentHashMap<>();
 
     public FakeArkServer(int port) throws IOException {
         http = HttpServer.create(new InetSocketAddress(InetAddress.getByName("127.0.0.1"), port), 0);
@@ -76,16 +80,24 @@ public final class FakeArkServer implements AutoCloseable {
             } else if (method.equals("GET") && path.contains("/tasks/")) {
                 String id = path.substring(path.lastIndexOf('/') + 1);
                 if (pollStatus != 200) json(x, pollStatus, "{\"error\":{\"code\":\"InternalServiceError\",\"message\":\"loi may chu gia\"}}");
-                else json(x, 200, "{\"id\":\"" + id + "\",\"model\":\"gia\",\"status\":\"" + (done ? "succeeded" : "running")
-                        + "\",\"content\":{\"video_url\":\"" + url() + "/v.mp4\"}}");
+                else json(x, 200, "{\"id\":\"" + id + "\",\"model\":\"gia\",\"status\":\"" + state()
+                        + "\",\"error\":" + error() + ",\"content\":{\"video_url\":\"" + videoUrls.getOrDefault(id, url() + "/v.mp4") + "\"}}");
             } else if (method.equals("GET") && path.endsWith("/tasks")) {
                 json(x, 200, "{\"items\":[" + String.join(",", tasks.keySet().stream().sorted().map(id -> "{\"id\":\"" + id
-                        + "\",\"model\":\"gia\",\"status\":\"" + (done ? "succeeded" : "running") + "\",\"created_at\":" + System.currentTimeMillis() / 1000
+                        + "\",\"model\":\"gia\",\"status\":\"" + state() + "\",\"created_at\":" + System.currentTimeMillis() / 1000
                         + "}").toList()) + "],\"total\":" + tasks.size() + "}");
             } else {
                 json(x, 200, "{\"items\":[],\"total\":0}");
             }
         }
+    }
+
+    private String state() {
+        return taskStatus != null ? taskStatus : done ? "succeeded" : "running";
+    }
+
+    private String error() {
+        return "failed".equals(taskStatus) ? "{\"code\":\"InternalError\",\"message\":\"hong gia\"}" : "null";
     }
 
     private void pause() {

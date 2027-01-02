@@ -76,6 +76,7 @@ public class ScriptRunner implements ark.service.access.BackgroundWork {
     final ark.service.vipprompt.VippromptService vipprompt;
     final ark.service.veo.VeoClipRunner veoRunner;
     final ark.service.access.WorkGate gate;
+    final ark.service.access.NetworkProbe network;
 
     static final String VEO_PREFIX = ark.service.veo.VeoClipRunner.TASK_PREFIX;
 
