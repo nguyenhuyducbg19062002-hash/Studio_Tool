@@ -59,7 +59,7 @@ public class ProjectFolderService {
     public static Path subDir(Path root, String kind) {
         try (Stream<Path> s = Files.list(root)) {
             for (Path p : s.sorted().toList()) {
-                if (!Files.isDirectory(p) || p.getFileName().toString().startsWith(".")) continue;
+                if (!Files.isDirectory(p) || p.getFileName().toString().startsWith(".") || !inside(root, p)) continue;
                 String k = norm(p.getFileName().toString());
                 boolean pending = k.contains("cho duyet") || k.contains("pending");
                 if (kind.equals("pending") && pending) return p;
@@ -72,7 +72,9 @@ public class ProjectFolderService {
             Path v = autoVideoDir(root);
             if (v != null) return v;
         }
-        return root.resolve(kind.equals("pending") ? DEFAULT_PENDING_DIR : kind.equals("ref") ? DEFAULT_REF_DIR : DEFAULT_VIDEO_DIR);
+        Path dir = root.resolve(kind.equals("pending") ? DEFAULT_PENDING_DIR : kind.equals("ref") ? DEFAULT_REF_DIR : DEFAULT_VIDEO_DIR);
+        if (!inside(root, dir)) throw new IllegalStateException("Thư mục “" + dir.getFileName() + "” là lối nối ra ngoài dự án – đổi tên nó hoặc chọn thư mục khác");
+        return dir;
     }
 
     /** Thư mục video có sẵn: ưu tiên "phim" (Phim, PHIM…), rồi thư mục tên có "video"; null nếu không có. */
@@ -80,7 +82,7 @@ public class ProjectFolderService {
         Path video = null;
         try (Stream<Path> s = Files.list(root)) {
             for (Path p : s.sorted().toList()) {
-                if (!Files.isDirectory(p) || p.getFileName().toString().startsWith(".")) continue;
+                if (!Files.isDirectory(p) || p.getFileName().toString().startsWith(".") || !inside(root, p)) continue;
                 String k = norm(p.getFileName().toString());
                 if (k.equals("phim") || k.startsWith("phim ")) return p;
                 if (video == null && k.contains("video")) video = p;
@@ -94,10 +96,11 @@ public class ProjectFolderService {
     /** Thư mục con (cấp 1, không ẩn) của dự án – cho ô chọn thư mục ảnh tham chiếu / lưu video. */
     public static List<String> subFolders(ScriptProject p) {
         List<String> out = new ArrayList<>();
-        try (Stream<Path> s = Files.list(Path.of(p.getRootDir()))) {
+        Path root = Path.of(p.getRootDir());
+        try (Stream<Path> s = Files.list(root)) {
             for (Path x : s.sorted().toList()) {
                 String n = x.getFileName().toString();
-                if (Files.isDirectory(x) && !n.startsWith(".")) out.add(n);
+                if (Files.isDirectory(x) && !n.startsWith(".") && inside(root, x)) out.add(n);
             }
         } catch (IOException ignored) {
             // thư mục dự án không còn
@@ -108,8 +111,22 @@ public class ProjectFolderService {
     /** Thư mục con người dùng chọn, không chọn thì tự nhận theo tên. */
     private static Path chosen(ScriptProject p, String name, String kind) {
         Path root = Path.of(p.getRootDir());
-        if (ProjectSettingsCheck.isChildName(name)) return root.resolve(name);
+        if (ProjectSettingsCheck.isChildName(name) && inside(root, root.resolve(name))) return root.resolve(name);
         return subDir(root, kind);
+    }
+
+    /**
+     * Thư mục con thật sự nằm trong dự án (không phải lối nối ra chỗ khác). So với đường dẫn thật của gốc nên cả dự án nằm sau một
+     * lối nối sang ổ khác vẫn dùng được.
+     */
+    static boolean inside(Path root, Path child) {
+        if (!Files.exists(child)) return true;
+        try {
+            return child.toRealPath().startsWith(root.toRealPath());
+        } catch (IOException e) {
+            log.warn("Không kiểm được thư mục {}: {}", child, e.getMessage());
+            return false;
+        }
     }
 
     public static Path refDirOf(ScriptProject p) {
@@ -415,11 +432,12 @@ public class ProjectFolderService {
         }
         // thư mục người dùng chọn trong dự án / "phim" được ưu tiên hơn thư mục tự nhận theo tên
         try {
-            if (existing != null && ProjectSettingsCheck.isChildName(existing.getRefFolder()) && Files.isDirectory(root.resolve(existing.getRefFolder()))) {
+            if (existing != null && ProjectSettingsCheck.isChildName(existing.getRefFolder()) && Files.isDirectory(root.resolve(existing.getRefFolder()))
+                    && inside(root, root.resolve(existing.getRefFolder()))) {
                 refDir = images(root.resolve(existing.getRefFolder()));
             }
             Path vchoice = existing != null && ProjectSettingsCheck.isChildName(existing.getVideoFolder()) ? root.resolve(existing.getVideoFolder()) : autoVideoDir(root);
-            if (vchoice != null && Files.isDirectory(vchoice)) videoDir = videos(vchoice);
+            if (vchoice != null && Files.isDirectory(vchoice) && inside(root, vchoice)) videoDir = videos(vchoice);
         } catch (IOException e) {
             log.warn("Không đọc được thư mục ảnh / video đã chọn trong {}: {}", root, e.getMessage());
         }

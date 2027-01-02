@@ -1,6 +1,7 @@
 package ark.service;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -103,5 +104,32 @@ class SavedProjectSettingsTest {
         assertEquals(10, p.getMaxAttempts());
         var scan = folders.scan(root.toString(), null);
         assertTrue(scan.refDir() == null || !scan.refDir().toString().contains(".."));
+    }
+
+    private static void junction(Path link, Path to) throws Exception {
+        Process p = new ProcessBuilder("cmd", "/c", "mklink", "/J", link.toString(), to.toString()).redirectErrorStream(true).start();
+        p.getInputStream().readAllBytes();
+        org.junit.jupiter.api.Assumptions.assumeTrue(p.waitFor() == 0);
+    }
+
+    /** Thư mục con là lối nối ra ngoài dự án: không ghi / dọn ảnh ở đó. Cả dự án nằm sau một lối nối (ổ khác) thì vẫn dùng bình thường. */
+    @Test
+    void linkedSubFolderMustStayInsideTheProject() throws Exception {
+        Path root = folder("");
+        Path outside = Files.createTempDirectory("ngoai");
+        junction(root.resolve("Lien ket"), outside);
+        junction(root.resolve("Anh tham chieu"), outside);
+        ScriptProject p = projects.findById(folders.open(root.toString(), null).project().id()).orElseThrow();
+        p.setRefFolder("Lien ket");
+        p.setVideoFolder("Lien ket");
+        assertEquals(root.resolve(ProjectFolderService.DEFAULT_REF_DIR), ProjectFolderService.refDirOf(p));
+        assertEquals(root.resolve(ProjectFolderService.DEFAULT_VIDEO_DIR), ProjectFolderService.videoDirOf(p));
+        assertFalse(ProjectFolderService.subFolders(p).contains("Lien ket"));
+
+        Path moved = Files.createTempDirectory("loi-vao").resolve("du an");
+        junction(moved, folder(""));
+        ScriptProject q = projects.findById(folders.open(moved.toString(), null).project().id()).orElseThrow();
+        q.setRefFolder("Anh rieng");
+        assertEquals(moved.resolve("Anh rieng"), ProjectFolderService.refDirOf(q));
     }
 }

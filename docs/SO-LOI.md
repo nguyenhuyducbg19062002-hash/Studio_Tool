@@ -24,3 +24,4 @@ Mỗi lỗi một dòng: ngày · triệu chứng · nguyên nhân · cách sử
 - 02/01/2027 · Test từng ghi cài đặt thật và tải 2 GB công cụ 4K · thư mục người dùng lấy từ máy đang chạy · extension `KeepOffRealData` tự áp cho mọi lớp test · `KeepOffRealDataTest`
 - 02/01/2027 · Video đã gửi bị ghi là hủy / lỗi khi cổng mở lại nhanh hoặc mất mạng; việc vừa xong bị lấy lại lần nữa · hỏi lại cổng thay vì nhớ, dùng danh sách cũ · nhớ lý do dừng, đọc lại bản ghi trước khi lấy tiếp · `JobStopTest`
 - 02/01/2027 · Clip đang nâng 4K bị ghi lỗi khi app dừng rồi mở lại; tải công cụ không dừng · dùng chung một cờ cho hủy và app dừng · hai cờ riêng, tải dừng theo WorkGate · `UpscaleStopTest`, `UpscaleInstallerTest`
+- 02/01/2027 · Thư mục con là lối nối có thể trỏ ra ngoài dự án · chỉ kiểm tên · so đường dẫn thật với gốc dự án · `SavedProjectSettingsTest`
