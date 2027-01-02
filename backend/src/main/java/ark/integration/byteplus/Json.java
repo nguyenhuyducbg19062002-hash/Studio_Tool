@@ -11,6 +11,15 @@ import java.util.Map;
 public final class Json {
     private Json() {}
 
+    /** Nội dung máy chủ trả về; không phải JSON (trang báo lỗi HTML…) là lỗi đường truyền, không phải lỗi dữ liệu trên máy. */
+    public static Object parseAnswer(String who, String text) throws java.io.IOException {
+        try {
+            return parse(text);
+        } catch (IllegalArgumentException e) {
+            throw new java.io.IOException("Phản hồi " + who + " không phải JSON: " + (text.length() > 300 ? text.substring(0, 300) + "…" : text), e);
+        }
+    }
+
     public static Object parse(String s) {
         Parser p = new Parser(s);
         p.skipWs();

@@ -269,11 +269,13 @@ public class Api888Service {
                         memo.forget(); // kiểu đồng bộ không có mã / khoá để hỏi lại
                         try {
                             res = send.isEmpty() ? c.generateImage(body) : c.editImage(id, prompt, size, send);
-                        } catch (ark.integration.api888.Api888Exception e) {
-                            throw e;
                         } catch (IOException e) {
-                            if (ark.service.access.SubmitUncertain.notSent(e)) throw e;
+                            if (!ark.service.access.SubmitUncertain.unclear(e)) throw e;
                             throw ark.service.access.SubmitUncertain.image("888API", e);
+                        }
+                        if (!Api888Client.hasImage(res)) {
+                            ark.integration.SubmitRefused.check("888API", res);
+                            throw ark.service.access.SubmitUncertain.image("888API", "trả lời không có ảnh");
                         }
                     } else {
                         String task = Api888Client.taskId(receipt);

@@ -30,3 +30,4 @@ Mỗi lỗi một dòng: ngày · triệu chứng · nguyên nhân · cách sử
 - 02/01/2027 · Câu lỗi lộ tên lớp, mã HTTP, không nói mất tiền chưa · đưa thẳng lỗi gốc lên giao diện · `PlainError`, chi tiết ở log · `PlainErrorTest`, `LicenseClientTest`
 - 02/01/2027 · Mất chữ đang gõ khi bị thu quyền, đăng xuất, app tự tắt · chữ chỉ nằm trong trang · nháp trên máy, mở lại đúng chỗ · chạy app thật
 - 02/01/2027 · Đăng nhập được khi app đã bắt đầu tắt · không hỏi lại trạng thái tắt · từ chối kèm lời nhắn · `ClosingAppTest`
+- 02/01/2027 · 403 "Permission denied" của nhà cung cấp bị coi là mất mạng nên gửi lại không trần; trả lời 200 hỏng / 408 bị coi là chưa gửi nên gửi lần hai · dò chữ trong lời của nhà cung cấp, chỉ nghi 5xx · xét loại ngoại lệ mạng của Java; chỉ 4xx (trừ 408) và lời từ chối rõ mới là chưa gửi · `SubmitAnswerTest`, `ProviderSubmitTest`, `PlainErrorTest`

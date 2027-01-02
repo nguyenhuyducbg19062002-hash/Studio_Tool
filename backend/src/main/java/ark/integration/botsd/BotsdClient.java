@@ -121,13 +121,13 @@ public final class BotsdClient {
     }
 
     @SuppressWarnings("unchecked")
-    private static Map<String, Object> handle(HttpResponse<String> res) throws BotsdException {
+    private static Map<String, Object> handle(HttpResponse<String> res) throws IOException {
         if (res.statusCode() / 100 != 2) throw error(res.statusCode(), res.body());
         try {
             Object v = Json.parse(res.body() == null || res.body().isBlank() ? "{}" : res.body());
             return v instanceof Map ? (Map<String, Object>) v : Map.of("data", v);
         } catch (IllegalArgumentException e) {
-            throw new BotsdException(res.statusCode(), "Phản hồi BOTSD không phải JSON: " + cut(res.body()), null);
+            throw new IOException("Phản hồi BOTSD không phải JSON: " + cut(res.body()), e);
         }
     }
 

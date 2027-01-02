@@ -165,6 +165,10 @@ public final class Api888Client {
         return handle(http.send(req, HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8)));
     }
 
+    public static boolean hasImage(Map<String, Object> result) {
+        return Json.str(result, "data", 0, "b64_json") != null || Json.str(result, "data", 0, "url") != null;
+    }
+
     /**
      * Lưu ảnh đầu tiên của phản hồi tạo ảnh vào target: data[0].b64_json (giải mã) hoặc data[0].url (tải về; khác máy chủ thì
      * không kèm key). Tải lỗi được thử lại tối đa 3 lần (chỉ tải lại, không tạo lại ảnh).
@@ -308,7 +312,7 @@ public final class Api888Client {
     }
 
     @SuppressWarnings("unchecked")
-    private static Map<String, Object> handle(HttpResponse<String> res) throws Api888Exception {
+    private static Map<String, Object> handle(HttpResponse<String> res) throws IOException {
         if (res.statusCode() / 100 != 2) {
             Integer retry = res.headers().firstValue("Retry-After").map(v -> {
                 try {
@@ -323,7 +327,7 @@ public final class Api888Client {
             Object v = Json.parse(res.body() == null || res.body().isBlank() ? "{}" : res.body());
             return v instanceof Map ? (Map<String, Object>) v : Map.of("data", v);
         } catch (IllegalArgumentException e) {
-            throw new Api888Exception(res.statusCode(), null, "Phản hồi 888API không phải JSON: " + cut(res.body()), null);
+            throw new IOException("Phản hồi 888API không phải JSON: " + cut(res.body()), e);
         }
     }
 

@@ -45,7 +45,7 @@ public final class PlainError {
     private static String title(String raw) {
         if (DISK.matcher(raw).find()) return "Không ghi được file vào máy (ổ đĩa đầy hoặc bị chặn)";
         if (DOWNLOAD.matcher(raw).find()) return "Chưa tải được kết quả về máy";
-        if (NO_NET.matcher(raw).find()) return "Không nối được tới máy chủ, có thể đang mất mạng";
+        if (!HTTP.matcher(raw).find() && NO_NET.matcher(raw).find()) return "Không nối được tới máy chủ, có thể đang mất mạng";
         if (SERVER.matcher(raw).find()) return "Máy chủ bên cung cấp đang lỗi";
         if (CUT.matcher(raw).find()) return "Đứt kết nối giữa chừng";
         if (HTTP.matcher(raw).find()) return "Bên cung cấp từ chối yêu cầu";

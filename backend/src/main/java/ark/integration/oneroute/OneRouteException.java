@@ -7,7 +7,7 @@ import java.util.Locale;
  * Lỗi HTTP từ 1Route (1route.dev). 401 key sai, 403 INSUFFICIENT_BALANCE / API_KEY_QUOTA_EXHAUSTED (hết tiền / hạn mức key),
  * 404 không có task, 409 chưa xong / không huỷ được, 410 kết quả hết hạn, 429 quá hạn mức đồng thời, 5xx lỗi máy chủ.
  */
-public class OneRouteException extends IOException {
+public class OneRouteException extends IOException implements ark.integration.ProviderError {
     private final int status;
     private final String code;
     private final Integer retryAfterSeconds;
@@ -43,6 +43,11 @@ public class OneRouteException extends IOException {
         String m = (getMessage() + " " + code).toLowerCase(Locale.ROOT);
         // invalid_prompt (24/12/2026): OpenAI từ chối prompt "The request could not be processed…" – gửi lại y nguyên vẫn bị từ chối
         return m.contains("moderation") || m.contains("content_policy") || m.contains("contentmoderation") || m.contains("invalid_prompt");
+    }
+
+    @Override
+    public boolean refused() {
+        return ark.integration.ProviderError.refused(status);
     }
 
     @Override

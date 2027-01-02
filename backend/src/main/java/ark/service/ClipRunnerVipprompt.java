@@ -71,7 +71,7 @@ final class ClipRunnerVipprompt {
                 try {
                     sent = client.createVideo(body, t.substring(VippromptService.TASK_PREFIX.length()));
                 } catch (VippromptException e) {
-                    if (e.status() >= 500) throw new IOException("Vipprompt lỗi máy chủ khi gửi (" + e.getMessage() + ")", e);
+                    if (!e.refused()) throw new IOException("Vipprompt lỗi máy chủ khi gửi (" + e.getMessage() + ")", e);
                     if (e.status() != 409) { // từ chối rõ ràng: task không được tạo
                         sr.updateClip(clipId, c -> {
                             c.setTaskId(null);

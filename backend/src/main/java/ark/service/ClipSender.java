@@ -33,7 +33,7 @@ final class ClipSender {
             } catch (SubmitUncertain e) {
                 throw e;
             } catch (Exception e) {
-                if (unclear(e)) throw SubmitUncertain.of(name(via), "lịch sử bên đó", e);
+                if (SubmitUncertain.unclear(e)) throw SubmitUncertain.of(name(via), "lịch sử bên đó", e);
                 sr.updateClip(clipId, c -> c.setSendingAt(null));
                 throw e;
             }
@@ -68,13 +68,6 @@ final class ClipSender {
 
     private static String name(String via) {
         return via.split(" · ")[0];
-    }
-
-    /** Lỗi không phải lời từ chối của nhà cung cấp và cũng không chắc là chưa gửi. */
-    private static boolean unclear(Exception e) {
-        if (e.getClass().getName().startsWith("ark.integration.") || e instanceof InterruptedException) return false;
-        if (e instanceof IOException) return !SubmitUncertain.notSent(e);
-        return !(e instanceof IllegalArgumentException || e instanceof IllegalStateException) && e instanceof RuntimeException;
     }
 
     /** Dừng cả dự án rồi báo ở đúng clip. */

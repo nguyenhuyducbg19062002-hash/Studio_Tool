@@ -387,15 +387,15 @@ public class ScriptImageRunner implements ark.service.access.BackgroundWork {
                 Map<String, Object> made;
                 try {
                     made = ImageGenerator.request(client, p, say);
-                } catch (ArkException e) {
-                    if (e.status() >= 500) throw ark.service.access.SubmitUncertain.image("BytePlus", e);
-                    throw e;
                 } catch (java.io.IOException e) {
-                    if (ark.service.access.SubmitUncertain.notSent(e)) throw e;
+                    if (!ark.service.access.SubmitUncertain.unclear(e)) throw e;
                     throw ark.service.access.SubmitUncertain.image("BytePlus", e);
                 }
-                List<?> data = ark.integration.byteplus.Json.list(made, "data");
-                String link = data.isEmpty() ? null : ark.integration.byteplus.Json.str(data.get(0), "url");
+                String link = ark.integration.byteplus.Json.str(made, "data", 0, "url");
+                if (link == null && ark.integration.byteplus.Json.str(made, "data", 0, "b64_json") == null) {
+                    ark.integration.SubmitRefused.check("BytePlus", made);
+                    throw ark.service.access.SubmitUncertain.image("BytePlus", "trả lời không có ảnh");
+                }
                 if (link != null) memo.remember("bp-url", fp, link);
                 return ImageGenerator.save(client, p, made, tmp, say);
             });

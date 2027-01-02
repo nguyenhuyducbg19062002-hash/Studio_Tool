@@ -134,6 +134,7 @@ public final class VideoGenerator {
                 + ", " + body.get("duration") + "s)…");
         Map<String, Object> resp = client.createVideoTask(body);
         String id = Json.str(resp, "id");
+        if (id == null) ark.integration.SubmitRefused.check("BytePlus", resp);
         if (id == null) throw new IOException("API không trả về task ID: " + Json.write(resp));
         log.accept("Task ID: " + id);
         return id;

@@ -105,21 +105,16 @@ final class ClipRunnerOneRoute {
     }
 
     /** Gửi task, trả mã của 1Route. Lỗi 5xx / đứt kết nối sau khi gửi = không chắc đã nhận → tạm dừng, không tự gửi lại. */
-    private static String submit(ark.integration.oneroute.OneRouteClient client, Map<String, Object> body) throws Exception {
+    static String submit(ark.integration.oneroute.OneRouteClient client, Map<String, Object> body) throws Exception {
         Map<String, Object> r;
         try {
             r = client.createVideo(body);
-        } catch (ark.integration.oneroute.OneRouteException e) {
-            if (e.status() >= 500) {
-                throw SubmitUncertain.of("1Route", "lịch sử trên 1route.dev", e);
-            }
-            throw e;
-        } catch (java.net.ConnectException | java.nio.channels.UnresolvedAddressException e) {
-            throw new IOException("Không kết nối được 1Route: " + GlobalExceptionHandler.describe(e), e);
-        } catch (IOException e) {
+        } catch (IOException | java.nio.channels.UnresolvedAddressException e) {
+            if (!SubmitUncertain.unclear(e)) throw e;
             throw SubmitUncertain.of("1Route", "lịch sử trên 1route.dev", e);
         }
         String taskId = Json.str(r, "id");
+        if (taskId == null) ark.integration.SubmitRefused.check("1Route", r);
         if (taskId == null) throw SubmitUncertain.of("1Route", "lịch sử trên 1route.dev", "trả lời không có mã task");
         return taskId;
     }

@@ -75,7 +75,7 @@ final class ClipErrorPolicy {
             sr.pause(project, msg);
             return;
         }
-        if (e instanceof ScriptRunner.Api888RefUnreadable || e instanceof ScriptRunner.Api888SubmitRejected) {
+        if (e instanceof ark.integration.SubmitRefused || e instanceof ScriptRunner.Api888RefUnreadable || e instanceof ScriptRunner.Api888SubmitRejected) {
             sr.finish(clipId, ScriptClip.Status.FAILED, msg, true);
             return;
         }

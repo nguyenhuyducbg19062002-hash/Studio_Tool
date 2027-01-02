@@ -81,7 +81,7 @@ public final class OneRouteClient {
         else b.method(method, HttpRequest.BodyPublishers.noBody());
         HttpResponse<String> r = http.send(b.build(), HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
         if (r.statusCode() / 100 != 2) throw error(r.statusCode(), r.body(), r.headers().firstValue("Retry-After").orElse(null));
-        Object o = r.body() == null || r.body().isBlank() ? Map.of() : Json.parse(r.body());
+        Object o = r.body() == null || r.body().isBlank() ? Map.of() : Json.parseAnswer("1Route", r.body());
         return o instanceof Map<?, ?> m ? (Map<String, Object>) m : Map.of("data", o);
     }
 

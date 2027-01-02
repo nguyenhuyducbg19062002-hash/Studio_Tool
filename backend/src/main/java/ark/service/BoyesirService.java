@@ -359,7 +359,9 @@ public class BoyesirService {
 
     /** Gửi task (không tự gửi lại) → task_id. */
     public String submit(BoyesirClient c, Map<String, Object> body) throws IOException, InterruptedException {
-        String id = BoyesirClient.taskId(c.create(body));
+        Map<String, Object> answer = c.create(body);
+        String id = BoyesirClient.taskId(answer);
+        if (id == null) ark.integration.SubmitRefused.check("boyesir", answer);
         if (id == null) throw new IOException("boyesir không trả về mã task – xem lịch sử trên boyesir.com/console");
         return id;
     }

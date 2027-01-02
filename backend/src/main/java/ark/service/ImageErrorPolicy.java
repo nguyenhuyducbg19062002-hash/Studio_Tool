@@ -57,6 +57,13 @@ final class ImageErrorPolicy {
         if (e instanceof ark.service.access.SubmitUncertain u) {
             log.warn("Ảnh {}: không chắc đã gửi – {}", refId, u.detail());
             sr.fail(refId, msg);
+            sr.update(refId, x -> {
+                if (x.getSendingAt() == null) x.setSendingAt(Instant.now());
+            });
+            return;
+        }
+        if (e instanceof ark.integration.SubmitRefused) {
+            sr.fail(refId, msg);
             return;
         }
         int max = project == null ? 3 : project.getMaxAttempts();

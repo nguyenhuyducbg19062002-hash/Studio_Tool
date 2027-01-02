@@ -11,7 +11,7 @@ class ImageNetworkErrorTest {
 
     @Test
     void notSentErrorsAreFreeToRetry() {
-        assertEquals(ScriptImageRunner.Network.NOT_SENT, ImageErrorPolicy.network(new IOException("Remote host terminated the handshake")));
+        assertEquals(ScriptImageRunner.Network.NOT_SENT, ImageErrorPolicy.network(new javax.net.ssl.SSLHandshakeException("Remote host terminated the handshake")));
         assertEquals(ScriptImageRunner.Network.NOT_SENT, ImageErrorPolicy.network(new java.net.ConnectException("Connection refused")));
         assertEquals(ScriptImageRunner.Network.NOT_SENT, ImageErrorPolicy.network(new java.net.http.HttpConnectTimeoutException("HTTP connect timed out")));
         assertEquals(ScriptImageRunner.Network.NOT_SENT, ImageErrorPolicy.network(new IOException("wrap", new java.net.SocketException("Permission denied: no further information"))));

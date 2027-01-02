@@ -556,11 +556,8 @@ public class ScriptRunner implements ark.service.access.BackgroundWork {
         Map<String, Object> body = VideoGenerator.buildBody(p, say);
         try {
             return VideoGenerator.submit(client, p, body, say);
-        } catch (ArkException e) {
-            if (e.status() >= 500) throw SubmitUncertain.of("BytePlus", "tab Task video", e);
-            throw e;
         } catch (IOException e) {
-            if (SubmitUncertain.notSent(e)) throw e;
+            if (!SubmitUncertain.unclear(e)) throw e;
             throw SubmitUncertain.of("BytePlus", "tab Task video", e);
         }
     }

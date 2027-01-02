@@ -3,7 +3,7 @@ package ark.integration.byteplus;
 import java.io.IOException;
 
 /** HTTP error returned by the ModelArk API. */
-public class ArkException extends IOException {
+public class ArkException extends IOException implements ark.integration.ProviderError {
     private final int status;
     private final String code;
     private final String requestId;
@@ -18,6 +18,11 @@ public class ArkException extends IOException {
     public int status() { return status; }
     public String code() { return code; }
     public String requestId() { return requestId; }
+
+    @Override
+    public boolean refused() {
+        return ark.integration.ProviderError.refused(status);
+    }
 
     @Override
     public String toString() {

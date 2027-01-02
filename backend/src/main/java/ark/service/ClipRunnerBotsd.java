@@ -190,13 +190,14 @@ final class ClipRunnerBotsd {
         try {
             Map<String, Object> r = sr.botsd.create(payload);
             String id = Json.str(r, "job", "id");
+            if (id == null || id.isBlank()) ark.integration.SubmitRefused.check("BOTSD", r);
             if (id == null || id.isBlank()) throw new IOException("BOTSD không trả về job.id");
             return id;
         } catch (ark.integration.botsd.BotsdException e) {
-            if (e.status() < 500) throw e; // từ chối rõ ràng: task không được tạo
+            if (e.refused()) throw e;
             return findInHistory(before, e, say);
         } catch (IOException e) {
-            if (SubmitUncertain.notSent(e)) throw e;
+            if (!SubmitUncertain.unclear(e)) throw e;
             return findInHistory(before, e, say);
         }
     }

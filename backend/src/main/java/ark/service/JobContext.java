@@ -96,10 +96,7 @@ public class JobContext {
         try {
             return work.call();
         } catch (Exception e) {
-            boolean refused = e instanceof IllegalArgumentException || e instanceof IllegalStateException && !(e instanceof ark.service.access.SubmitUncertain)
-                    || e instanceof InterruptedException || ark.service.access.SubmitUncertain.notSent(e)
-                    || e.getClass().getName().startsWith("ark.integration.") && !String.valueOf(e).matches("(?s).*HTTP 5\\d\\d.*");
-            maybeSent = !refused;
+            maybeSent = ark.service.access.SubmitUncertain.unclear(e);
             throw e;
         }
     }

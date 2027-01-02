@@ -351,7 +351,7 @@ public class VippromptService {
                     continue;
                 }
                 if (e.status() == 409) break; // trùng mã: task đã có → theo dõi
-                if (e.status() < 500) memo.forget(); // 5xx: có thể đã nhận → giữ mã
+                if (e.refused()) memo.forget(); // còn lại: có thể đã nhận → giữ mã
                 throw e;
             } catch (IOException e) {
                 if (attempt >= 4) throw e; // giữ mã task: lần thử sau theo dõi tiếp

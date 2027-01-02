@@ -38,7 +38,8 @@ import ark.repository.ScriptReferenceRepository;
 /** Mọi nguồn clip / ảnh: máy chủ lỗi hoặc đứt mạng ngay lúc gửi thì có thể đã tính tiền → đúng một lượt gửi rồi hỏi người dùng. */
 @SpringBootTest(properties = {"spring.datasource.url=jdbc:h2:mem:provider-submit;DB_CLOSE_DELAY=-1", "spring.jpa.hibernate.ddl-auto=create-drop"})
 class ProviderSubmitTest {
-    private static final Set<String> PAID = Set.of("POST /v1/videos/generations", "POST /v1/videos", "POST /api/web/create", "POST /images/generations");
+    private static final Set<String> PAID = Set.of("POST /v1/videos/generations", "POST /v1/videos", "POST /api/web/create", "POST /images/generations",
+            "POST /contents/generations/tasks");
     private static final List<String> CALLS = new CopyOnWriteArrayList<>();
     /** 0 = đứt kết nối sau khi nhận. */
     private static volatile int status;
@@ -132,7 +133,7 @@ class ProviderSubmitTest {
         p.setProvider(provider);
         projects.save(p);
         ScriptClip c = clips.findByProjectIdOrderBySeq(p.getId()).get(0);
-        c.setRefCodes(null);
+        if (!p.getProvider().equals("BYTEPLUS")) c.setRefCodes(null);
         return clips.save(c);
     }
 
@@ -150,6 +151,56 @@ class ProviderSubmitTest {
         assertEquals(ScriptProject.Status.PAUSED, projects.findById(c.getProjectId()).orElseThrow().getStatus());
     }
 
+    private static final List<String> SOURCES = List.of("BYTEPLUS", "API888", "BOTSD", "BOYESIR");
+
+    private List<ScriptClip> runAll(String answer) throws Exception {
+        String[] a = answer.split("\\|", 2);
+        status = Integer.parseInt(a[0]);
+        body = a[1];
+        List<ScriptClip> all = new java.util.ArrayList<>();
+        for (String s : SOURCES) all.add(clip(s));
+        gate.open();
+        waitFor(() -> all.stream().allMatch(c -> {
+            ScriptClip n = clips.findById(c.getId()).orElseThrow();
+            return n.getStatus() == ScriptClip.Status.FAILED || n.getError() != null;
+        }), 30);
+        Thread.sleep(6000);
+        return all.stream().map(c -> clips.findById(c.getId()).orElseThrow()).toList();
+    }
+
+    private static String show(List<ScriptClip> all) {
+        StringBuilder b = new StringBuilder(CALLS.toString());
+        for (int i = 0; i < all.size(); i++) {
+            ScriptClip c = all.get(i);
+            b.append("\n").append(SOURCES.get(i)).append(' ').append(c.getStatus()).append(" maybe=").append(c.maybeSent()).append(' ').append(c.getError());
+        }
+        return b.toString();
+    }
+
+    /** Nhận (2xx) mà không đọc được, hết giờ ở máy chủ, cổng trung gian báo lỗi: có thể đã nhận việc. */
+    @ParameterizedTest
+    @ValueSource(strings = {"200|<html>ok</html>", "200|{}", "408|<html>Request Timeout</html>", "302|",
+            "503|upstream connect error, reset reason: Connection refused"})
+    void unreadableAnswerIsNeverSentAgain(String answer) throws Exception {
+        List<ScriptClip> all = runAll(answer);
+        assertEquals(SOURCES.size(), paid(), show(all));
+        assertTrue(all.stream().allMatch(ScriptClip::maybeSent), show(all));
+    }
+
+    /** Lời từ chối rõ ràng: báo lỗi, không coi là mất mạng, không gửi lại, không bắt xác nhận trả tiền lần hai. */
+    @ParameterizedTest
+    @ValueSource(strings = {"403|{\"error\":{\"code\":\"AccessDenied\",\"message\":\"Permission denied for this model\"}}",
+            "400|{\"error\":{\"code\":\"InvalidParameter\",\"message\":\"image url: connection refused\"}}",
+            "200|{\"error\":{\"code\":\"bad\",\"message\":\"model is closed\"}}"})
+    void clearRefusalIsReportedOnce(String answer) throws Exception {
+        List<ScriptClip> all = runAll(answer);
+        assertEquals(SOURCES.size(), paid(), show(all));
+        for (ScriptClip c : all) {
+            assertTrue(!c.maybeSent() && c.getSendingAt() == null && c.getTaskId() == null, show(all));
+            assertTrue(c.getError() != null && !c.getError().startsWith(ClipErrorPolicy.NO_NETWORK), show(all));
+        }
+    }
+
     /** 888API nói rõ chưa tạo việc thì vẫn tự gửi lại. */
     @Test
     void refusedSubmitIsSentAgain() throws Exception {
@@ -160,6 +211,43 @@ class ProviderSubmitTest {
         waitFor(() -> paid() > 1, 40);
         assertTrue(paid() > 1, CALLS.toString());
         assertNull(clips.findById(c.getId()).orElseThrow().getSendingAt());
+    }
+
+    private ScriptReference makeImage(String answer) throws Exception {
+        String[] a = answer.split("\\|", 2);
+        status = Integer.parseInt(a[0]);
+        body = a[1];
+        ScriptProject p = ScriptFixtures.runningProject(ctx, 0);
+        p.setStatus(ScriptProject.Status.PAUSED);
+        projects.save(p);
+        ScriptReference r = new ScriptReference();
+        r.setProjectId(p.getId());
+        r.setCode("LOC-2");
+        r.setKind(ScriptReference.Kind.LOCATION);
+        r.setImagePrompt("a quiet street");
+        r.setImageStatus(ScriptReference.ImageStatus.PENDING);
+        Long id = references.save(r).getId();
+        gate.open();
+        waitFor(() -> references.findById(id).orElseThrow().getImageStatus() == ScriptReference.ImageStatus.FAILED || paid() > 1, 30);
+        Thread.sleep(3000);
+        return references.findById(id).orElseThrow();
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"200|<html>ok</html>", "200|{}", "200|{\"data\":[{}]}", "408|<html>Request Timeout</html>"})
+    void imageAnswerWithoutImageIsNotMadeAgain(String answer) throws Exception {
+        ScriptReference r = makeImage(answer);
+        assertEquals(1, paid(), CALLS.toString());
+        assertTrue(r.maybeSent(), r.getImageStatus() + " " + r.getImageError());
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"200|{\"error\":{\"message\":\"prompt is not allowed\"}}", "200|{\"data\":[{\"error\":{\"code\":\"x\",\"message\":\"prompt is not allowed\"}}]}"})
+    void refusedImageIsReportedOnce(String answer) throws Exception {
+        ScriptReference r = makeImage(answer);
+        assertEquals(1, paid(), CALLS.toString());
+        assertEquals(ScriptReference.ImageStatus.FAILED, r.getImageStatus());
+        assertTrue(!r.maybeSent() && r.getImageError().contains("prompt is not allowed"), r.getImageError());
     }
 
     /** Ảnh BytePlus: lỗi máy chủ, đứt mạng, hoặc đã tạo xong mà tải hỏng đều đã tính tiền. */

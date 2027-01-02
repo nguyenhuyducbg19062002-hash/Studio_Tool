@@ -113,7 +113,7 @@ final class Api888ImageTasks {
                     continue;
                 }
                 if ((e.status() == 404 || e.status() == 405) && attempt == 0) return null;
-                if (e.status() >= 500) {
+                if (e.status() >= 500 || !e.refused()) {
                     Map<String, Object> found = findByKey(c, key, say);
                     if (found != null) return found;
                 }

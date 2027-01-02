@@ -1,5 +1,18 @@
 package ark.service.access;
 
+import java.io.IOException;
+import java.net.ConnectException;
+import java.net.NoRouteToHostException;
+import java.net.SocketException;
+import java.net.UnknownHostException;
+import java.net.http.HttpConnectTimeoutException;
+import java.nio.channels.UnresolvedAddressException;
+import java.util.Locale;
+
+import javax.net.ssl.SSLHandshakeException;
+
+import ark.integration.ProviderError;
+
 /**
  * Đã gửi việc tốn tiền mà không biết nhà cung cấp nhận chưa (đứt mạng giữa chừng, lỗi 5xx, trả lời thiếu mã, không lưu được mã).
  * Không bao giờ tự gửi lại: dừng và để người dùng xem lịch sử bên đó.
@@ -32,18 +45,26 @@ public final class SubmitUncertain extends IllegalStateException {
         return detail;
     }
 
-    /** Yêu cầu chắc chắn chưa tới máy chủ (không nối được, không phân giải được tên, bắt tay hỏng): gửi lại an toàn. */
+    /**
+     * Yêu cầu chắc chắn chưa tới máy chủ (không nối được, không phân giải được tên, bắt tay hỏng): gửi lại an toàn. Chỉ xét ngoại lệ mạng
+     * của Java, không bao giờ xét chữ nhà cung cấp trả về.
+     */
     public static boolean notSent(Throwable e) {
         for (Throwable t = e; t != null; t = t.getCause()) {
-            if (t instanceof SubmitUncertain) return false;
-            String m = String.valueOf(t.getMessage()).toLowerCase(java.util.Locale.ROOT);
-            if (t instanceof java.net.ConnectException || t instanceof java.net.http.HttpConnectTimeoutException
-                    || t instanceof java.net.UnknownHostException || t instanceof java.nio.channels.UnresolvedAddressException
-                    || t instanceof java.net.NoRouteToHostException || t instanceof javax.net.ssl.SSLHandshakeException
-                    || m.contains("terminated the handshake") || m.contains("permission denied") || m.contains("connection refused")) {
-                return true;
-            }
+            if (t instanceof SubmitUncertain || t instanceof ProviderError) return false;
+            if (t instanceof ConnectException || t instanceof HttpConnectTimeoutException || t instanceof UnknownHostException
+                    || t instanceof UnresolvedAddressException || t instanceof NoRouteToHostException || t instanceof SSLHandshakeException) return true;
+            // tường lửa chặn cổng: Java không có lớp riêng
+            if (t instanceof SocketException && String.valueOf(t.getMessage()).toLowerCase(Locale.ROOT).contains("permission denied")) return true;
         }
         return false;
+    }
+
+    /** Lỗi lúc gửi mà không phải lời từ chối rõ ràng, cũng không chắc là chưa tới nơi. */
+    public static boolean unclear(Exception e) {
+        if (e instanceof SubmitUncertain) return true;
+        if (e instanceof ProviderError p) return !p.refused();
+        if (e instanceof InterruptedException || e instanceof IllegalArgumentException || e instanceof IllegalStateException) return false;
+        return (e instanceof IOException || e instanceof RuntimeException) && !notSent(e);
     }
 }

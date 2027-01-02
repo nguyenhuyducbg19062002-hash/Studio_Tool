@@ -38,4 +38,11 @@ class PlainErrorTest {
             assertNull(PlainError.of(s, Sent.NO, "clip", false), s);
         }
     }
+
+    /** Lời từ chối của nhà cung cấp có chữ giống lỗi mạng thì vẫn là lời từ chối. */
+    @org.junit.jupiter.api.Test
+    void aProviderAnswerIsNotALostConnection() {
+        PlainError.Text t = PlainError.of("HTTP 403 [AccessDenied]: Permission denied for this model", PlainError.Sent.NO, "clip", false);
+        assertFalse(t != null && t.line().toLowerCase().contains("mất mạng"), String.valueOf(t));
+    }
 }

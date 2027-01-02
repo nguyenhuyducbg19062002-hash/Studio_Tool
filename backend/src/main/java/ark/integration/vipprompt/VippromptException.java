@@ -8,7 +8,7 @@ import java.util.Locale;
  * 403 quyền / nhóm model / hạn mức lưu trữ, 404 không có model / task, 409 trùng X-LF-Task-ID khác nội dung,
  * 413 quá cỡ, 415 / 422 tải ảnh sai định dạng / sai mã băm, 429 quá nhanh (Retry-After), 5xx lỗi máy chủ.
  */
-public class VippromptException extends IOException {
+public class VippromptException extends IOException implements ark.integration.ProviderError {
     private final int status;
     private final Integer retryAfterSeconds;
 
@@ -37,6 +37,11 @@ public class VippromptException extends IOException {
         String m = String.valueOf(getMessage()).toLowerCase(Locale.ROOT);
         return m.contains("安全检查") || m.contains("敏感") || m.contains("违规") || m.contains("审核") || m.contains("moderation")
                 || m.contains("content_policy") || m.contains("sensitive");
+    }
+
+    @Override
+    public boolean refused() {
+        return ark.integration.ProviderError.refused(status);
     }
 
     @Override

@@ -126,7 +126,7 @@ public final class ArkClient {
                 // non-JSON body; handled below
             }
         }
-        if (r.statusCode() >= 400) {
+        if (r.statusCode() / 100 != 2) {
             String code = Json.str(parsed, "error", "code");
             String msg = Json.str(parsed, "error", "message");
             if (msg == null) msg = text.isBlank() ? "HTTP " + r.statusCode() : truncate(text, 500);
