@@ -19,5 +19,10 @@ public interface JobRecordRepository extends JpaRepository<JobRecord, String> {
             + "where j.status = RUNNING and (j.taskId is null or j.type <> '" + JobRecord.VIDEO + "')")
     int cancelInterrupted(@Param("error") String error);
 
+    boolean existsByTaskIdAndType(String taskId, String type);
+
+    /** Lượt tạo đã kết thúc mà có thể đã tính tiền, người dùng chưa trả lời "vẫn gửi mới". */
+    java.util.List<JobRecord> findByTypeAndMaybePaidTrueAndStatusNotOrderByCreatedAtDesc(String type, JobRecord.Status status);
+
     java.util.List<JobRecord> findByStatusAndTypeAndTaskIdNotNull(JobRecord.Status status, String type);
 }

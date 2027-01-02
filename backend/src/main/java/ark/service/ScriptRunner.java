@@ -510,15 +510,8 @@ public class ScriptRunner implements ark.service.access.BackgroundWork {
             Map<String, Object> task = VideoGenerator.waitFor(client, taskId, say, () -> halted(clipId));
             if (task == null) {
                 throwIfStopped(clipId);
-                boolean deleted = true;
-                try {
-                    client.deleteVideoTask(taskId);
-                } catch (Exception e) { // task đã chạy / đã xong thì BytePlus không hủy: vẫn tính tiền, giữ mã để lấy video
-                    log.info("Clip {}: không hủy được task {}: {}", clipId, taskId, GlobalExceptionHandler.describe(e));
-                    deleted = false;
-                }
-                finish(clipId, ScriptClip.Status.CANCELLED, deleted ? "Đã dừng theo yêu cầu" : "Đã dừng theo dõi – BytePlus không hủy được, video vẫn được tạo và tính tiền", deleted);
-                return;
+                task = stopped(client, clipId, taskId);
+                if (task == null) return;
             }
             String status = Json.str(task, "status");
             if (!"succeeded".equals(status)) {
@@ -547,6 +540,29 @@ public class ScriptRunner implements ark.service.access.BackgroundWork {
             cancelRequested.remove(clipId);
             lastLog.remove(clipId);
         }
+    }
+
+    /**
+     * Người dùng bấm Dừng. Lệnh xóa của BytePlus hủy task đang chờ nhưng cũng xóa luôn task ĐÃ XONG (mất video đã trả tiền) nên phải
+     * hỏi trạng thái trước: đã xong thì trả task để lấy về, đang chờ mới hủy, còn lại chỉ ngừng theo dõi và giữ mã.
+     */
+    private Map<String, Object> stopped(ArkClient client, Long clipId, String taskId) {
+        boolean cancelled = false;
+        try {
+            Map<String, Object> task = client.getVideoTask(taskId);
+            String status = Json.str(task, "status");
+            if ("succeeded".equals(status)) return task;
+            cancelled = "failed".equals(status) || "cancelled".equals(status) || "expired".equals(status);
+            if ("queued".equals(status) && clips.findById(clipId).map(c -> c.getAttachedFrom() == null).orElse(false)) {
+                client.deleteVideoTask(taskId);
+                cancelled = true;
+            }
+        } catch (Exception e) {
+            log.info("Clip {}: không hủy được task {}: {}", clipId, taskId, GlobalExceptionHandler.describe(e));
+        }
+        finish(clipId, ScriptClip.Status.CANCELLED, cancelled ? "Đã dừng theo yêu cầu"
+                : "Đã dừng theo dõi – BytePlus không hủy được, video vẫn được tạo và tính tiền. Bấm “Lấy tiếp” để nhận video.", cancelled);
+        return null;
     }
 
     /**

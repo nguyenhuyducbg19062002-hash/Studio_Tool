@@ -250,6 +250,15 @@ public class FileLibraryService {
         return repository.save(f);
     }
 
+    /** Đổi tên file tại chỗ, giữ đuôi. File không còn trên đĩa thì thôi. */
+    public void renameTo(Long id, String base) throws IOException {
+        GeneratedFile f = get(id);
+        Path from = pathOf(f);
+        if (!Files.isRegularFile(from)) return;
+        String name = from.getFileName().toString();
+        move(f, from.resolveSibling(base + name.substring(Math.max(0, name.lastIndexOf('.')))));
+    }
+
     public java.util.Optional<GeneratedFile> findByPath(Path p) {
         return repository.findByPath(relative(p));
     }

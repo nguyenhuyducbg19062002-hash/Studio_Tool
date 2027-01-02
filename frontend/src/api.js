@@ -56,8 +56,9 @@ export function formatSize(n) {
   return (n / 1024 / 1024).toFixed(1) + ' MB'
 }
 
-export function formatTime(v) {
+/** seconds = true: hiện tới giây (phân biệt các clip gửi gần nhau). */
+export function formatTime(v, seconds = false) {
   if (!v) return ''
   const d = typeof v === 'number' ? new Date(v < 1e12 ? v * 1000 : v) : new Date(v)
-  return isNaN(d) ? String(v) : d.toLocaleString('vi-VN', { dateStyle: 'short', timeStyle: 'short' })
+  return isNaN(d) ? String(v) : d.toLocaleString('vi-VN', { dateStyle: 'short', timeStyle: seconds ? 'medium' : 'short' })
 }

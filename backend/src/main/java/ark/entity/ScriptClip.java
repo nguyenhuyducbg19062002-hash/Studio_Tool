@@ -150,6 +150,9 @@ public class ScriptClip {
     /** Lúc bắt đầu gửi, xóa khi biết kết quả; còn giá trị mà không có mã việc = không chắc nhà cung cấp đã nhận ({@link #maybeSent}). */
     private java.time.Instant sendingAt;
 
+    /** {@link #sendingAt} trước khi người dùng gắn task tìm thấy vào clip; còn giá trị = gỡ lại được nếu gắn nhầm. */
+    private java.time.Instant attachedFrom;
+
     @Column(length = 2000)
     private String error;
 

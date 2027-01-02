@@ -596,9 +596,27 @@ public class ScriptService {
     public void attachTask(Long clipId, String taskId) {
         startSelected(clip(clipId).getProjectId(), List.of(clipId), c -> {
             c.setTaskId(taskId);
+            c.setAttachedFrom(c.getSendingAt());
             c.setSendingAt(null);
             continueOrReset(c, 0);
         });
+    }
+
+    /** Gỡ task gắn nhầm: clip về lại "chưa chắc đã gửi". @return file video đã tải nhầm (null = chưa tải) */
+    @Transactional
+    public Long detachTask(Long clipId, String taskId) {
+        ScriptClip c = clip(clipId);
+        if (!taskId.equals(c.getTaskId())) throw new IllegalStateException("Clip " + c.getCode() + " không còn giữ task này");
+        Long file = c.getFileId();
+        c.setFileId(null);
+        c.setTaskId(null);
+        c.setSendingAt(c.getAttachedFrom());
+        c.setAttachedFrom(null);
+        c.setRunSelected(false);
+        c.setStatus(ScriptClip.Status.FAILED);
+        c.setError(MAYBE_SENT);
+        clips.save(c);
+        return file;
     }
 
     private static final String MAYBE_SENT = "Các clip này chưa chắc đã gửi, có thể đã tính tiền nên app không tự gửi lại. Xem lịch sử bên nhà cung cấp "
@@ -624,6 +642,7 @@ public class ScriptService {
         c.setAttempt(0);
         c.setTaskId(null);
         c.setSendingAt(null);
+        c.setAttachedFrom(null);
         c.setError(null);
         c.setFinishedAt(null);
         c.setRunPriority(priority);

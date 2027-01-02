@@ -1,5 +1,5 @@
 <script setup>
-import { ref, reactive, onActivated } from 'vue'
+import { computed, ref, reactive, onActivated } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import api, { formatTime } from '../api'
 import { useAsync } from '../composables/useAsync'
@@ -21,6 +21,11 @@ const unclaimed = useAsync(() => api.get('/video-tasks/unclaimed-clips', { silen
 const attachFor = ref(null)
 const attachClip = ref(null)
 const attaching = ref(false)
+/** Lệch bao nhiêu giây so với lúc task được tạo: số nhỏ nhất thường là clip đúng. */
+function gap(c) {
+  const s = Math.round(attachFor.value.created_at - new Date(c.sendingAt).getTime() / 1000)
+  return ` (lệch ${Math.abs(s) < 600 ? Math.abs(s) + ' giây' : Math.round(Math.abs(s) / 60) + ' phút'})`
+}
 function openAttach(row, clipId = null) {
   attachFor.value = row
   attachClip.value = clipId
@@ -37,6 +42,26 @@ async function attach() {
     attaching.value = false
   }
 }
+/** Gắn nhầm: clip về lại "chưa chắc đã gửi", mã task còn ở đây để gắn vào clip đúng. */
+async function detach(row) {
+  await ElMessageBox.confirm(`Gỡ task này khỏi clip ${row.clip.code} (${row.clip.project})? Clip về lại “Chưa chắc đã gửi”. Task và video không bị xoá, gắn được vào clip khác.`,
+    'Gỡ khỏi clip', { type: 'warning', confirmButtonText: 'Gỡ', cancelButtonText: 'Thôi' })
+  detaching.value = row.id
+  try {
+    await api.delete(`/video-tasks/${row.id}/clip`)
+    ElMessage.success(`Đã gỡ khỏi clip ${row.clip.code}`)
+    reload()
+  } finally {
+    detaching.value = ''
+  }
+}
+const detaching = ref('')
+/** Clip chưa chắc theo từng dự án: mã 001 dự án nào cũng có. */
+const unclaimedText = computed(() => {
+  const by = new Map()
+  for (const c of unclaimed.data.value) by.set(c.project, [...(by.get(c.project) || []), c.code])
+  return [...by].map(([name, codes]) => `${name}: ${codes.slice(0, 8).join(', ')}${codes.length > 8 ? '…' : ''}`).join(' · ')
+})
 const canAttach = (row) => !row.clip && !row.prompt && unclaimed.data.value.length > 0 && row.status !== 'failed'
 function reload() {
   tasks.run()
@@ -55,7 +80,7 @@ async function download(row) {
 async function remove(row) {
   const action = row.status === 'queued' ? 'Huỷ task đang chờ' : 'Xoá vĩnh viễn bản ghi task'
   await ElMessageBox.confirm(`${action}?\n${row.id}`, 'Xác nhận', { type: 'warning', confirmButtonText: 'Đồng ý', cancelButtonText: 'Huỷ' })
-  await api.delete(`/video-tasks/${row.id}`)
+  await api.delete(`/video-tasks/${row.id}`, { params: { seen: row.status } })
   ElMessage.success('Đã thực hiện')
   tasks.run()
 }
@@ -94,16 +119,16 @@ async function removeSelected() {
   try {
     for (const r of rows) {
       try {
-        await api.delete(`/video-tasks/${r.id}`, { silent: true })
+        await api.delete(`/video-tasks/${r.id}`, { params: { seen: r.status }, silent: true })
         ok++
       } catch (e) {
-        failed.push(r.id)
+        failed.push(e.message)
       }
     }
   } finally {
     deleting.value = false
   }
-  if (failed.length) ElMessage.warning(`Đã xoá ${ok}, lỗi ${failed.length} task`)
+  if (failed.length) ElMessage.warning({ message: `Đã xoá ${ok}, không xoá ${failed.length} task. ${failed[0]}`, duration: 8000, showClose: true })
   else ElMessage.success(`Đã xoá ${ok} task`)
   tasks.run()
 }
@@ -131,7 +156,7 @@ onActivated(reload)
     </PageHeader>
 
     <div v-if="unclaimed.data.value.length" role="alert" class="mb-4 rounded-xl bg-amber-50 p-3 text-sm text-amber-950 ring-1 ring-inset ring-amber-400 dark:bg-amber-500/10 dark:text-amber-100 dark:ring-amber-500/40">
-      <div class="font-semibold">{{ unclaimed.data.value.length }} clip chưa chắc đã gửi: {{ unclaimed.data.value.slice(0, 8).map((c) => c.code).join(', ') }}{{ unclaimed.data.value.length > 8 ? '…' : '' }}</div>
+      <div class="font-semibold">{{ unclaimed.data.value.length }} clip chưa chắc đã gửi · {{ unclaimedText }}</div>
       <div class="mt-1">Task nào tạo đúng lúc gửi clip thì bấm “Gắn vào clip” để lấy video, không tốn thêm. Không thấy task nào đúng thì clip chưa được gửi, về trang Kịch bản bấm “Tạo lại”.</div>
     </div>
 
@@ -157,10 +182,11 @@ onActivated(reload)
               <template v-if="row.clip">
                 <div class="text-sm"><b class="font-mono">{{ row.clip.code }}</b> · {{ row.clip.project }}</div>
                 <div class="line-clamp-2 text-xs text-slate-500 dark:text-zinc-400" :title="row.clip.prompt">{{ row.clip.prompt }}</div>
+                <el-button v-if="row.clip.attached" size="small" class="mt-1" :loading="detaching === row.id" title="Gắn nhầm thì gỡ ra rồi gắn vào clip đúng" @click="detach(row)">Gỡ khỏi clip</el-button>
               </template>
               <div v-else-if="row.prompt" class="line-clamp-2 text-xs text-slate-500 dark:text-zinc-400" :title="row.prompt">{{ row.prompt }}</div>
               <div v-else class="space-y-1 text-xs">
-                <div v-if="row.maybeClips?.length" class="font-medium text-amber-700 dark:text-amber-300">Có thể là clip {{ row.maybeClips.map((c) => c.code).join(', ') }} (gửi cùng lúc)</div>
+                <div v-if="row.maybeClips?.length" class="font-medium text-amber-700 dark:text-amber-300">Có thể là clip {{ row.maybeClips.map((c) => `${c.code} · ${c.project}`).join(', ') }} (gửi cùng lúc)</div>
                 <div v-else class="text-slate-400">App không có thông tin task này</div>
                 <el-button v-if="canAttach(row)" size="small" type="warning" plain @click="openAttach(row, row.maybeClips?.length === 1 ? row.maybeClips[0].id : null)">Gắn vào clip…</el-button>
               </div>
@@ -170,7 +196,7 @@ onActivated(reload)
             <template #default="{ row }"><StatusBadge :status="row.status" /></template>
           </el-table-column>
           <el-table-column label="Tạo lúc" width="125">
-            <template #default="{ row }"><span class="text-sm text-slate-500">{{ formatTime(row.created_at) }}</span></template>
+            <template #default="{ row }"><span class="text-sm text-slate-500">{{ formatTime(row.created_at, true) }}</span></template>
           </el-table-column>
           <el-table-column label="Thông số" width="130">
             <template #default="{ row }">
@@ -210,12 +236,14 @@ onActivated(reload)
     </section>
 
     <el-dialog :model-value="!!attachFor" title="Gắn task vào clip" width="640px" @update:model-value="(v) => !v && (attachFor = null)">
-      <p class="hint mb-3">Task tạo lúc {{ formatTime(attachFor?.created_at) }} · {{ attachFor ? spec(attachFor) : '' }}. Chọn đúng clip đã gửi lúc đó:</p>
+      <video v-if="attachFor?.content?.video_url" :key="attachFor.id" :src="attachFor.content.video_url" controls preload="metadata" class="mb-3 max-h-64 w-full rounded-lg bg-black" />
+      <p v-else class="hint mb-2">Video chưa xong nên chưa xem thử được.</p>
+      <p class="hint mb-3">Task tạo lúc <b>{{ formatTime(attachFor?.created_at, true) }}</b> · {{ attachFor ? spec(attachFor) : '' }}. Xem video rồi chọn đúng clip; gắn nhầm thì gỡ được.</p>
       <el-radio-group v-model="attachClip" class="!flex !flex-col !items-stretch gap-2">
         <label v-for="c in unclaimed.data.value" :key="c.id" class="flex cursor-pointer items-start gap-2 rounded-lg p-2 ring-1 ring-inset ring-slate-200 dark:ring-zinc-700">
           <el-radio :value="c.id" class="!mr-0 !h-5"><span class="sr-only">{{ c.code }}</span></el-radio>
           <span class="min-w-0 text-sm">
-            <b class="font-mono">{{ c.code }}</b> · {{ c.project }} · {{ c.duration }}s · gửi lúc {{ formatTime(c.sendingAt) }}
+            <b class="font-mono">{{ c.code }}</b> · {{ c.project }} · {{ c.duration }}s · gửi lúc <b>{{ formatTime(c.sendingAt, true) }}</b>{{ gap(c) }}
             <span class="line-clamp-2 text-xs text-slate-500">{{ c.prompt }}</span>
           </span>
         </label>

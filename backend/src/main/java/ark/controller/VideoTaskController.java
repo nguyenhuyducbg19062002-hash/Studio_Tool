@@ -44,7 +44,15 @@ public class VideoTaskController {
     /** Gắn task vào clip chưa chắc đã gửi: app theo dõi và tải video về, không gửi mới. */
     @PostMapping("/{id}/clip")
     public void attach(@PathVariable String id, @org.springframework.web.bind.annotation.RequestBody Map<String, Long> body) throws Exception {
-        taskClips.attach(id, java.util.Objects.requireNonNull(body.get("clipId")));
+        if (body.get("clipId") == null) throw new IllegalArgumentException("Chưa chọn clip");
+        taskClips.attach(id, body.get("clipId"));
+    }
+
+    /** Gắn nhầm: clip về lại "chưa chắc đã gửi", task còn nguyên để gắn vào clip khác. */
+    @DeleteMapping("/{id}/clip")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void detach(@PathVariable String id) throws Exception {
+        taskClips.detach(id);
     }
 
     @GetMapping("/{id}")
@@ -60,7 +68,7 @@ public class VideoTaskController {
 
     @DeleteMapping("/{id}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
-    public void delete(@PathVariable String id) throws Exception {
-        videoTaskService.delete(id);
+    public void delete(@PathVariable String id, @RequestParam(required = false) String seen) throws Exception {
+        videoTaskService.delete(id, seen);
     }
 }

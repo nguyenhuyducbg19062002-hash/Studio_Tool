@@ -47,8 +47,17 @@ public class VideoTaskService {
         });
     }
 
-    /** queued → cancelled; finished → record deleted; running → error from the API. */
-    public void delete(String id) throws Exception {
-        ArkClient.from(config).deleteVideoTask(id);
+    /**
+     * Đang chờ → hủy; đã kết thúc → xóa bản ghi. Người dùng muốn hủy task đang chờ ({@code seen} = trạng thái họ thấy) mà nó đã chạy /
+     * đã xong, hoặc video của clip chưa lấy về, thì không xóa: xóa là mất video đã trả tiền.
+     */
+    public void delete(String id, String seen) throws Exception {
+        ArkClient client = ArkClient.from(config);
+        String now = Json.str(client.getVideoTask(id), "status");
+        if ("queued".equals(seen) && !"queued".equals(now)) {
+            throw new IllegalStateException("Task đã chuyển sang “" + now + "” nên không hủy nữa – tải lại danh sách rồi xem lại");
+        }
+        if ("succeeded".equals(now)) taskClips.requireFetched(id);
+        client.deleteVideoTask(id);
     }
 }
