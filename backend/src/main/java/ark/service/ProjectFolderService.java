@@ -108,7 +108,7 @@ public class ProjectFolderService {
     /** Thư mục con người dùng chọn, không chọn thì tự nhận theo tên. */
     private static Path chosen(ScriptProject p, String name, String kind) {
         Path root = Path.of(p.getRootDir());
-        if (name != null && !name.isBlank()) return root.resolve(name);
+        if (ProjectSettingsCheck.isChildName(name)) return root.resolve(name);
         return subDir(root, kind);
     }
 
@@ -415,10 +415,10 @@ public class ProjectFolderService {
         }
         // thư mục người dùng chọn trong dự án / "phim" được ưu tiên hơn thư mục tự nhận theo tên
         try {
-            if (existing != null && existing.getRefFolder() != null && Files.isDirectory(root.resolve(existing.getRefFolder()))) {
+            if (existing != null && ProjectSettingsCheck.isChildName(existing.getRefFolder()) && Files.isDirectory(root.resolve(existing.getRefFolder()))) {
                 refDir = images(root.resolve(existing.getRefFolder()));
             }
-            Path vchoice = existing != null && existing.getVideoFolder() != null ? root.resolve(existing.getVideoFolder()) : autoVideoDir(root);
+            Path vchoice = existing != null && ProjectSettingsCheck.isChildName(existing.getVideoFolder()) ? root.resolve(existing.getVideoFolder()) : autoVideoDir(root);
             if (vchoice != null && Files.isDirectory(vchoice)) videoDir = videos(vchoice);
         } catch (IOException e) {
             log.warn("Không đọc được thư mục ảnh / video đã chọn trong {}: {}", root, e.getMessage());
@@ -590,6 +590,8 @@ public class ProjectFolderService {
         if (existing == null) {
             ScriptProjectUpdateRequest saved = ProjectArkDir.savedSettings(ProjectArkDir.read(root.toString()));
             if (saved != null) {
+                List<String> dropped = ProjectSettingsCheck.dropInvalid(saved, root);
+                if (!dropped.isEmpty()) log.warn("Bỏ cài đặt không hợp lệ trong .ark/project.json: {}", dropped);
                 try {
                     scripts.update(id, saved);
                     log.info("Dự án {}: lấy lại cài đặt từ {}/project.json", id, ProjectArkDir.DIR);

@@ -14,3 +14,4 @@ Mỗi lỗi một dòng: ngày · triệu chứng · nguyên nhân · cách sử
 - 02/01/2027 · Cập nhật bị ngắt giữa chừng có thể để lại jar chép dở, app không mở được · trình cài chép đè thẳng lên jar · chép ra file `.new` rồi đổi tên đè (`ReplaceJar`) · thử bằng trình cài nhỏ, cả lúc file đang bị giữ
 - 02/01/2027 · Công cụ tải về không được kiểm · url trỏ bản "latest", không so mã · ghim phiên bản + SHA-256 nhà phát hành công bố (`UpscaleInstaller.Tool`) · `UpscaleInstallerTest`. Còn lại: Video2X 6.4.0 không có mã công bố
 - 02/01/2027 · Cơ sở dữ liệu mở kèm cổng mạng, không mật khẩu · `AUTO_SERVER=TRUE` không ai dùng tới · bỏ; dữ liệu bản cũ (kể cả bị tắt ngang) vẫn mở được · `DatabaseUrlTest`
+- 02/01/2027 · Cài đặt đi kèm thư mục dự án không được kiểm (tên thư mục, số luồng, số lần thử) · ràng buộc chỉ áp cho request HTTP · `ProjectSettingsCheck` trong `ScriptService.update` + lúc mở thư mục · `SavedProjectSettingsTest`

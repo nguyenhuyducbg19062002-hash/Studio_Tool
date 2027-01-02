@@ -281,11 +281,16 @@ public class ScriptProject {
     /** Luồng tạo VIDEO: số clip gửi song song tối đa. */
     private int maxParallel = 3;
 
+    /** Chặn cả giá trị quá mức đã lưu từ bản cũ (giới hạn khớp ScriptProjectUpdateRequest). */
+    public int getMaxParallel() {
+        return Math.max(1, Math.min(999, maxParallel));
+    }
+
     /** Luồng tạo ẢNH tham chiếu: số ảnh tạo cùng lúc. null = dự án cũ, dùng chung số luồng video như trước. */
     private Integer imageParallel;
 
     public int getImageParallel() {
-        return imageParallel != null && imageParallel > 0 ? imageParallel : maxParallel;
+        return imageParallel != null && imageParallel > 0 ? Math.min(999, imageParallel) : getMaxParallel();
     }
 
     /** Người dùng đã đặt riêng luồng ảnh (khác với dự án cũ dùng chung luồng video). */
@@ -295,6 +300,10 @@ public class ScriptProject {
 
     /** Số lần thử lại khi lỗi tạm thời (mạng, 5xx…). */
     private int maxAttempts = 3;
+
+    public int getMaxAttempts() {
+        return Math.max(1, Math.min(10, maxAttempts));
+    }
 
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 10)

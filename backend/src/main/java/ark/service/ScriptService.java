@@ -128,6 +128,7 @@ public class ScriptService {
 
     @Transactional
     public ScriptProjectDto update(Long id, ScriptProjectUpdateRequest req) {
+        ProjectSettingsCheck.check(req);
         ScriptProject p = project(id);
         if (req.getName() != null) p.setName(req.getName().trim());
         Models.VideoModel m = Models.video(req.getModel() != null ? req.getModel() : p.getModel());
