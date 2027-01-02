@@ -19,6 +19,8 @@ import VeoProjectSummary from '../components/veo/VeoProjectSummary.vue'
 import ClipEngineTag from '../components/veo/ClipEngineTag.vue'
 import RefFolderImport from '../components/RefFolderImport.vue'
 import ClipRefEditor from '../components/script/ClipRefEditor.vue'
+import { askBeforePayingAgain } from '../composables/payAgain'
+import { lastScriptPlace, useScriptDrafts, useScriptPlace } from '../composables/useScriptDrafts'
 import { syncReferenceOrder } from '../composables/referenceOrder'
 import ProjectFolderDialog from '../components/ProjectFolderDialog.vue'
 import ClipsTab from '../components/script/tabs/ClipsTab.vue'
@@ -48,12 +50,13 @@ const folderName = (path) => (path ? path.split(/[\\/]/).filter(Boolean).pop() :
 const autoRefFolder = computed(() => (project.value && !project.value.refFolder ? folderName(project.value.refDirPath) : ''))
 const autoVideoFolder = computed(() => (project.value && !project.value.videoFolder ? folderName(project.value.videoDirPath) : ''))
 const projects = useAsync(() => api.get('/script-projects', { silent: true }), { initial: [] })
-const currentId = ref(null)
+const last = lastScriptPlace()
+const currentId = ref(last.projectId || null)
 const project = computed(() => (projects.data.value || []).find((p) => p.id === currentId.value) || null)
 
-const tab = ref('clips')
-const filter = ref('')
-const query = reactive({ page: 1, size: 20, q: '' })
+const tab = ref(last.tab || 'clips')
+const filter = ref(last.filter || '')
+const query = reactive({ page: last.page || 1, size: last.size || 20, q: last.q || '' })
 const clips = useAsync(
   () =>
     api.get(`/script-projects/${currentId.value}/clips`, {
@@ -76,12 +79,10 @@ const importResult = ref(null)
 const busy = ref('')
 const settings = reactive({ model: '', resolution: '', ratio: '16:9', generateAudio: true, maxParallel: 3, imageParallel: 3, maxAttempts: 3, imageModel: '', imageSize: '', promptModel: '', autoApproveImages: false, refSaveMode: 'PROJECT', refSaveDir: '', provider: 'BYTEPLUS', botsdModel: 'sd25', botsdResolution: 'original', botsdRealPerson: 'OFF', api888Model: 'seedance2.0-933-c5-fast', boyesirModel: 'nd-seedance-2.0-720p', boyesirResolution: '', onerouteModel: 'seedance-2.0-mini-720p', vippromptModel: 'Lz-sd-2.5-官KEY', vippromptResolution: '720P', engine: 'SEEDANCE', veoModel: 'veo_3_lite', veoAccounts: [], veoFallback: false, veoImageModel: 'banana-2.1', refFolder: '__auto__', videoFolder: '__auto__' })
 const settingsErrors = ref({})
-const redo = reactive({ codes: '', note: '' })
 const expanded = ref([])
-const drafts = reactive({})
 const pickerFor = ref(null)
-const promptFor = ref(null)
-const promptDraft = ref('')
+const { drafts, staleDrafts, openDraft, draftSaved, takeStale, dropStale, redo, promptFor, promptDraft, promptStale, openPrompt, takePromptStale, closePrompt } = useScriptDrafts(currentId)
+useScriptPlace({ last, currentId, tab, filter, query, expanded, promptFor, clips, refs, openRow: (row) => toggle(row), openPrompt })
 const folderImport = ref(false)
 const folderImportFiles = ref([])
 const excelInput = ref(null)
@@ -497,7 +498,7 @@ const sortedRefs = computed(() => {
   return [...list.filter((r) => r.imageStatus === 'REVIEW'), ...list.filter((r) => r.imageStatus !== 'REVIEW')]
 })
 /** Mã tạo ảnh bị Lỗi (hết lượt thử, Google chặn…) – tạo lại cả loạt bằng một nút. */
-const failedRefs = computed(() => (refs.data.value || []).filter((r) => r.imageStatus === 'FAILED').map((r) => r.code))
+const failedRefs = computed(() => (refs.data.value || []).filter((r) => r.imageStatus === 'FAILED' && !r.maybeSent).map((r) => r.code))
 const flashRef = ref('')
 /** Bấm mã trong dải tổng quan → cuộn tới thẻ ảnh của mã đó (bỏ lọc nếu thẻ đang bị ẩn). */
 async function jumpToRef(code) {
@@ -519,22 +520,35 @@ const CLIP_STATUS = {
   FAILED: { status: 'failed', label: 'Lỗi' },
   CANCELLED: { status: 'cancelled', label: 'Đã huỷ' }
 }
+/** Nhãn clip: "chưa chắc đã gửi" và "đã gửi, chờ lấy về" không được lẫn với Lỗi / Chờ chạy. */
+function clipBadge(row) {
+  if (row.maybeSent) return { status: 'warning', label: 'Chưa chắc đã gửi' }
+  if (row.status === 'PENDING' && row.taskId) return { status: 'info', label: 'Đã gửi, chờ lấy về' }
+  return CLIP_STATUS[row.status]
+}
 const PROJECT_STATUS = {
   DRAFT: { status: 'off', label: 'Chưa chạy' },
   RUNNING: { status: 'running', label: 'Đang chạy' },
   PAUSED: { status: 'queued', label: 'Tạm dừng' },
   DONE: { status: 'succeeded', label: 'Đã xong' }
 }
+/** Clip chưa ra video sau khi chạy hết hàng: dự án không được hiện "Đã xong" màu xanh. */
+const unfinished = computed(() => (project.value?.counts?.FAILED || 0) + (project.value?.counts?.MAYBE || 0))
+const projectBadge = computed(() => (project.value.status === 'DONE' && unfinished.value
+  ? { status: 'warning', label: `Chạy hết, ${unfinished.value} clip chưa được` }
+  : PROJECT_STATUS[project.value.status]))
 const KIND = { CHARACTER: 'Nhân vật', LOCATION: 'Bối cảnh', PROP: 'Đạo cụ', OTHER: 'Khác' }
 
 /** Ô đếm trên thanh cố định: bấm ô clip → lọc bảng clip; bấm ô ảnh → tab Ảnh tham chiếu lọc theo ô đó. */
 const tiles = computed(() => {
   const p = project.value
   const c = p?.counts || {}
-  const ready = Math.max((c.PENDING || 0) - (p?.blockedClips || 0), 0)
+  const ready = Math.max((c.PENDING || 0) - (c.SENT || 0) - (p?.blockedClips || 0), 0)
   return [
     { key: '', label: 'Tất cả', value: c.TOTAL, tone: 'text-slate-700 dark:text-zinc-100' },
-    { key: 'READY', label: 'Sẵn sàng', value: ready, tone: 'text-sky-600 dark:text-sky-400', title: 'Chờ chạy, đủ ảnh tham chiếu' },
+    { key: 'READY', label: 'Sẵn sàng', value: ready, tone: 'text-sky-600 dark:text-sky-400', title: 'Chưa gửi, đủ ảnh tham chiếu' },
+    { key: 'SENT', label: 'Đã gửi, chờ lấy về', value: c.SENT, tone: 'text-indigo-600 dark:text-indigo-400', title: 'Đã gửi và có mã việc: chạy tiếp là lấy video về, không tốn thêm', hideZero: true },
+    { key: 'MAYBE', label: 'Chưa chắc đã gửi', value: c.MAYBE, tone: 'text-amber-700 dark:text-amber-300', title: 'Có thể đã tính tiền: app không tự gửi lại', hideZero: true },
     { key: 'BLOCKED', label: 'Thiếu ảnh', value: p?.blockedClips, tone: 'text-rose-600 dark:text-rose-400', title: 'Clip chờ chạy nhưng còn mã ảnh chưa có ảnh' },
     { key: 'GENERATING', label: 'Đang chạy', value: c.GENERATING, tone: 'text-amber-600 dark:text-amber-400' },
     { key: 'SUCCEEDED', label: 'Xong', value: c.SUCCEEDED, tone: 'text-emerald-600 dark:text-emerald-400' },
@@ -643,6 +657,7 @@ watch(currentId, () => {
 })
 watch(project, (p, old) => {
   if (p && (!old || old.id !== p.id)) Object.assign(settings, pick(p))
+  if (p && !old && last.projectId) refs.run()
 })
 watch(tab, (t) => currentId.value && (t === 'refs' ? refs.run() : t === 'clips' ? clips.run() : null))
 watch(filter, () => {
@@ -859,7 +874,7 @@ async function removeProject() {
 }
 
 async function submitRedo() {
-  await act('redo', () => api.post(`/script-projects/${currentId.value}/redo`, redo))
+  await askBeforePayingAgain((payAgain) => act('redo', () => api.post(`/script-projects/${currentId.value}/redo`, { ...redo, payAgain })))
   ElMessage.success('Đã đưa các clip vào hàng đợi làm lại (ưu tiên chạy trước)')
   redo.codes = ''
   redo.note = ''
@@ -873,7 +888,7 @@ function toggle(row, column) {
   if (i >= 0) expanded.value.splice(i, 1)
   else {
     expanded.value.push(row.id)
-    drafts[row.id] = { prompt: row.prompt, duration: row.duration, refCodes: [...(row.refCodes || [])] }
+    openDraft(row)
     if (!refs.data.value?.length) refs.run() // danh sách mã của dự án cho ô thêm ảnh tham chiếu
   }
 }
@@ -884,32 +899,24 @@ function setDraftRefs(row, codes) {
   d.prompt = syncReferenceOrder(d.prompt, codes)
 }
 async function saveClip(row, run) {
-  if (run) await confirmPayAgain(row)
-  const d = drafts[row.id]
+  const d = JSON.parse(JSON.stringify(drafts[row.id])) // gõ tiếp lúc đang lưu thì phần gõ thêm vẫn là nháp
   const refsChanged = d.refCodes && d.refCodes.join(',') !== (row.refCodes || []).join(',')
-  await act('clip' + row.id, () => api.put(`/script-clips/${row.id}`, { ...d, refCodes: refsChanged ? d.refCodes : null, run }))
+  await askBeforePayingAgain((payAgain) => act('clip' + row.id, () => api.put(`/script-clips/${row.id}`, { ...d, refCodes: refsChanged ? d.refCodes : null, run, payAgain })))
+  draftSaved(row.id, d)
   if (refsChanged) refs.run() // mã mới hiện ở tab Ảnh tham chiếu
   ElMessage.success(run ? `Đã lưu và chạy riêng clip ${row.code}` : refsChanged ? 'Đã lưu prompt và ảnh tham chiếu' : 'Đã lưu prompt')
 }
 /** Bỏ bản sửa tay, lấy lại prompt trong Excel lần nhập gần nhất. */
 async function useExcelPrompt(row) {
   await act('clip' + row.id, () => api.put(`/script-clips/${row.id}`, { prompt: row.prompt, duration: row.duration, useExcelPrompt: true }))
-  if (drafts[row.id]) drafts[row.id].prompt = row.excelPrompt
+  if (drafts[row.id]) {
+    drafts[row.id].prompt = row.excelPrompt
+    draftSaved(row.id, { prompt: row.excelPrompt, duration: row.duration, refCodes: [...(row.refCodes || [])] })
+  }
   ElMessage.success('Đã lấy lại prompt trong Excel')
 }
-/** Gửi mới một clip mà lần trước có thể đã trả tiền: hỏi cho rõ. */
-async function confirmPayAgain(row) {
-  if (row.status !== 'FAILED' && row.status !== 'CANCELLED') return
-  if (!row.taskId && !row.maybeSent) return
-  await ElMessageBox.confirm(
-    row.taskId
-      ? `Clip ${row.code} đã gửi rồi (mã ${row.taskId}). Bấm “Lấy tiếp” ở clip này để nhận đúng video đó, không tốn thêm. Gửi mới sẽ bỏ mã cũ và có thể tính tiền lần nữa.`
-      : `Không chắc lần gửi trước của clip ${row.code} đã được nhận hay chưa. Hãy xem lịch sử bên nhà cung cấp trước: nếu đã có video thì gửi mới sẽ tính tiền lần nữa.`,
-    'Gửi mới clip ' + row.code, { type: 'warning', confirmButtonText: 'Vẫn gửi mới', cancelButtonText: 'Thôi' })
-}
 async function runClip(row) {
-  await confirmPayAgain(row)
-  await act('clip' + row.id, () => api.post(`/script-clips/${row.id}/run`))
+  await askBeforePayingAgain((payAgain) => act('clip' + row.id, () => api.post(`/script-clips/${row.id}/run`, null, { params: { payAgain } })))
 }
 /** Theo dõi / tải tiếp việc đã gửi, không gửi mới. */
 const followClip = (row) => act('clip' + row.id, () => api.post(`/script-projects/${currentId.value}/run-clips`, { clipIds: [row.id] }))
@@ -928,7 +935,7 @@ async function analyzeBlock(row) {
 }
 /** Đưa prompt AI đã sửa vào ô soạn – xem lại rồi bấm “Lưu & tạo lại”. */
 function useFixedPrompt(row) {
-  if (!drafts[row.id]) drafts[row.id] = { prompt: row.prompt, duration: row.duration, refCodes: [...(row.refCodes || [])] }
+  if (!drafts[row.id]) openDraft(row)
   drafts[row.id].prompt = syncReferenceOrder(row.blockAnalysis.fixedPrompt, drafts[row.id].refCodes || row.refCodes || [])
   ElMessage.success('Đã đưa prompt đã sửa vào ô soạn – xem lại rồi bấm “Lưu & tạo lại”')
 }
@@ -987,9 +994,9 @@ function onPicked(_refs, files) {
   pickerFor.value = null
 }
 async function generateRefs(codes = [], overwrite = false) {
-  await act('gen' + (codes[0] || ''), async () => {
-    await setRefsFor((pid) => api.post(`/script-projects/${pid}/references/generate`, { codes, overwrite }))
-  })
+  await askBeforePayingAgain((payAgain) => act('gen' + (codes[0] || ''), async () => {
+    await setRefsFor((pid) => api.post(`/script-projects/${pid}/references/generate`, { codes, overwrite, payAgain }))
+  }))
   ElMessage.success(codes.length ? `Đã đưa ${codes.length > 5 ? codes.length + ' mã' : codes.join(', ')} vào hàng đợi tạo ảnh` : 'Đã đưa các mã còn thiếu vào hàng đợi tạo ảnh')
 }
 /** Duyệt ảnh AI: backend đổi tên thành MÃ.đuôi trong thư mục ảnh tham chiếu của dự án (tự tạo thư mục) và gán cho mã. */
@@ -1043,10 +1050,6 @@ async function runAll() {
     busy.value = ''
   }
 }
-function openPrompt(r) {
-  promptFor.value = r
-  promptDraft.value = r.imagePrompt || ''
-}
 /** Trong hộp thoại Prompt: model Language viết bản mới vào ô soạn (chưa lưu – xem rồi bấm Lưu). */
 async function aiDraft() {
   const r = promptFor.value
@@ -1093,7 +1096,7 @@ async function aiWriteAll() {
         })
       } catch (e) {
         failed.push(`${r.code}: ${e.message || e}`)
-        if (/chưa bật model|ModelNotOpen|API key/i.test(String(e.message))) queue.length = 0 // lỗi tài khoản → dừng hết
+        if (/chưa bật model|ModelNotOpen|API key/i.test(`${e.code} ${e.message}`)) queue.length = 0 // lỗi tài khoản → dừng hết
       }
       done++
       aiProgress.value = `${done}/${list.length}`
@@ -1114,9 +1117,10 @@ async function aiWriteAll() {
 }
 async function savePrompt(generate) {
   const r = promptFor.value
-  await act('prompt', () => api.put(`/script-projects/${currentId.value}/references/${encodeURIComponent(r.code)}/prompt`, { prompt: promptDraft.value, generate }))
+  await askBeforePayingAgain((payAgain) => act('prompt', () =>
+    api.put(`/script-projects/${currentId.value}/references/${encodeURIComponent(r.code)}/prompt`, { prompt: promptDraft.value, generate, payAgain })))
+  closePrompt()
   await refs.run()
-  promptFor.value = null
   ElMessage.success(generate ? `Đã lưu prompt và đưa ${r.code} vào hàng đợi tạo ảnh` : 'Đã lưu prompt ảnh')
 }
 async function pushCharactersToVp() {
@@ -1169,7 +1173,7 @@ provide('runConfig', reactive({
 /** Dữ liệu dùng chung cho các tab tách riêng (components/script/tabs). */
 // object thường (không reactive): giữ nguyên ref / computed / useAsync để template của tab con dùng y như cũ
 provide('scriptView', {
-  CLIP_STATUS, IMAGE_STATUS, KIND, NEED_IMG_KEY, NEED_KEY, PROVIDER_LABEL, REF_STATE, VEO_SPECS,
+  clipBadge, staleDrafts, takeStale, dropStale, IMAGE_STATUS, KIND, NEED_IMG_KEY, NEED_KEY, PROVIDER_LABEL, REF_STATE, VEO_SPECS,
   aiProgress, aiTargets, aiWriteAll, analyzeBlock, api888HostNote, appSettings, approveAll, approveRef,
   autoMatch, busy, canMakeImages, cancelClip, clearFace, clearSelection, clipTable, clips,
   codesHint, currentVia, downloadZip, draftFit, draftSpec, drafts, expanded, failedRefs,
@@ -1272,7 +1276,7 @@ provide('scriptView', {
           <div class="flex flex-wrap items-center gap-3">
             <h2 class="text-lg font-semibold">{{ project.name }}</h2>
             <span v-if="project.rootDir" class="hidden max-w-[28rem] truncate text-xs text-slate-400 lg:inline" :title="project.rootDir">📁 {{ project.rootDir }}</span>
-            <StatusBadge :status="PROJECT_STATUS[project.status].status" :label="PROJECT_STATUS[project.status].label" />
+            <StatusBadge :status="projectBadge.status" :label="projectBadge.label" />
             <el-tag v-if="project.onlySelected" type="warning" effect="plain" size="small">
               Chỉ chạy clip đã chọn{{ project.selectedPending ? ` · còn ${project.selectedPending}` : '' }}
             </el-tag>
@@ -1360,7 +1364,16 @@ provide('scriptView', {
               <el-button size="small" @click="checkImageHost(true)">Kiểm tra lại (đã bật TOS)</el-button>
             </div>
           </el-alert>
-          <p v-if="project.pausedReason && !(needHostCheck && hostCheck && !hostCheck.ok && project.pausedReason.includes('TOS'))" class="text-sm" :class="project.status === 'DONE' ? 'text-emerald-600' : 'text-amber-600 dark:text-amber-400'">
+          <div v-if="project.counts.MAYBE" role="alert" class="mb-3 rounded-xl bg-amber-50 p-3 text-sm text-amber-950 ring-1 ring-inset ring-amber-400 dark:bg-amber-500/10 dark:text-amber-100 dark:ring-amber-500/40">
+            <div class="font-semibold">{{ project.counts.MAYBE }} clip chưa chắc đã gửi, có thể đã tính tiền</div>
+            <div class="mt-1">App không tự gửi lại các clip này. Xem bên nhà cung cấp đã có video chưa: BytePlus thì mở trang Task video, thấy đúng task thì bấm
+              “Gắn vào clip” để lấy video; nguồn khác thì xem lịch sử trên trang của họ. Chưa có thì bấm “Tạo lại” ở từng clip.</div>
+            <div class="mt-2 flex flex-wrap gap-2">
+              <el-button size="small" type="primary" @click="pickClipTile('MAYBE')">Xem các clip này</el-button>
+              <el-button size="small" @click="$router.push('/tasks')">Mở trang Task video</el-button>
+            </div>
+          </div>
+          <p v-if="project.pausedReason && !(project.counts.MAYBE && project.pausedReason.startsWith('Chưa chắc')) && !(needHostCheck && hostCheck && !hostCheck.ok && project.pausedReason.includes('TOS'))" class="text-sm" :class="project.status === 'DONE' && !unfinished ? 'text-emerald-600' : 'text-amber-600 dark:text-amber-400'">
             {{ project.pausedReason }}
           </p>
           <p v-if="project.imagesPending" class="mt-1 text-sm text-indigo-600 dark:text-indigo-400">
@@ -1370,7 +1383,10 @@ provide('scriptView', {
             Có {{ project.imagesReview }} ảnh AI đang chờ duyệt –
             <el-link type="primary" @click="tab = 'refs'">mở tab Ảnh tham chiếu</el-link> để duyệt / tạo lại. Clip dùng các mã này chờ đến khi ảnh được duyệt.
           </p>
-          <p v-if="project.cooldownUntil && project.status === 'RUNNING'" class="mt-1 text-xs text-amber-600">
+          <p v-if="project.waitingNetwork" class="mt-1 text-sm font-medium text-amber-700 dark:text-amber-300">
+            Không nối được tới máy chủ, có thể đang mất mạng. Clip chờ chưa gửi nên chưa tốn tiền; có mạng là app tự chạy tiếp, không cần bấm gì.
+          </p>
+          <p v-else-if="project.cooldownUntil && project.status === 'RUNNING'" class="mt-1 text-xs text-amber-600">
             {{ project.provider === 'API888' ? '888API đang bận / trục trặc' : 'Máy chủ đang giới hạn tốc độ' }} – tạm nghỉ đến {{ formatTime(project.cooldownUntil) }}, app tự chạy tiếp
           </p>
           <!-- cấu hình -->
@@ -1409,10 +1425,14 @@ provide('scriptView', {
         {{ promptFor?.name }}<span v-if="promptFor?.identityCode"> · ảnh {{ promptFor.identityCode }} được gửi kèm làm tham chiếu {{ promptFor.kind === 'LOCATION' ? 'bối cảnh (giữ nguyên căn phòng)' : 'khuôn mặt' }}</span>
         <span v-if="promptFor?.promptEdited"> · đã sửa tay (nhập lại Excel không ghi đè)</span>
       </p>
+      <div v-if="promptStale !== null" class="mb-2 flex flex-wrap items-center gap-2 rounded-lg bg-amber-50 p-2 text-xs text-amber-800 dark:bg-amber-500/10 dark:text-amber-200">
+        <span>Có bản nháp bạn gõ dở, nhưng prompt đã đổi từ lúc đó.</span>
+        <el-button size="small" @click="takePromptStale">Dùng bản nháp</el-button>
+      </div>
       <el-input v-model="promptDraft" type="textarea" :autosize="{ minRows: 8, maxRows: 20 }" maxlength="6000" show-word-limit />
       <template #footer>
         <el-button class="float-left" :disabled="!hasBytePlusKey" :title="hasBytePlusKey ? '' : NEED_KEY" :loading="busy === 'aiDraft'" @click="aiDraft"><el-icon><EditPen /></el-icon>&nbsp;AI viết lại (Language)</el-button>
-        <el-button @click="promptFor = null">Huỷ</el-button>
+        <el-button @click="closePrompt">Huỷ</el-button>
         <el-button :loading="busy === 'prompt'" :disabled="!promptDraft.trim()" @click="savePrompt(false)">Lưu</el-button>
         <el-button type="primary" :loading="busy === 'prompt'" :disabled="!promptDraft.trim() || !canMakeImages" :title="canMakeImages ? '' : NEED_IMG_KEY" @click="savePrompt(true)">Lưu &amp; tạo ảnh</el-button>
       </template>

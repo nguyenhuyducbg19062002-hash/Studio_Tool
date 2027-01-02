@@ -12,7 +12,7 @@ import { useUpscale4k } from '../../../composables/useUpscale4k'
 const { clipVideoUrl } = useUpscale4k()
 
 const {
-  CLIP_STATUS, PROVIDER_LABEL, VEO_SPECS, analyzeBlock, busy, cancelClip, clearSelection, clipTable,
+  clipBadge, staleDrafts, takeStale, dropStale, PROVIDER_LABEL, VEO_SPECS, analyzeBlock, busy, cancelClip, clearSelection, clipTable,
   clips, codesHint, currentVia, draftFit, draftSpec, drafts, expanded, filter,
   hasBytePlusKey, isBlockError, maxSeconds, onSelect, projMaxImages, projPromptMax, project, prov,
   query, redo, redoDone, refs, rowSummary, rowWarnings, runClip, followClip, runPicked,
@@ -96,6 +96,13 @@ const canFollow = (row) => (row.status === 'FAILED' || row.status === 'CANCELLED
           <template #default="{ row }">
             <div class="grid gap-5 px-4 py-3 xl:grid-cols-[1fr_380px]" @click.stop>
               <div class="space-y-3">
+                <div v-if="staleDrafts[row.id]" class="space-y-2 rounded-lg bg-amber-50 p-2 text-xs text-amber-800 ring-1 ring-inset ring-amber-200 dark:bg-amber-500/10 dark:text-amber-200 dark:ring-amber-500/30">
+                  <div>Có bản nháp bạn gõ dở, nhưng clip này đã đổi từ lúc đó nên app chưa dùng nháp.</div>
+                  <details><summary class="cursor-pointer select-none">Xem bản nháp</summary>
+                    <pre class="mt-1 max-h-60 overflow-auto whitespace-pre-wrap font-mono">{{ staleDrafts[row.id].prompt }}</pre></details>
+                  <el-button size="small" @click="takeStale(row.id)">Dùng bản nháp</el-button>
+                  <el-button size="small" text @click="dropStale(row.id)">Bỏ nháp</el-button>
+                </div>
                 <div>
                   <label class="field-label">Seedance prompt (gửi nguyên văn)</label>
                   <el-input v-if="drafts[row.id]" v-model="drafts[row.id].prompt" type="textarea" :autosize="{ minRows: 8, maxRows: 22 }" class="font-mono" />
@@ -177,16 +184,16 @@ const canFollow = (row) => (row.status === 'FAILED' || row.status === 'CANCELLED
             </div>
           </template>
         </el-table-column>
-        <el-table-column label="STT" width="56" align="right">
+        <el-table-column label="STT" width="50" align="right">
           <template #default="{ row }"><span class="font-mono text-slate-500" title="Số thứ tự trong danh sách kịch bản – gõ số vào ô tìm để nhảy tới">{{ row.seq }}</span></template>
         </el-table-column>
-        <el-table-column label="Mã" width="96">
+        <el-table-column label="Mã" width="80">
           <template #default="{ row }">
             <span class="whitespace-nowrap font-mono font-semibold">{{ row.code }}</span>
             <div v-if="row.removedFromSource" class="mt-0.5 text-[11px] text-slate-400" title="Lần nhập lại gần nhất Excel không còn clip này – không chạy nữa. Nhập lại file có clip này để chạy.">đã bỏ khỏi Excel</div>
           </template>
         </el-table-column>
-        <el-table-column label="Cảnh" min-width="230">
+        <el-table-column label="Cảnh" min-width="160">
           <template #default="{ row }">
             <div v-if="row.sceneTitle" class="text-sm">{{ row.sceneTitle }}</div>
             <!-- Tóm tắt: cột "Tóm tắt segment (tiếng Việt)" của Excel, không có thì câu tóm tắt trong prompt (bộ hero-name) -->
@@ -203,7 +210,7 @@ const canFollow = (row) => (row.status === 'FAILED' || row.status === 'CANCELLED
             </template>
           </template>
         </el-table-column>
-        <el-table-column label="Ảnh tham chiếu (theo thứ tự)" min-width="270">
+        <el-table-column label="Ảnh tham chiếu (theo thứ tự)" min-width="160">
           <template #default="{ row }">
             <div class="flex flex-wrap gap-1">
               <span
@@ -219,10 +226,10 @@ const canFollow = (row) => (row.status === 'FAILED' || row.status === 'CANCELLED
             </div>
           </template>
         </el-table-column>
-        <el-table-column label="Trạng thái / tiến độ" min-width="200">
+        <el-table-column label="Trạng thái / tiến độ" min-width="210">
           <template #default="{ row }">
-            <StatusBadge v-if="row.status === 'PENDING' && row.missingRefs.length" status="missing" label="Chờ ảnh" />
-            <StatusBadge v-else :status="CLIP_STATUS[row.status].status" :label="CLIP_STATUS[row.status].label" />
+            <StatusBadge v-if="row.status === 'PENDING' && !row.taskId && row.missingRefs.length" status="missing" label="Chờ ảnh" />
+            <StatusBadge v-else :status="clipBadge(row).status" :label="clipBadge(row).label" />
             <div v-if="row.attempt" class="mt-1 text-[11px] text-slate-400">lần thử {{ row.attempt }}</div>
             <div
               v-if="row.sentVia"
@@ -247,20 +254,21 @@ const canFollow = (row) => (row.status === 'FAILED' || row.status === 'CANCELLED
                 </div>
               </template>
               <div class="mt-1 cursor-help text-xs">
-                <div class="line-clamp-2 font-medium" :class="row.status === 'FAILED' ? 'text-rose-600' : 'text-amber-600'">{{ row.errorTitle }}</div>
-                <div class="line-clamp-2 text-slate-500 dark:text-zinc-400">{{ row.errorHint }}</div>
+                <div v-if="!row.maybeSent" class="font-medium" :class="row.status === 'FAILED' ? 'text-rose-600' : 'text-amber-600'">{{ row.errorTitle }}</div>
+                <!-- không cắt: câu này chỉ cách làm tiếp và nói có mất tiền không -->
+                <div class="text-slate-500 dark:text-zinc-400">{{ row.errorHint }}</div>
               </div>
             </el-tooltip>
-            <div v-else-if="row.error" class="mt-1 line-clamp-2 text-xs" :class="row.status === 'FAILED' ? 'text-rose-600' : 'text-slate-500'" :title="row.error">{{ row.error }}</div>
+            <div v-else-if="row.error" class="mt-1 text-xs" :class="row.status === 'FAILED' ? 'text-rose-600' : 'text-slate-500'" :title="row.error">{{ row.error }}</div>
             <ClipUpscaleCell :clip="row" @changed="clips.run()" />
           </template>
         </el-table-column>
-        <el-table-column label="Nền tảng" width="110">
+        <el-table-column label="Nền tảng" width="95">
           <template #default="{ row }">
             <ClipEngineTag :clip="row" :project="project" :veo-max-images="VEO_SPECS[project.veoModel]?.maxImages || VEO_SPECS.veo_3_lite.maxImages" />
           </template>
         </el-table-column>
-        <el-table-column label="Thao tác" width="235" align="left" header-align="left">
+        <el-table-column label="Thao tác" width="224" fixed="right" align="left" header-align="left">
           <template #default="{ row }">
             <!-- các nút luôn chung một dòng -->
             <div class="flex flex-nowrap items-center justify-start gap-1 whitespace-nowrap [&_.el-button]:!ml-0 [&_.el-button]:!px-1" @click.stop>
@@ -270,7 +278,7 @@ const canFollow = (row) => (row.status === 'FAILED' || row.status === 'CANCELLED
                 {{ row.status === 'GENERATING' && taskSource(row.taskId) && taskSource(row.taskId) !== 'BytePlus' ? 'Ngừng theo dõi' : 'Dừng' }}
               </el-button>
               <el-button v-if="canFollow(row)" size="small" text type="success" :loading="busy === 'clip' + row.id" title="Clip đã gửi rồi: hỏi / tải tiếp đúng video đó, không gửi mới" @click="followClip(row)">Lấy tiếp</el-button>
-              <el-button v-if="row.status !== 'GENERATING'" size="small" text type="primary" :loading="busy === 'clip' + row.id" :title="row.status === 'PENDING' ? 'Chỉ chạy clip này' : 'Gửi mới clip này (có thể tính tiền)'" @click="runClip(row)">{{ row.status === 'PENDING' ? 'Chạy ngay' : 'Tạo lại' }}</el-button>
+              <el-button v-if="row.status !== 'GENERATING'" size="small" text type="primary" :loading="busy === 'clip' + row.id" :title="row.status === 'PENDING' ? (row.taskId ? 'Đã gửi rồi: lấy tiếp đúng video đó, không gửi mới' : 'Chỉ chạy clip này') : 'Gửi mới clip này (có thể tính tiền)'" @click="runClip(row)">{{ row.status === 'PENDING' ? (row.taskId ? 'Lấy tiếp' : 'Chạy ngay') : 'Tạo lại' }}</el-button>
               <el-button size="small" text @click="toggle(row)">Chi tiết</el-button>
             </div>
           </template>

@@ -2,6 +2,7 @@
 import { ref, reactive, computed, watch, onActivated } from 'vue'
 import { ElMessage } from 'element-plus'
 import api from '../api'
+import { useFormDraft } from '../composables/drafts'
 import { useModelsStore } from '../stores/models'
 import { useReferencesStore } from '../stores/references'
 import PageHeader from '../components/PageHeader.vue'
@@ -56,7 +57,7 @@ async function init() {
   await models.ensure()
   if (!form.model && models.video.length) form.model = models.video[0].id
 }
-init()
+const submitted = useFormDraft('video', form, init())
 
 watch(model, (m) => {
   if (!m) return
@@ -113,6 +114,7 @@ async function submit() {
       outputFormat: model.value?.is25 ? form.outputFormat : null
     })
     jobId.value = job.id
+    submitted()
   } catch (e) {
     fieldErrors.value = e.fields || {}
   } finally {

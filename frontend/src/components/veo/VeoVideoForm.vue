@@ -2,6 +2,7 @@
 import { ref, reactive, computed, watch } from 'vue'
 import api from '../../api'
 import RefPicker from '../RefPicker.vue'
+import { useFormDraft } from '../../composables/drafts'
 
 /** Trang Tạo video – chế độ Veo (Google Flow): Veo 3 Lite / Veo 0 credit / Omni 1.2 bằng tài khoản Google (trang Veo). */
 const emit = defineEmits(['job'])
@@ -18,6 +19,7 @@ const durations = computed(() => (model.value.id.includes('low_priority') && for
 watch(durations, (d) => {
   if (!d.includes(form.duration)) form.duration = d.includes(8) ? 8 : d[d.length - 1]
 })
+const submitted = useFormDraft('veo-video', form)
 const error = ref('')
 const submitting = ref(false)
 
@@ -32,6 +34,7 @@ async function submit() {
     const job = await api.post('/veo-flow/videos', { model: form.model, prompt: form.prompt, ratio: form.ratio, duration: form.duration,
       refImages: form.refImages.map((r) => r.value) })
     emit('job', job.id)
+    submitted()
   } catch (e) {
     error.value = e.message
   } finally {

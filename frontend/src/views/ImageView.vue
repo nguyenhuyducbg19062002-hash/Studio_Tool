@@ -1,6 +1,7 @@
 <script setup>
 import { ref, reactive, computed, watch, onActivated } from 'vue'
 import api from '../api'
+import { useFormDraft } from '../composables/drafts'
 import { useModelsStore } from '../stores/models'
 import { useReferencesStore } from '../stores/references'
 import PageHeader from '../components/PageHeader.vue'
@@ -40,7 +41,7 @@ async function init() {
   await models.ensure()
   if (!form.model && models.image.length) form.model = models.image[0].id
 }
-init()
+const submitted = useFormDraft('image', form, init())
 
 watch(model, (m) => {
   if (!m) return
@@ -68,6 +69,7 @@ async function submit() {
       watermark: form.watermark
     })
     jobId.value = job.id
+    submitted()
   } catch (e) {
     fieldErrors.value = e.fields || {}
   } finally {

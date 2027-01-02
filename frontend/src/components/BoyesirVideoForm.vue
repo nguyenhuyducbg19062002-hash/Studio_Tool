@@ -3,6 +3,7 @@ import { ref, reactive, computed, watch, onMounted } from 'vue'
 import api from '../api'
 import { useSettingsStore } from '../stores/settings'
 import RefPicker from './RefPicker.vue'
+import { useFormDraft } from '../composables/drafts'
 
 /**
  * Trang Tạo video – chế độ boyesir.com: model + giá lấy trực tiếp từ bảng giá của boyesir (Seedance, Kling, Wan, Hailuo…).
@@ -49,8 +50,8 @@ async function loadModels(fresh = false) {
     loadingModels.value = false
   }
 }
+const submitted = useFormDraft('boyesir-video', form, loadModels())
 onMounted(() => {
-  loadModels()
   if (!store.settings) store.load?.()
 })
 
@@ -92,6 +93,7 @@ async function submit() {
       lastFrame: !ref ? form.lastFrame[0]?.value || null : null
     })
     emit('job', job.id)
+    submitted()
   } catch (e) {
     error.value = e.message
   } finally {

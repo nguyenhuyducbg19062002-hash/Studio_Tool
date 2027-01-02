@@ -2,6 +2,7 @@
 import { ref, reactive } from 'vue'
 import api from '../../api'
 import RefPicker from '../RefPicker.vue'
+import { useFormDraft } from '../../composables/drafts'
 import { useFlowImageModels } from '../../composables/useFlowImageModels'
 
 /** Trang Tạo ảnh – chế độ Google Flow: ảnh Banana bằng tài khoản Google (trang Veo). Phát sự kiện job khi đã gửi. */
@@ -9,6 +10,7 @@ const emit = defineEmits(['job'])
 
 const { list: MODELS, defaultModel } = useFlowImageModels()
 const form = reactive({ model: defaultModel.value, prompt: '', ratio: '16:9', count: 1, refs: [] })
+const submitted = useFormDraft('veo-image', form)
 const error = ref('')
 const submitting = ref(false)
 
@@ -23,6 +25,7 @@ async function submit() {
     const job = await api.post('/veo-flow/images', { model: form.model, prompt: form.prompt, ratio: form.ratio, count: form.count,
       refs: form.refs.map((r) => r.value) })
     emit('job', job.id)
+    submitted()
   } catch (e) {
     error.value = e.message
   } finally {
